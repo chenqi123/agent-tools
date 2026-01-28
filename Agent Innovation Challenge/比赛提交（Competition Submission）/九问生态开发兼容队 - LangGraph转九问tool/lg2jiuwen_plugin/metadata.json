@@ -1,0 +1,21 @@
+{
+    "schema_version": "1.0.0",
+    "id": "lg2jiuwen",
+    "name": "Lg2jiuwen Tool",
+    "version": "1.0.0",
+    "updated_at": "2026-01-28T15:15:00Z",
+    "description": "支持将LangGraph Agent一键转换成openJiuwen Agent，提升人工迁移效率",
+    "author": {
+        "name": "hanyang",
+        "email": "hanyang13@huawei.com",
+        "gitcode": "https://gitcode.com/hanyang_np"
+    },
+    "license": "Apache License 2.0",
+    "tags": [
+        "Tool",
+        "LangGraph",
+        "Migrate"
+    ],
+    "category": "Tool",
+    "other agent infos": "NA"
+}
