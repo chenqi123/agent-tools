@@ -1,0 +1,42 @@
+{
+    "tools": [
+        {
+            "name": "tavily_search",
+            "description": "专为人工智能代理 (LLM) 构建的搜索引擎工具，可快速提供实时、准确和真实的结果。（A search engine tool built specifically for AI agents (LLMs), delivering real-time, accurate, and factual results at speed.）",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "您想用 Tavily 执行的搜索查询内容（The search query you want to execute with Tavily.）"
+                    },
+                    "search_depth": {
+                        "type": "string",
+                        "description": "检索深度（Search depth）",
+                        "enum": [
+                            "basic",
+                            "advanced",
+                            "fast",
+                            "ultra-fast"
+                        ],
+                        "default": "basic"
+                    },
+                    "max_results": {
+                        "type": "integer",
+                        "description": "返回结果数量（Max number of results）",
+                        "default": 5
+                    },
+                    "include_raw_content": {
+                        "type": "boolean",
+                        "description": "是否包含原始内容（Include raw content）",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "additionalProperties":false
+            }
+        }
+    ]
+}
