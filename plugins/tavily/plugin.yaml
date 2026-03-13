@@ -1,0 +1,13 @@
+name: tavily_plugin
+version: 1.0.0
+display_name: Tavily Plugin
+description: A plugin for Tavily API
+runtime:
+  type: python
+metadata:
+  auth: Jiuwen
+  tag: [search, research]
+compatibility:
+  python: ">=3.11,<3.14"
+  agent_core: ">=0.1.0,<0.2.0"
+  
