@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openjiuwen-cli"
+version = "0.1.0"
+description = "OpenJiuwen plugin command line utilities"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0"]
+
+[project.scripts]
+openjiuwen = "cli.main:main"
+plugin = "cli.main:main"
+
+[tool.setuptools.package-dir]
+"cli" = "."
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["cli*"]
+exclude = ["tests*"]
