@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import subprocess
+import sys
+import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,12 +13,16 @@ from typing import Any
 
 import yaml
 
+from cli.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 SEMVER_PATTERN = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 TOOL_NAME_PATTERN = re.compile(r'@tool\([^)]*name\s*=\s*["\']([a-z][a-z0-9-]*)["\']', re.DOTALL)
 PYTHON_SPEC_PART_PATTERN = re.compile(r"^(<=|>=|<|>|==|!=|~=)\s*\d+(?:\.\d+){1,2}(?:[A-Za-z0-9._-]*)$")
 OPENJIUWEN_SPEC_PART_PATTERN = re.compile(r"^(<=|>=|<|>|==|!=|~=)\s*\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
-SUPPORTED_PLUGIN_TYPES = {"tools", "mcp-stdio"}
+SUPPORTED_PLUGIN_TYPES = {"tools", "mcp-stdio", "restful-api"}
 # tools 类型下 plugin.yaml 的 tools_schema 约定路径
 TOOLS_SCHEMA_PATH = "schemas/tools.json"
 
@@ -58,16 +66,22 @@ def init_plugin(plugin_name: str, base_path: Path, force: bool = False, plugin_t
     )
     if plugin_type == "tools":
         (package_dir / "plugin.py").write_text(
-            _render_plugin_impl(plugin_name, package_name),
+            _render_plugin_impl(plugin_name),
             encoding="utf-8",
         )
         (schemas_dir / "tools.json").write_text(
             json.dumps(_default_tools_schema(), indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
-    else:
+    elif plugin_type == "mcp-stdio":
         (package_dir / "mcp_server.py").write_text(
-            _render_mcp_stdio_impl(plugin_name, package_name),
+            _render_mcp_stdio_impl(plugin_name),
+            encoding="utf-8",
+        )
+    else:
+        # restful-api
+        (package_dir / "rest_api.py").write_text(
+            _render_rest_api_impl(plugin_name),
             encoding="utf-8",
         )
     (plugin_root / "plugin.yaml").write_text(
@@ -78,6 +92,11 @@ def init_plugin(plugin_name: str, base_path: Path, force: bool = False, plugin_t
         ),
         encoding="utf-8",
     )
+    if plugin_type == "tools":
+        (plugin_root / "pyproject.toml").write_text(
+            _default_pyproject_toml(plugin_name, package_name),
+            encoding="utf-8",
+        )
     return plugin_root
 
 
@@ -100,7 +119,7 @@ def validate_plugin(plugin_path: Path) -> ValidationResult:
         plugin_data = _load_yaml(plugin_yaml_path, errors)
 
     runtime_type = _runtime_type(plugin_data)
-    if runtime_type != "mcp-stdio":
+    if runtime_type == "tools":
         required_entries.append("schemas/tools.json")
 
     for rel in required_entries:
@@ -110,13 +129,13 @@ def validate_plugin(plugin_path: Path) -> ValidationResult:
     tools_rel = "schemas/tools.json"
     tools_schema_path = root / tools_rel
     tools_data: dict[str, Any] | None = None
-    if runtime_type != "mcp-stdio" and tools_schema_path.exists():
+    if runtime_type == "tools" and tools_schema_path.exists():
         tools_data = _load_json(tools_schema_path, errors)
 
     if plugin_data is not None:
         _validate_plugin_yaml(plugin_data, root, errors, warnings)
 
-    if tools_data is not None and runtime_type != "mcp-stdio":
+    if tools_data is not None and runtime_type == "tools":
         _validate_tools_json(tools_data, errors)
         _validate_tool_names_consistency(plugin_data, tools_data, root, errors, warnings)
 
@@ -128,10 +147,16 @@ _PACK_IGNORE_SUFFIXES = (".pyc", ".pyo", ".egg-info")
 
 
 def pack_plugin(plugin_path: Path, output_dir: Path | None = None) -> Path:
-    """将插件目录打成 zip，便于上传或分发。不执行校验，建议先运行 plugin validate。"""
+    """将插件目录打成 zip；打包前会先执行 validate，校验不通过则抛错不生成 zip。"""
     root = plugin_path.resolve()
     if not root.exists() or not root.is_dir():
         raise ValueError(f"plugin path not found or not a directory: {root}")
+
+    result = validate_plugin(root)
+    for w in result.warnings:
+        logger.warning("%s", w)
+    if result.errors:
+        raise ValueError("plugin validation failed: " + "; ".join(result.errors))
 
     plugin_yaml_path = root / "plugin.yaml"
     if not plugin_yaml_path.exists():
@@ -148,9 +173,54 @@ def pack_plugin(plugin_path: Path, output_dir: Path | None = None) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     zip_name = f"{name}-{version}.zip"
     zip_path = out / zip_name
-
     prefix = f"{name}-{version}"
+    runtime_type = _runtime_type(plugin_data)
 
+    if runtime_type == "tools":
+        _pack_plugin_tools(root, name, version, prefix, zip_path)
+    else:
+        _pack_plugin_directory(root, prefix, zip_path)
+
+    digest = _file_sha256_hex(zip_path)
+    sha256_path = zip_path.with_suffix(zip_path.suffix + ".sha256")
+    sha256_path.write_text(f"{digest}  {zip_name}\n", encoding="utf-8")
+    return zip_path
+
+
+def _pack_plugin_tools(
+    root: Path, name: str, version: str, prefix: str, zip_path: Path
+) -> None:
+    """tools 类型：先 build wheel，再打包 plugin.yaml、tools.json、README.md、dist/*.whl。"""
+    pyproject = root / "pyproject.toml"
+    if not pyproject.exists():
+        raise ValueError("tools type requires pyproject.toml in plugin root")
+    wheel_dir = root / "dist"
+    wheel_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(
+            [sys.executable, "-m", "pip", "wheel", ".", "-w", str(wheel_dir), "--no-deps"],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as e:
+        raise ValueError(f"wheel build failed: {e.stderr or e.stdout or str(e)}") from e
+    whls = list(wheel_dir.glob("*.whl"))
+    if not whls:
+        raise ValueError("wheel build produced no .whl files in dist/")
+
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel in ("plugin.yaml", "README.md", "schemas/tools.json"):
+            p = root / rel
+            if p.is_file():
+                zf.write(p, f"{prefix}/{rel}".replace("\\", "/"))
+        for whl in whls:
+            zf.write(whl, f"{prefix}/dist/{whl.name}".replace("\\", "/"))
+
+
+def _pack_plugin_directory(root: Path, prefix: str, zip_path: Path) -> None:
+    """mcp-stdio / restful-api：整目录打包，沿用忽略规则。"""
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for fpath in root.rglob("*"):
             if not fpath.is_file():
@@ -164,7 +234,64 @@ def pack_plugin(plugin_path: Path, output_dir: Path | None = None) -> Path:
             arcname = str(Path(prefix) / rel).replace("\\", "/")
             zf.write(fpath, arcname)
 
-    return zip_path
+
+def _file_sha256_hex(path: Path) -> str:
+    """计算文件的 SHA256，返回十六进制字符串。"""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _strip_version_prefix(version: str) -> str:
+    """去掉版本号前的 v/V，与 plugin.yaml 及市场 SemVer 约定一致。"""
+    s = version.strip()
+    if len(s) > 1 and s[0] in ("v", "V"):
+        return s[1:].strip()
+    return s
+
+
+# 供 main 等调用方统一捕获发布失败；上传逻辑在 market 模块
+from cli.market import PublishError, upload_plugin as _market_upload_plugin
+
+
+def publish_plugin(
+    plugin_path: Path,
+    market_url: str,
+    token: str,
+    user_id: str,
+    *,
+    plugin_id: str | None = None,
+    plugin_version: str | None = None,
+    version_desc: str | None = None,
+    force: bool = False,
+) -> dict:
+    """
+    对 plugin_path 执行 pack 得到 zip，再调用市场上传接口。
+    成功返回市场响应 data 字典；失败抛出 PublishError（由 market 抛出）。
+    """
+    root = plugin_path.resolve()
+    if not root.exists():
+        raise PublishError(400, f"plugin path not found: {root}")
+    if not root.is_dir():
+        raise PublishError(400, f"plugin path must be a directory: {root}")
+
+    with tempfile.TemporaryDirectory(prefix="openjiuwen_publish_") as tmp:
+        out_dir = Path(tmp)
+        zip_path = pack_plugin(root, out_dir)
+        checksum_sha256 = _file_sha256_hex(zip_path)
+        return _market_upload_plugin(
+            market_url,
+            token,
+            user_id,
+            zip_path,
+            checksum_sha256=checksum_sha256,
+            plugin_id=plugin_id,
+            plugin_version=_strip_version_prefix(plugin_version) if plugin_version else None,
+            version_desc=version_desc,
+            force=force,
+        )
 
 
 def _load_yaml(path: Path, errors: list[str]) -> dict[str, Any] | None:
@@ -292,7 +419,7 @@ def _validate_plugin_yaml(
             errors.append(f"plugin.yaml tools_schema must be '{expected_tools_path}'")
         elif not (root / tools_schema).exists():
             errors.append(f"tools schema file not found: {tools_schema}")
-    else:
+    elif runtime_type == "mcp-stdio":
         mcp_data = plugin_data.get("mcp")
         if not isinstance(mcp_data, dict):
             errors.append("plugin.yaml mcp must be object for mcp-stdio type")
@@ -306,6 +433,12 @@ def _validate_plugin_yaml(
                 or not all(isinstance(x, str) and x.strip() for x in command)
             ):
                 errors.append("mcp.command must be non-empty string array")
+    elif runtime_type == "restful-api":
+        api_data = plugin_data.get("api")
+        if not isinstance(api_data, dict):
+            errors.append("plugin.yaml api must be object for restful-api type")
+        elif not isinstance(api_data.get("base_url"), str) or not api_data.get("base_url", "").strip():
+            errors.append("api.base_url must be non-empty string")
 
     if isinstance(name, str) and NAME_PATTERN.match(name):
         package_dir = _find_package_dir(root, name)
@@ -317,9 +450,12 @@ def _validate_plugin_yaml(
         if runtime_type == "tools":
             if not (package_dir / "plugin.py").exists():
                 errors.append(f"missing required entry: {package_dir.relative_to(root) / 'plugin.py'}")
-        else:
+        elif runtime_type == "mcp-stdio":
             if not (package_dir / "mcp_server.py").exists():
                 errors.append(f"missing required entry: {package_dir.relative_to(root) / 'mcp_server.py'}")
+        elif runtime_type == "restful-api":
+            if not (package_dir / "rest_api.py").exists():
+                errors.append(f"missing required entry: {package_dir.relative_to(root) / 'rest_api.py'}")
 
 
 def _validate_tools_json(tools_data: dict[str, Any], errors: list[str]) -> None:
@@ -346,10 +482,6 @@ def _validate_tools_json(tools_data: dict[str, Any], errors: list[str]) -> None:
         description = tool.get("description")
         if not isinstance(description, str) or not description.strip():
             errors.append(f"{path}.description must be non-empty string")
-
-        timeout_ms = tool.get("timeout_ms")
-        if not isinstance(timeout_ms, int) or timeout_ms <= 0:
-            errors.append(f"{path}.timeout_ms must be positive integer")
 
         for schema_key in ("input_schema", "output_schema"):
             schema_obj = tool.get(schema_key)
@@ -392,8 +524,11 @@ def _validate_tool_names_consistency(
         return
 
     missing_in_schema = sorted(code_tool_names - schema_tool_names)
+    missing_in_code = sorted(schema_tool_names - code_tool_names)
     if missing_in_schema:
         errors.append(f"tools missing in schemas/tools.json: {', '.join(missing_in_schema)}")
+    if missing_in_code:
+        errors.append(f"tools in schemas/tools.json not found in plugin.py: {', '.join(missing_in_code)}")
 
 
 def _default_plugin_yaml(plugin_name: str, plugin_type: str, package_name: str) -> dict[str, Any]:
@@ -416,10 +551,15 @@ def _default_plugin_yaml(plugin_name: str, plugin_type: str, package_name: str) 
     }
     if plugin_type == "tools":
         base["tools_schema"] = "schemas/tools.json"
-    else:
+    elif plugin_type == "mcp-stdio":
         base["mcp"] = {
             "transport": "stdio",
             "command": ["python", "-m", f"{package_name}.mcp_server"],
+        }
+    else:
+        # restful-api
+        base["api"] = {
+            "base_url": "TODO: your API base URL",
         }
     return base
 
@@ -430,7 +570,6 @@ def _default_tools_schema() -> dict[str, Any]:
             {
                 "name": "example",
                 "description": "TODO: describe your tool",
-                "timeout_ms": 10000,
                 "input_schema": {
                     "type": "object",
                     "properties": {},
@@ -448,7 +587,7 @@ def _default_tools_schema() -> dict[str, Any]:
     }
 
 
-def _render_plugin_impl(plugin_name: str, package_name: str) -> str:
+def _render_plugin_impl(plugin_name: str) -> str:
     return f'''"""Plugin implementation for {plugin_name}."""
 
 from openjiuwen.core.foundation.tool import tool
@@ -464,31 +603,56 @@ def example() -> dict:
 '''
 
 
-def _render_mcp_stdio_impl(plugin_name: str, package_name: str) -> str:
-    return f'''"""MCP stdio server for {plugin_name}."""
+def _render_mcp_stdio_impl(plugin_name: str) -> str:
+    return f'''"""MCP stdio server for {plugin_name} (FastMCP)."""
 
-import json
-import sys
+from fastmcp import FastMCP
+
+mcp = FastMCP("{plugin_name}")
 
 
-def main() -> None:
-    for line in sys.stdin:
-        request = line.strip()
-        if not request:
-            continue
-        response = {{"ok": True, "plugin": "{package_name}", "echo": request}}
-        sys.stdout.write(json.dumps(response) + "\\n")
-        sys.stdout.flush()
+@mcp.tool
+def greet(name: str) -> str:
+    """Say hello to the given name."""
+    return f"Hello, {{name}}!"
 
 
 if __name__ == "__main__":
-    main()
+    mcp.run()
 '''
+
+
+def _render_rest_api_impl(plugin_name: str) -> str:
+    return f'''"""REST API entry for {plugin_name}."""
+
+# TODO: implement your REST API client or server
+# This module is the placeholder for restful-api type.
+'''
+
+
+def _default_pyproject_toml(plugin_name: str, package_name: str) -> str:
+    return f"""[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "{plugin_name}"
+version = "0.1.0"
+description = "openJiuwen plugin"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["{package_name}*"]
+"""
 
 
 def _render_readme(plugin_name: str, plugin_type: str) -> str:
     if plugin_type == "mcp-stdio":
         type_notes = "- `src/<package>/mcp_server.py`: MCP stdio entrypoint\n"
+    elif plugin_type == "restful-api":
+        type_notes = "- `src/<package>/rest_api.py`: REST API entry\n"
     else:
         type_notes = "- `schemas/tools.json`: tool definitions\n- `src/<package>/plugin.py`: tool implementation\n"
     return f"""# {plugin_name}
@@ -499,3 +663,33 @@ openjiuwen plugin scaffold.
 
 - `plugin.yaml`: plugin metadata and compatibility
 {type_notes}"""
+
+
+def info_plugin(plugin_path: Path) -> dict[str, Any]:
+    """读取本地插件目录的 README、CHANGELOG 及 plugin.yaml 的 name/version，供展示。"""
+    root = plugin_path.resolve()
+    result: dict[str, Any] = {"name": None, "version": None, "readme": None, "changelog": None}
+    if not root.exists() or not root.is_dir():
+        return result
+    plugin_yaml = root / "plugin.yaml"
+    if plugin_yaml.exists():
+        try:
+            data = yaml.safe_load(plugin_yaml.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                result["name"] = data.get("name")
+                result["version"] = data.get("version")
+        except Exception:
+            pass
+    readme_path = root / "README.md"
+    if readme_path.is_file():
+        try:
+            result["readme"] = readme_path.read_text(encoding="utf-8")
+        except Exception:
+            result["readme"] = "(read failed)"
+    changelog_path = root / "CHANGELOG.md"
+    if changelog_path.is_file():
+        try:
+            result["changelog"] = changelog_path.read_text(encoding="utf-8")
+        except Exception:
+            result["changelog"] = "(read failed)"
+    return result

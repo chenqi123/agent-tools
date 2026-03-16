@@ -110,8 +110,9 @@ def another_tool() -> dict:
             self.assertEqual(code, 0)
 
     def test_pack_success(self) -> None:
+        """mcp-stdio 类型整目录打包，不依赖 wheel。"""
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("pack-demo", Path(tmp))
+            plugin_root = init_plugin("pack-demo", Path(tmp), plugin_type="mcp-stdio")
             out_dir = Path(tmp) / "out"
             zip_path = pack_plugin(plugin_root, out_dir)
             self.assertTrue(zip_path.exists())
@@ -121,6 +122,38 @@ def another_tool() -> dict:
             self.assertTrue(any("plugin.yaml" in n for n in names))
             self.assertTrue(any("pack-demo-0.1.0" in n for n in names))
 
+    def test_init_restful_api_success(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_root = init_plugin("demo-api", Path(tmp), plugin_type="restful-api")
+            self.assertFalse((plugin_root / "schemas" / "tools.json").exists())
+            self.assertTrue((plugin_root / "src" / "demo_api" / "rest_api.py").exists())
+            result = validate_plugin(plugin_root)
+            self.assertTrue(result.ok, msg=f"errors: {result.errors}")
+
+    def test_info_reads_readme(self) -> None:
+        from cli.plugin import info_plugin
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_root = init_plugin("info-demo", Path(tmp))
+            info = info_plugin(plugin_root)
+            self.assertEqual(info.get("name"), "info-demo")
+            self.assertEqual(info.get("version"), "0.1.0")
+            self.assertIsNotNone(info.get("readme"))
+            self.assertIn("info-demo", info["readme"])
+
+    def test_pack_tools_wheel_zip(self) -> None:
+        """tools 类型：先 build wheel，zip 内仅含 plugin.yaml、tools.json、README.md、dist/*.whl。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_root = init_plugin("wheel-demo", Path(tmp))
+            out_dir = Path(tmp) / "out"
+            zip_path = pack_plugin(plugin_root, out_dir)
+            self.assertTrue(zip_path.exists())
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                names = zf.namelist()
+            self.assertTrue(any("plugin.yaml" in n for n in names))
+            self.assertTrue(any("schemas/tools.json" in n for n in names))
+            self.assertTrue(any("README.md" in n for n in names))
+            self.assertTrue(any("dist/" in n and n.endswith(".whl") for n in names))
+
     def test_pack_fails_when_plugin_yaml_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "empty"
@@ -129,8 +162,8 @@ def another_tool() -> dict:
                 pack_plugin(root)
             self.assertIn("plugin.yaml", str(ctx.exception))
 
-    def test_pack_does_not_run_validate(self) -> None:
-        """pack 不执行完整校验，仅有 plugin.yaml 且含 name/version 即可打 zip。"""
+    def test_pack_fails_when_validation_fails(self) -> None:
+        """pack 会先执行校验，校验不通过则不打 zip。"""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "minimal"
             root.mkdir(parents=True)
@@ -138,9 +171,9 @@ def another_tool() -> dict:
                 "name: minimal-pack\nversion: 0.1.0\n",
                 encoding="utf-8",
             )
-            zip_path = pack_plugin(root, Path(tmp) / "out")
-            self.assertTrue(zip_path.exists())
-            self.assertEqual(zip_path.name, "minimal-pack-0.1.0.zip")
+            with self.assertRaises(ValueError) as ctx:
+                pack_plugin(root, Path(tmp) / "out")
+            self.assertIn("validation failed", str(ctx.exception))
 
 
 if __name__ == "__main__":

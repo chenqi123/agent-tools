@@ -6,7 +6,14 @@ import sys
 from pathlib import Path
 
 from cli.logging_config import get_logger, setup_logging
-from cli.plugin import init_plugin, pack_plugin, validate_plugin
+from cli.plugin import (
+    PublishError,
+    info_plugin,
+    init_plugin,
+    pack_plugin,
+    publish_plugin,
+    validate_plugin,
+)
 
 logger = get_logger(__name__)
 
@@ -23,7 +30,7 @@ def _build_plugin_parser(prog_name: str) -> argparse.ArgumentParser:
         "--type",
         dest="plugin_type",
         default="tools",
-        choices=("tools", "mcp-stdio"),
+        choices=("tools", "mcp-stdio", "restful-api"),
         help="Plugin type, default is tools",
     )
 
@@ -39,8 +46,38 @@ def _build_plugin_parser(prog_name: str) -> argparse.ArgumentParser:
         help="Output directory for the zip file (default: dist)",
     )
 
-    for cmd in ("publish", "install", "info"):
-        plugin_subparsers.add_parser(cmd, help=f"{cmd} (not implemented)")
+    publish_parser = plugin_subparsers.add_parser("publish", help="Pack and upload plugin to market")
+    publish_parser.add_argument("path", nargs="?", default=".", help="Plugin root path")
+    publish_parser.add_argument(
+        "--token",
+        help="Publish token (priority: this option > OPENJIUWEN_PUBLISH_TOKEN > interactive prompt)",
+    )
+    publish_parser.add_argument("--market-url", help="Market base URL (default: OPENJIUWEN_MARKET_URL)")
+    publish_parser.add_argument("--user-id", required=True, help="Market user_id for the publisher")
+    publish_parser.add_argument(
+        "--plugin-id",
+        help="Plugin id (optional for first publish; printed after first publish, or get via 'plugin search')",
+    )
+    publish_parser.add_argument(
+        "--plugin-version",
+        help="Override version (SemVer e.g. 1.0.0; v1.0.0 accepted and stripped; optional)",
+    )
+    publish_parser.add_argument("--version-desc", help="Version description")
+    publish_parser.add_argument("--force", action="store_true", help="Overwrite existing version")
+
+    info_parser = plugin_subparsers.add_parser("info", help="Show plugin README and changelog")
+    info_parser.add_argument("path", nargs="?", default=".", help="Plugin root path")
+
+    search_parser = plugin_subparsers.add_parser("search", help="Search plugins on market")
+    search_parser.add_argument("query", nargs="?", default="", help="Search keyword")
+    search_parser.add_argument("--market-url", help="Market base URL (default: OPENJIUWEN_MARKET_URL)")
+    search_parser.add_argument("--token", help="Auth token (optional for public search)")
+
+    delete_parser = plugin_subparsers.add_parser("delete", help="Delete plugin from market")
+    delete_parser.add_argument("plugin_id", help="Plugin id to delete")
+    delete_parser.add_argument("--market-url", help="Market base URL (default: OPENJIUWEN_MARKET_URL)")
+    delete_parser.add_argument("--token", help="Auth token (default: OPENJIUWEN_PUBLISH_TOKEN or prompt)")
+    delete_parser.add_argument("--version", help="Delete specific version only")
 
     return parser
 
@@ -64,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.plugin_command == "validate":
-        result = validate_plugin(Path(args.path))
+        result = validate_plugin(Path(args.path).resolve())
         if result.warnings:
             for warning in result.warnings:
                 logger.warning("%s", warning)
@@ -90,9 +127,96 @@ def main(argv: list[str] | None = None) -> int:
         logger.info("packed: %s", zip_path)
         return 0
 
-    if args.plugin_command in {"publish", "install", "info"}:
-        logger.info("`plugin %s` is reserved but not implemented yet.", args.plugin_command)
-        return 2
+    if args.plugin_command == "publish":
+        token = args.token or os.getenv("OPENJIUWEN_PUBLISH_TOKEN")
+        if not token:
+            try:
+                token = input("Publish token: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                logger.error("token not provided")
+                return 1
+            if not token:
+                logger.error("token cannot be empty")
+                return 1
+        market_url = args.market_url or os.getenv("OPENJIUWEN_MARKET_URL")
+        if not market_url:
+            logger.error("publish requires --market-url or OPENJIUWEN_MARKET_URL")
+            return 1
+        try:
+            result = publish_plugin(
+                Path(args.path).resolve(),
+                market_url=market_url,
+                token=token,
+                user_id=args.user_id,
+                plugin_id=args.plugin_id or None,
+                plugin_version=args.plugin_version or None,
+                version_desc=args.version_desc or None,
+                force=args.force,
+            )
+        except PublishError as e:
+            logger.error("publish failed: %s", e.detail)
+            return 1
+        logger.info(
+            "published: plugin_id=%s name=%s version=%s status=%s",
+            result.get("plugin_id"),
+            result.get("name"),
+            result.get("version"),
+            result.get("status"),
+        )
+        logger.info(
+            "提示：请保存上方 plugin_id，后续发新版本时需传 --plugin-id；若未保存可执行 plugin search <关键词> 查询"
+        )
+        return 0
+
+    if args.plugin_command == "info":
+        info = info_plugin(Path(args.path).resolve())
+        if info.get("name"):
+            logger.info("name: %s  version: %s", info.get("name"), info.get("version"))
+        if info.get("readme"):
+            logger.info("--- README ---\n%s", info["readme"].rstrip())
+        elif info.get("name") is None and info.get("readme") is None:
+            logger.error("not a plugin directory or README.md missing")
+            return 1
+        if info.get("changelog"):
+            logger.info("--- CHANGELOG ---\n%s", info["changelog"].rstrip())
+        return 0
+
+    if args.plugin_command == "search":
+        market_url = args.market_url or os.getenv("OPENJIUWEN_MARKET_URL")
+        if not market_url:
+            logger.error("search requires --market-url or OPENJIUWEN_MARKET_URL")
+            return 1
+        token = args.token or os.getenv("OPENJIUWEN_PUBLISH_TOKEN")
+        try:
+            from cli.market import search_plugins
+            search_plugins(market_url, args.query or "", token, logger)
+        except Exception as exc:
+            logger.error("search failed: %s", exc)
+            return 1
+        return 0
+
+    if args.plugin_command == "delete":
+        market_url = args.market_url or os.getenv("OPENJIUWEN_MARKET_URL")
+        if not market_url:
+            logger.error("delete requires --market-url or OPENJIUWEN_MARKET_URL")
+            return 1
+        token = args.token or os.getenv("OPENJIUWEN_PUBLISH_TOKEN")
+        if not token:
+            try:
+                token = input("Token: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                logger.error("token not provided")
+                return 1
+            if not token:
+                logger.error("token cannot be empty")
+                return 1
+        try:
+            from cli.market import delete_plugin
+            delete_plugin(market_url, args.plugin_id, token, logger, version=args.version)
+        except Exception as exc:
+            logger.error("delete failed: %s", exc)
+            return 1
+        return 0
 
     parser.print_help()
     return 1
