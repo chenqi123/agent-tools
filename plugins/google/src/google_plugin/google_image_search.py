@@ -67,32 +67,32 @@ def _format_image_results_as_text(images: list[dict]) -> str:
         "properties": {
             "query": {
                 "type": "string",
-                "description": "图片搜索关键词 / Image search query.",
+                "description": "图片搜索关键词 / Image search query."
             },
             "hl": {
                 "type": "string",
                 "description": "搜索界面语言代码。详见 https://serpapi.com/google-languages",
-                "default": "en",
+                "default": "en"
             },
             "gl": {
                 "type": "string",
                 "description": "国家/地区代码。详见 https://serpapi.com/google-countries",
-                "default": "us",
+                "default": "us"
             },
             "location": {
                 "type": "string",
-                "description": "可选。搜索发起位置。",
+                "description": "可选。搜索发起位置。"
             },
             "max_results": {
                 "type": "integer",
                 "description": "返回图片数量上限（1-20）",
                 "minimum": 1,
                 "maximum": 20,
-                "default": 3,
-            },
+                "default": 3
+            }
         },
-        "required": ["query"],
-    },
+        "required": ["query"]
+    }
 )
 def google_image_search(params: dict[str, Any] | None = None, **kwargs) -> dict:
     """调用 SerpAPI 执行 Google 图片搜索。"""

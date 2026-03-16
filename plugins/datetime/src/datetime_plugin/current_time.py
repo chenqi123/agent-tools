@@ -36,16 +36,16 @@ def _format_dt(dt: datetime, fmt: str) -> str:
             "timezone": {
                 "type": "string",
                 "description": "时区名称（IANA），如 Asia/Shanghai、UTC、America/New_York、Europe/London。留空则使用本机本地时间。",
-                "default": "UTC",
+                "default": "UTC"
             },
             "format": {
                 "type": "string",
                 "description": "输出格式：预设 iso|datetime|date|time|full，或自定义 strftime 格式（如 %Y-%m-%d %H:%M:%S）。",
-                "default": "datetime",
-            },
+                "default": "datetime"
+            }
         },
-        "required": [],
-    },
+        "required": []
+    }
 )
 def get_current_time(params: dict[str, Any] | None = None, **kwargs) -> dict:
     """返回指定时区、格式化后的当前时间。"""

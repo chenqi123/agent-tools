@@ -177,72 +177,72 @@ def _format_results_as_text(map_results: dict, tool_params: dict[str, Any]) -> s
         "properties": {
             "url": {
                 "type": "string",
-                "description": "The root URL to begin the website mapping from.",
+                "description": "The root URL to begin the website mapping from."
             },
             "instructions": {
                 "type": "string",
-                "description": "Natural language guidance for crawling behavior. Note that using instructions doubles API credit consumption.",
+                "description": "Natural language guidance for crawling behavior. Note that using instructions doubles API credit consumption."
             },
             "max_depth": {
                 "type": "integer",
                 "description": "Exploration distance from base URL. Range is 1-5. Default is 1.",
                 "minimum": 1,
                 "maximum": 5,
-                "default": 1,
+                "default": 1
             },
             "max_breadth": {
                 "type": "integer",
                 "description": "Number of links followed per page level. Range is 1-500. Default is 20.",
                 "minimum": 1,
                 "maximum": 500,
-                "default": 20,
+                "default": 20
             },
             "limit": {
                 "type": "integer",
                 "description": "Total links processed before halting. Minimum is 1. Default is 50.",
                 "minimum": 1,
-                "default": 50,
+                "default": 50
             },
             "select_paths": {
                 "type": "string",
-                "description": "Comma-separated regex patterns to filter URLs by path. Only URLs matching these patterns will be included.",
+                "description": "Comma-separated regex patterns to filter URLs by path. Only URLs matching these patterns will be included."
             },
             "select_domains": {
                 "type": "string",
-                "description": "Comma-separated regex patterns to filter URLs by domain. Only URLs from matching domains will be included.",
+                "description": "Comma-separated regex patterns to filter URLs by domain. Only URLs from matching domains will be included."
             },
             "exclude_paths": {
                 "type": "string",
-                "description": "Comma-separated regex patterns to exclude URLs by path. URLs matching these patterns will be omitted.",
+                "description": "Comma-separated regex patterns to exclude URLs by path. URLs matching these patterns will be omitted."
             },
             "exclude_domains": {
                 "type": "string",
-                "description": "Comma-separated regex patterns to exclude URLs by domain. URLs from matching domains will be blocked.",
+                "description": "Comma-separated regex patterns to exclude URLs by domain. URLs from matching domains will be blocked."
             },
             "allow_external": {
                 "type": "boolean",
                 "description": "When set to true, includes external domain links in results. Default is true.",
-                "default": True,
+                "default": True
             },
             "timeout": {
                 "type": "number",
                 "description": "Maximum wait duration in seconds. Range is 10-150. Default is 150.",
                 "minimum": 10,
                 "maximum": 150,
-                "default": 150,
+                "default": 150
             },
             "include_usage": {
                 "type": "boolean",
                 "description": "When set to true, includes API credit usage information in the response.",
-                "default": False,
+                "default": False
             },
             "project_id": {
                 "type": "string",
-                "description": "Optional project ID for usage tracking and analytics. Will be sent as X-Project-ID header.",
-            },
+                "description": "Optional project ID for usage tracking and analytics. Will be sent as X-Project-ID header."
+            }
         },
-        "required": ["url"],
-    },
+        "required": ["url"]
+    }
 )
 def tavily_map(params: dict[str, Any] | None = None, **kwargs) -> dict:
     """

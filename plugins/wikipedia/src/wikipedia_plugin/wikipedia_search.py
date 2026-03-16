@@ -44,30 +44,30 @@ def _run_search(query: str, lang: str = "en", top_k: int = 3, max_chars: int = 4
         "properties": {
             "query": {
                 "type": "string",
-                "description": "搜索关键词 / Search query.",
+                "description": "搜索关键词 / Search query."
             },
             "language": {
                 "type": "string",
                 "description": "维基百科语言代码，如 en（英语）、zh（中文）、ja（日语）。Language code: en, zh, ja, de, fr, ko, etc.",
-                "default": "en",
+                "default": "en"
             },
             "top_k_results": {
                 "type": "integer",
                 "description": "返回的条目数量上限（1-10）",
                 "minimum": 1,
                 "maximum": 10,
-                "default": 3,
+                "default": 3
             },
             "doc_content_chars_max": {
                 "type": "integer",
                 "description": "返回内容的最大字符数",
                 "minimum": 500,
                 "maximum": 8000,
-                "default": 4000,
-            },
+                "default": 4000
+            }
         },
-        "required": ["query"],
-    },
+        "required": ["query"]
+    }
 )
 def wikipedia_search(params: dict[str, Any] | None = None, **kwargs) -> dict:
     """调用维基百科 API 进行搜索并返回摘要。"""
