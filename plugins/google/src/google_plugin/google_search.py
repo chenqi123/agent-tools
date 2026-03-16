@@ -1,33 +1,14 @@
 """Google 网页搜索工具，基于 SerpAPI。"""
-import json
-import os
 from typing import Any
-
-import requests
 
 from openjiuwen.core.foundation.tool import tool
 
-SERP_API_URL = "https://serpapi.com/search"
-
-
-def _get_data_path(filename: str) -> str:
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", filename)
-
-
-def _load_valid_countries() -> set[str]:
-    with open(_get_data_path("google-countries.json"), encoding="utf-8") as f:
-        countries = json.load(f)
-        return {c["country_code"] for c in countries}
-
-
-def _load_valid_languages() -> set[str]:
-    with open(_get_data_path("google-languages.json"), encoding="utf-8") as f:
-        languages = json.load(f)
-        return {lang["language_code"] for lang in languages}
-
-
-_VALID_COUNTRIES = _load_valid_countries()
-_VALID_LANGUAGES = _load_valid_languages()
+from google_plugin._serpapi import (
+    call_serpapi,
+    error_no_api_key,
+    get_api_key,
+    validate_hl_gl,
+)
 
 
 def _parse_search_response(response: dict) -> dict:
@@ -104,25 +85,17 @@ def google_search(params: dict[str, Any] | None = None, **kwargs) -> dict:
     if not query:
         return {"error": "请输入搜索关键词。"}
 
-    api_key = os.getenv("serpapi_api_key")
+    api_key = get_api_key()
     if not api_key:
-        return {
-            "error": "未配置 SerpAPI API Key。请在环境变量中设置 serpapi_api_key，或从 https://serpapi.com/manage-api-key 获取。"
-        }
+        return error_no_api_key()
 
     hl = params.get("hl", "en")
     gl = params.get("gl", "us")
     location = (params.get("location") or "").strip()
-    imgsz = params.get("imgsz", "m")
 
-    if hl not in _VALID_LANGUAGES:
-        return {
-            "error": f"无效的语言代码 'hl': {hl}。请参考 https://serpapi.com/google-languages"
-        }
-    if gl not in _VALID_COUNTRIES:
-        return {
-            "error": f"无效的国家代码 'gl': {gl}。请参考 https://serpapi.com/google-countries"
-        }
+    err = validate_hl_gl(hl, gl)
+    if err:
+        return err
 
     request_params = {
         "api_key": api_key,
@@ -131,18 +104,14 @@ def google_search(params: dict[str, Any] | None = None, **kwargs) -> dict:
         "google_domain": "google.com",
         "gl": gl,
         "hl": hl,
-        "imgsz": imgsz,
     }
     if location:
         request_params["location"] = location
 
-    try:
-        response = requests.get(SERP_API_URL, params=request_params, timeout=30)
-        response.raise_for_status()
-        data = _parse_search_response(response.json())
-        report = _format_search_results_as_text(data)
-        return {"report": report, "raw": data}
-    except requests.exceptions.RequestException as e:
-        return {
-            "error": f"调用搜索接口时出错: {str(e)}。可参考 https://serpapi.com/locations-api 查看有效位置列表。"
-        }
+    data, error = call_serpapi(request_params, request_error_hint="调用搜索接口时出错")
+    if error:
+        return error
+
+    parsed = _parse_search_response(data)
+    report = _format_search_results_as_text(parsed)
+    return {"report": report, "raw": parsed}
