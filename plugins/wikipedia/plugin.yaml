@@ -1,11 +1,11 @@
 name: wikipedia_plugin
 version: 1.0.0
 display_name: Wikipedia Plugin
-description: OpenJiuwen 插件，基于维基百科 API 进行搜索并获取页面摘要。
+description: openJiuwen 插件，基于维基百科 API 进行搜索并获取页面摘要。
 runtime:
   type: python-package
 metadata:
-  auth: Jiuwen
+  auth: openJiuwen
   tag: [search, knowledge]
 compatibility:
   python: ">=3.11,<3.14"

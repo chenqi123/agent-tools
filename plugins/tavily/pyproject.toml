@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tavily-plugin"
 version = "0.0.1"
-description = "OpenJiuwen plugin for Tavily API: Search, Extract, Map, and Research tools."
+description = "openJiuwen plugin for Tavily API: Search, Extract, Map, and Research tools."
 license = { text = "MIT" }
 authors = [{ name = "Tavily Plugin author" }]
 readme = "README.md"

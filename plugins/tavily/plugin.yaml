@@ -1,11 +1,11 @@
 name: tavily_plugin
 version: 1.0.0
 display_name: Tavily Plugin
-description: OpenJiuwen 插件，通过 Tavily API 执行搜索、提取、映射和研究。
+description: openJiuwen 插件，通过 Tavily API 执行搜索、提取、映射和研究。
 runtime:
   type: python-package
 metadata:
-  auth: Jiuwen
+  auth: openJiuwen
   tag: [search, extract, map, research]
 compatibility:
   python: ">=3.11,<3.14"

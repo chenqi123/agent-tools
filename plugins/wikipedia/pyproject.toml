@@ -5,9 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wikipedia-plugin"
 version = "0.0.1"
-description = "OpenJiuwen plugin for Wikipedia search and page summaries."
+description = "openJiuwen plugin for Wikipedia search and page summaries."
 license = { text = "MIT" }
-authors = [{ name = "OpenJiuwen" }]
+authors = [{ name = "openJiuwen" }]
 readme = "README.md"
 requires-python = ">=3.11"
 classifiers = [

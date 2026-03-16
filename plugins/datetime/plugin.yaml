@@ -1,11 +1,11 @@
 name: datetime_plugin
 version: 1.0.0
 display_name: DateTime Plugin
-description: OpenJiuwen 插件，获取当前时间，支持指定时区与格式化输出。
+description: openJiuwen 插件，获取当前时间，支持指定时区与格式化输出。
 runtime:
   type: python-package
 metadata:
-  auth: Jiuwen
+  auth: openJiuwen
   tag: [utility, time]
 compatibility:
   python: ">=3.11,<3.14"

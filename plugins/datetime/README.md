@@ -1,4 +1,4 @@
-# DateTime Plugin（OpenJiuwen）
+# DateTime Plugin（openJiuwen）
 
 获取当前时间，支持指定时区和多种输出格式。仅使用 Python 标准库，无需额外依赖与 API Key。
 
@@ -17,10 +17,10 @@ pip install -e .
 
 ## 参数说明
 
-- **timezone**（可选）：IANA 时区名称，默认 `UTC`。  
+- **timezone**（可选）：IANA 时区名称，默认 `UTC`。
   常用：`Asia/Shanghai`、`America/New_York`、`Europe/London`、`Japan` 等。
-- **format**（可选）：输出格式，默认 `datetime`。  
-  - 预设：`iso`、`datetime`（%Y-%m-%d %H:%M:%S）、`date`、`time`、`full`（中文完整）  
+- **format**（可选）：输出格式，默认 `datetime`。
+  - 预设：`iso`、`datetime`（%Y-%m-%d %H:%M:%S）、`date`、`time`、`full`（中文完整）
   - 也可传入任意 strftime 格式，如 `%Y/%m/%d %H:%M`
 
 ## 返回示例

@@ -1,6 +1,6 @@
 # Wikipedia Plugin（OpenJiuwen）
 
-基于 [wikipedia](https://pypi.org/project/wikipedia/) 的维基百科搜索插件，为 OpenJiuwen 提供百科知识查询能力。无需 API Key。
+基于 [wikipedia](https://pypi.org/project/wikipedia/) 的维基百科搜索插件，为 openJiuwen 提供百科知识查询能力。无需 API Key。
 
 ## 功能
 

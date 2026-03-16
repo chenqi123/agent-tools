@@ -1,4 +1,4 @@
-"""OpenJiuwen Tavily 插件：Tavily API: Search, Extract, Map, and Research tools."""
+"""openJiuwen Tavily 插件：Tavily API: Search, Extract, Map, and Research tools."""
 
 from .plugin import register
 

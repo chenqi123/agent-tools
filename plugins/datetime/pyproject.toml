@@ -5,9 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "datetime-plugin"
 version = "0.0.1"
-description = "OpenJiuwen plugin for getting current time with timezone and format options."
+description = "openJiuwen plugin for getting current time with timezone and format options."
 license = { text = "MIT" }
-authors = [{ name = "OpenJiuwen" }]
+authors = [{ name = "openJiuwen" }]
 readme = "README.md"
 requires-python = ">=3.11"
 classifiers = [

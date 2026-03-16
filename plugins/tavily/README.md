@@ -1,6 +1,6 @@
-# Tavily Plugin（OpenJiuwen）
+# Tavily Plugin（openJiuwen）
 
-基于 [Tavily API](https://docs.tavily.com/) 的搜索与内容提取插件，为 OpenJiuwen 提供 AI 友好的网页搜索、URL 内容提取、站点结构映射与深度研究能力。Tavily 专为 LLM 设计，返回结构化、可直接用于推理的结果。
+基于 [Tavily API](https://docs.tavily.com/) 的搜索与内容提取插件，为 openJiuwen 提供 AI 友好的网页搜索、URL 内容提取、站点结构映射与深度研究能力。Tavily 专为 LLM 设计，返回结构化、可直接用于推理的结果。
 
 ## 功能
 
@@ -19,7 +19,7 @@
 
 ### 2. 配置环境变量
 
-在运行 OpenJiuwen 的环境中设置：
+在运行 openJiuwen 的环境中设置：
 
 ```bash
 export tavily_api_key="你的 API Key"

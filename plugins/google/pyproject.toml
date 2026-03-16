@@ -5,9 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "google-plugin"
 version = "0.0.1"
-description = "OpenJiuwen plugin for Google Search and Google Image Search via SerpAPI."
+description = "openJiuwen plugin for Google Search and Google Image Search via SerpAPI."
 license = { text = "MIT" }
-authors = [{ name = "OpenJiuwen" }]
+authors = [{ name = "openJiuwen" }]
 readme = "README.md"
 requires-python = ">=3.11"
 classifiers = [

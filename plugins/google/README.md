@@ -1,6 +1,6 @@
 # Google Plugin（OpenJiuwen）
 
-基于 [SerpAPI](https://serpapi.com/) 的 Google 搜索插件，为 OpenJiuwen 提供网页搜索与图片搜索能力。
+基于 [SerpAPI](https://serpapi.com/) 的 Google 搜索插件，为 openJiuwen 提供网页搜索与图片搜索能力。
 
 ## 功能
 
@@ -17,7 +17,7 @@
 
 ### 2. 配置环境变量
 
-在运行 OpenJiuwen 的环境中设置：
+在运行 openJiuwen 的环境中设置：
 
 ```bash
 export serpapi_api_key="你的 API Key"
