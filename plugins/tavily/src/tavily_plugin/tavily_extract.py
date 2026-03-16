@@ -127,9 +127,7 @@ def _format_results_as_text(extract_results: dict) -> str:
         output_lines.append(f"# Extracted Content {idx}: {url}\n")
 
         if result.get("favicon"):
-            output_lines.append(
-                f"**Favicon:** ![Favicon]({result['favicon']})\n"
-            )
+            output_lines.append(f"**Favicon:** ![Favicon]({result['favicon']})\n")
 
         output_lines.append(f"**Raw Content:**\n{raw_content}\n")
 
@@ -152,65 +150,72 @@ def _format_results_as_text(extract_results: dict) -> str:
 
 @tool(
     name="tavily_extract",
-    description="使用 Tavily Extract 从一个或多个指定 URL 提取网页内容。Extract raw content from web pages with basic or advanced extraction modes.",
+    description=(
+        "使用 Tavily Extract 从一个或多个指定 URL 提取网页内容。"
+        "Extract raw content from web pages with basic or advanced extraction modes."
+    ),
     input_params={
         "type": "object",
         "properties": {
             "urls": {
                 "type": "string",
-                "description": "One or more URLs to extract content from (comma-separated if multiple)."
+                "description": "One or more URLs to extract content from (comma-separated if multiple).",
             },
             "query": {
                 "type": "string",
-                "description": "Optional query string to rerank extracted content chunks based on relevance to user intent."
+                "description": (
+                    "Optional query string to rerank extracted content chunks based on relevance to user intent."
+                ),
             },
             "include_images": {
                 "type": "boolean",
                 "description": "Include images from the URLs in the response. Default is false.",
-                "default": False
+                "default": False,
             },
             "include_favicon": {
                 "type": "boolean",
                 "description": "When set to true, includes the favicon URL for each result.",
-                "default": False
+                "default": False,
             },
             "extract_depth": {
                 "type": "string",
                 "description": "Extraction depth - 'basic' (default, faster) or 'advanced' (more data, higher cost).",
                 "enum": ["basic", "advanced"],
-                "default": "basic"
+                "default": "basic",
             },
             "format": {
                 "type": "string",
                 "description": "Format of extracted content - 'markdown' (default) or 'text' (plain text).",
                 "enum": ["markdown", "text"],
-                "default": "markdown"
+                "default": "markdown",
             },
             "chunks_per_source": {
                 "type": "integer",
                 "description": "Maximum number of relevant content chunks (1-5) returned per source. Default is 3.",
                 "minimum": 1,
                 "maximum": 5,
-                "default": 3
+                "default": 3,
             },
             "timeout": {
                 "type": "number",
                 "description": "Request timeout in seconds (1.0-60.0). Default is 10s for basic, 30s for advanced.",
                 "minimum": 1,
-                "maximum": 60
+                "maximum": 60,
             },
             "include_usage": {
                 "type": "boolean",
                 "description": "When set to true, includes API credit usage information in the response.",
-                "default": False
+                "default": False,
             },
             "project_id": {
                 "type": "string",
-                "description": "Optional project ID for usage tracking and analytics. Will be sent as X-Project-ID header."
-            }
+                "description": (
+                    "Optional project ID for usage tracking and analytics. Will be sent as X-Project-ID header."
+                ),
+            },
         },
-        "required": ["urls"]
-    }
+        "required": ["urls"],
+    },
 )
 def tavily_extract(params: dict[str, Any] | None = None, **kwargs) -> dict:
     """
@@ -242,9 +247,7 @@ def tavily_extract(params: dict[str, Any] | None = None, **kwargs) -> dict:
 
     tavily_api_key = os.getenv("tavily_api_key")
     if not tavily_api_key:
-        return {
-            "error": "Tavily API key is missing. Please set tavily_api_key in the environment."
-        }
+        return {"error": "Tavily API key is missing. Please set tavily_api_key in the environment."}
 
     client = TavilyExtract(api_key=tavily_api_key, project_id=project_id)
 

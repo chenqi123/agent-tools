@@ -1,4 +1,5 @@
 """SerpAPI 公共逻辑：API 地址、国家/语言校验、请求封装。"""
+
 import json
 import os
 from typing import Any
@@ -49,13 +50,9 @@ def validate_hl_gl(hl: str, gl: str) -> dict[str, str] | None:
     校验 hl/gl 是否在有效列表中。无效时返回错误 dict，否则返回 None。
     """
     if hl not in VALID_LANGUAGES:
-        return {
-            "error": f"无效的语言代码 'hl': {hl}。请参考 https://serpapi.com/google-languages"
-        }
+        return {"error": f"无效的语言代码 'hl': {hl}。请参考 https://serpapi.com/google-languages"}
     if gl not in VALID_COUNTRIES:
-        return {
-            "error": f"无效的国家代码 'gl': {gl}。请参考 https://serpapi.com/google-countries"
-        }
+        return {"error": f"无效的国家代码 'gl': {gl}。请参考 https://serpapi.com/google-countries"}
     return None
 
 
@@ -74,7 +71,5 @@ def call_serpapi(
     except requests.exceptions.RequestException as e:
         return (
             None,
-            {
-                "error": f"{request_error_hint}: {str(e)}。可参考 https://serpapi.com/locations-api 查看有效位置列表。"
-            },
+            {"error": f"{request_error_hint}: {str(e)}。可参考 https://serpapi.com/locations-api 查看有效位置列表。"},
         )

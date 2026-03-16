@@ -1,4 +1,5 @@
 """维基百科搜索工具，基于 wikipedia 库。"""
+
 from typing import Any
 
 import wikipedia
@@ -38,36 +39,39 @@ def _run_search(query: str, lang: str = "en", top_k: int = 3, max_chars: int = 4
 
 @tool(
     name="wikipedia_search",
-    description="在维基百科中搜索并返回页面摘要。适用于人物、地点、公司、事实、历史事件等通用知识。输入应为搜索关键词。A tool for Wikipedia search and page summaries. Input should be a search query.",
+    description=(
+        "在维基百科中搜索并返回页面摘要。适用于人物、地点、公司、事实、历史事件等通用知识。输入应为搜索关键词。"
+        "A tool for Wikipedia search and page summaries. Input should be a search query."
+    ),
     input_params={
         "type": "object",
         "properties": {
-            "query": {
-                "type": "string",
-                "description": "搜索关键词 / Search query."
-            },
+            "query": {"type": "string", "description": "搜索关键词 / Search query."},
             "language": {
                 "type": "string",
-                "description": "维基百科语言代码，如 en（英语）、zh（中文）、ja（日语）。Language code: en, zh, ja, de, fr, ko, etc.",
-                "default": "en"
+                "description": (
+                    "维基百科语言代码，如 en（英语）、zh（中文）、ja（日语）。"
+                    "Language code: en, zh, ja, de, fr, ko, etc."
+                ),
+                "default": "en",
             },
             "top_k_results": {
                 "type": "integer",
                 "description": "返回的条目数量上限（1-10）",
                 "minimum": 1,
                 "maximum": 10,
-                "default": 3
+                "default": 3,
             },
             "doc_content_chars_max": {
                 "type": "integer",
                 "description": "返回内容的最大字符数",
                 "minimum": 500,
                 "maximum": 8000,
-                "default": 4000
-            }
+                "default": 4000,
+            },
         },
-        "required": ["query"]
-    }
+        "required": ["query"],
+    },
 )
 def wikipedia_search(params: dict[str, Any] | None = None, **kwargs) -> dict:
     """调用维基百科 API 进行搜索并返回摘要。"""
@@ -75,9 +79,6 @@ def wikipedia_search(params: dict[str, Any] | None = None, **kwargs) -> dict:
     query = (params.get("query") or "").strip()
     if not query:
         return {"error": "请输入搜索关键词。"}
-    print("--------------------------------")
-    print(params)
-    print("--------------------------------")
 
     language = (params.get("language") or "en").strip() or "en"
     top_k = max(1, min(10, int(params.get("top_k_results", 3))))
@@ -87,19 +88,6 @@ def wikipedia_search(params: dict[str, Any] | None = None, **kwargs) -> dict:
         report = _run_search(query, lang=language, top_k=top_k, max_chars=max_chars)
         if not report or report == "No good Wikipedia Search Result was found":
             return {"error": f"未找到与「{query}」相关的维基百科结果。", "report": report or ""}
-        print("--------------------------------")
-        print(report)
-        print("--------------------------------")
         return {"report": report}
     except Exception as e:
-        print("error", f"维基百科搜索出错: {str(e)}")
         return {"error": f"维基百科搜索出错: {str(e)}"}
-
-
-import asyncio
-if __name__ == "__main__":
-    tool_info = wikipedia_search.card.tool_info()
-    print(f"tool_info: {tool_info}")
-
-    result = asyncio.run(wikipedia_search.invoke(inputs={"query": "Python"}))
-    print(f"result: {result}")

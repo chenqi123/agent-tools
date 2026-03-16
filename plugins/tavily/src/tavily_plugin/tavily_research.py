@@ -79,42 +79,48 @@ class TavilyResearch:
         if "citation_format" in params and params["citation_format"]:
             citation_format = params["citation_format"]
             if citation_format not in ["numbered", "mla", "apa", "chicago"]:
-                raise ValueError(
-                    "citation_format must be 'numbered', 'mla', 'apa', or 'chicago'"
-                )
+                raise ValueError("citation_format must be 'numbered', 'mla', 'apa', or 'chicago'")
             processed_params["citation_format"] = citation_format
 
         return processed_params
 
+
 @tool(
     name="tavily_research",
-    description="使用 Tavily Research API 对任何主题进行深度研究，返回带引用的综合报告。Conduct deep, comprehensive research on any topic, returning detailed reports with citations and sources.",
+    description=(
+        "使用 Tavily Research API 对任何主题进行深度研究，返回带引用的综合报告。"
+        "Conduct deep, comprehensive research on any topic, returning detailed reports with citations and sources."
+    ),
     input_params={
         "type": "object",
         "properties": {
             "input": {
                 "type": "string",
-                "description": "The research task or question to investigate. Be specific and detailed for better results."
+                "description": (
+                    "The research task or question to investigate. Be specific and detailed for better results."
+                ),
             },
             "model": {
                 "type": "string",
-                "description": "Research model: 'mini' (quick, targeted), 'pro' (comprehensive), 'auto' (automatic selection).",
+                "description": (
+                    "Research model: 'mini' (quick, targeted), 'pro' (comprehensive), 'auto' (automatic selection)."
+                ),
                 "enum": ["auto", "mini", "pro"],
-                "default": "auto"
+                "default": "auto",
             },
             "citation_format": {
                 "type": "string",
                 "description": "Citation format for sources: numbered, MLA, APA, or Chicago style.",
                 "enum": ["numbered", "mla", "apa", "chicago"],
-                "default": "numbered"
+                "default": "numbered",
             },
             "project_id": {
                 "type": "string",
-                "description": "Optional project ID for tracking and analytics. Sent as X-Project-ID header."
-            }
+                "description": "Optional project ID for tracking and analytics. Sent as X-Project-ID header.",
+            },
         },
-        "required": ["input"]
-    }
+        "required": ["input"],
+    },
 )
 def tavily_research(params: dict[str, Any] | None = None, **kwargs) -> dict:
     """
@@ -133,9 +139,7 @@ def tavily_research(params: dict[str, Any] | None = None, **kwargs) -> dict:
 
     tavily_api_key = os.getenv("tavily_api_key")
     if not tavily_api_key:
-        return {
-            "error": "Tavily API key is missing. Please set tavily_api_key in the environment."
-        }
+        return {"error": "Tavily API key is missing. Please set tavily_api_key in the environment."}
 
     project_id = params.get("project_id")
     tavily_research_client = TavilyResearch(api_key=tavily_api_key, project_id=project_id)
@@ -218,9 +222,7 @@ def _format_results_as_text(result: dict) -> str:
         output_lines.append(f"**Completed:** {result['completed_at']}")
     if result.get("response_time") is not None:
         try:
-            output_lines.append(
-                f"**Response Time:** {float(result['response_time']):.2f}s"
-            )
+            output_lines.append(f"**Response Time:** {float(result['response_time']):.2f}s")
         except (TypeError, ValueError):
             pass
 

@@ -1,4 +1,5 @@
 """获取当前时间工具，支持时区与格式化。"""
+
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -7,11 +8,11 @@ from openjiuwen.core.foundation.tool import tool
 
 # 常用格式预设
 FORMAT_PRESETS = {
-    "iso": "%Y-%m-%dT%H:%M:%S%z",       # ISO 8601 风格
-    "datetime": "%Y-%m-%d %H:%M:%S",     # 日期时间
-    "date": "%Y-%m-%d",                 # 仅日期
-    "time": "%H:%M:%S",                 # 仅时间
-    "full": "%Y年%m月%d日 %H时%M分%S秒", # 中文完整
+    "iso": "%Y-%m-%dT%H:%M:%S%z",  # ISO 8601 风格
+    "datetime": "%Y-%m-%d %H:%M:%S",  # 日期时间
+    "date": "%Y-%m-%d",  # 仅日期
+    "time": "%H:%M:%S",  # 仅时间
+    "full": "%Y年%m月%d日 %H时%M分%S秒",  # 中文完整
 }
 
 
@@ -29,23 +30,26 @@ def _format_dt(dt: datetime, fmt: str) -> str:
 
 @tool(
     name="get_current_time",
-    description="获取当前时间。可指定时区（如 Asia/Shanghai、UTC、America/New_York）和输出格式，返回格式化后的时间字符串。Get current time with optional timezone and format.",
+    description=(
+        "获取当前时间。可指定时区（如 Asia/Shanghai、UTC、America/New_York）和输出格式，"
+        "返回格式化后的时间字符串。Get current time with optional timezone and format."
+    ),
     input_params={
         "type": "object",
         "properties": {
             "timezone": {
                 "type": "string",
                 "description": "时区名称（IANA），如 Asia/Shanghai、UTC、America/New_York、Europe/London。留空则使用本机本地时间。",
-                "default": "UTC"
+                "default": "UTC",
             },
             "format": {
                 "type": "string",
                 "description": "输出格式：预设 iso|datetime|date|time|full，或自定义 strftime 格式（如 %Y-%m-%d %H:%M:%S）。",
-                "default": "datetime"
-            }
+                "default": "datetime",
+            },
         },
-        "required": []
-    }
+        "required": [],
+    },
 )
 def get_current_time(params: dict[str, Any] | None = None, **kwargs) -> dict:
     """返回指定时区、格式化后的当前时间。"""
