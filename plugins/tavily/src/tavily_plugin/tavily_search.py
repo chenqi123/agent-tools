@@ -192,104 +192,104 @@ def _format_results_as_text(
         "properties": {
             "query": {
                 "type": "string",
-                "description": "The search query you want to execute with Tavily.",
+                "description": "The search query you want to execute with Tavily."
             },
             "search_depth": {
                 "type": "string",
                 "description": "Depth of search: 'basic' (standard), 'advanced' (comprehensive), 'fast', 'ultra-fast'.",
                 "enum": ["basic", "advanced", "fast", "ultra-fast"],
-                "default": "basic",
+                "default": "basic"
             },
             "topic": {
                 "type": "string",
                 "description": "Category of the search: 'general', 'news', or 'finance'.",
                 "enum": ["general", "news", "finance"],
-                "default": "general",
+                "default": "general"
             },
             "time_range": {
                 "type": "string",
                 "description": "Time range to filter results: 'not_specified', 'day', 'week', 'month', 'year'.",
                 "enum": ["not_specified", "day", "week", "month", "year"],
-                "default": "not_specified",
+                "default": "not_specified"
             },
             "start_date": {
                 "type": "string",
-                "description": "Start date for filtering results (YYYY-MM-DD).",
+                "description": "Start date for filtering results (YYYY-MM-DD)."
             },
             "end_date": {
                 "type": "string",
-                "description": "End date for filtering results (YYYY-MM-DD).",
+                "description": "End date for filtering results (YYYY-MM-DD)."
             },
             "country": {
                 "type": "string",
-                "description": "Boost results from a specific country (e.g. 'china', 'us'). Only when topic is general.",
+                "description": "Boost results from a specific country (e.g. 'china', 'us'). Only when topic is general."
             },
             "auto_parameters": {
                 "type": "boolean",
                 "description": "Automatically configure search parameters based on query. Default false.",
-                "default": False,
+                "default": False
             },
             "include_images": {
                 "type": "boolean",
                 "description": "Include query-related images in the response. Default false.",
-                "default": False,
+                "default": False
             },
             "include_image_descriptions": {
                 "type": "boolean",
                 "description": "When include_images is true, add descriptions for each image. Default false.",
-                "default": False,
+                "default": False
             },
             "include_favicon": {
                 "type": "boolean",
                 "description": "Include favicon URL for each result. Default false.",
-                "default": False,
+                "default": False
             },
             "include_answer": {
                 "type": "string",
                 "description": "Include a short answer: false, true/basic, or advanced for detailed answer.",
                 "enum": ["false", "true", "basic", "advanced"],
-                "default": "false",
+                "default": "false"
             },
             "include_raw_content": {
                 "type": "string",
                 "description": "Include raw content per result: false, true/markdown, or text.",
                 "enum": ["false", "true", "markdown", "text"],
-                "default": "false",
+                "default": "false"
             },
             "include_domains": {
                 "type": "string",
-                "description": "Comma- or space-separated list of domains to include in search.",
+                "description": "Comma- or space-separated list of domains to include in search."
             },
             "exclude_domains": {
                 "type": "string",
-                "description": "Comma- or space-separated list of domains to exclude from search.",
+                "description": "Comma- or space-separated list of domains to exclude from search."
             },
             "max_results": {
                 "type": "integer",
                 "description": "Maximum number of search results to return (1-20). Default 5.",
                 "minimum": 1,
                 "maximum": 20,
-                "default": 5,
+                "default": 5
             },
             "chunks_per_source": {
                 "type": "integer",
                 "description": "Max content chunks per source (1-3). Only when search_depth is advanced. Default 3.",
                 "minimum": 1,
                 "maximum": 3,
-                "default": 3,
+                "default": 3
             },
             "include_usage": {
                 "type": "boolean",
                 "description": "Include API usage (token counts, credits) in the response. Default false.",
-                "default": False,
+                "default": False
             },
             "project_id": {
                 "type": "string",
-                "description": "Optional project ID for tracking. Sent as X-Project-ID header.",
-            },
+                "description": "Optional project ID for tracking. Sent as X-Project-ID header."
+            }
         },
-        "required": ["query"],
-    },
+        "required": ["query"]
+    }
 )
 def tavily_search(params: dict[str, Any] | None = None, **kwargs) -> dict:
     """
@@ -335,29 +335,3 @@ def tavily_search(params: dict[str, Any] | None = None, **kwargs) -> dict:
 
     report_text = _format_results_as_text(search_results, params)
     return {"report": report_text, "raw": search_results}
-
-
-@tool(
-    name="add_numbers",
-    description="两数相加求和。输入 a 和 b，返回它们的和。",
-)
-def add_numbers(a: float, b: float) -> float:
-    return a + b
-
-
-@tool(
-    name="sub_numbers",
-    description="两数相减求差。输入 a 和 b，返回它们的差。",
-)
-def sub_numbers(a: float, b: float) -> float:
-    print("---------------------------------sub_numbers---------------------------------")
-    print(a)
-    print(b)
-    print("---------------------------------sub_numbers--------------------------------")
-    return a - b
-
-
-
-# def register_tool():
-#     return [add_numbers, sub_numbers, tavily_search]
-

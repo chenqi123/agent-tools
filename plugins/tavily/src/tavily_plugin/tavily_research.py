@@ -94,27 +94,27 @@ class TavilyResearch:
         "properties": {
             "input": {
                 "type": "string",
-                "description": "The research task or question to investigate. Be specific and detailed for better results.",
+                "description": "The research task or question to investigate. Be specific and detailed for better results."
             },
             "model": {
                 "type": "string",
                 "description": "Research model: 'mini' (quick, targeted), 'pro' (comprehensive), 'auto' (automatic selection).",
                 "enum": ["auto", "mini", "pro"],
-                "default": "auto",
+                "default": "auto"
             },
             "citation_format": {
                 "type": "string",
                 "description": "Citation format for sources: numbered, MLA, APA, or Chicago style.",
                 "enum": ["numbered", "mla", "apa", "chicago"],
-                "default": "numbered",
+                "default": "numbered"
             },
             "project_id": {
                 "type": "string",
-                "description": "Optional project ID for tracking and analytics. Sent as X-Project-ID header.",
-            },
+                "description": "Optional project ID for tracking and analytics. Sent as X-Project-ID header."
+            }
         },
-        "required": ["input"],
-    },
+        "required": ["input"]
+    }
 )
 def tavily_research(params: dict[str, Any] | None = None, **kwargs) -> dict:
     """
