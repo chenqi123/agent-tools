@@ -1,5 +1,5 @@
-"""tavily plugin package."""
+"""OpenJiuwen Tavily 插件：Tavily API: Search, Extract, Map, and Research tools."""
 
-from .plugin import register_tool
+from .plugin import register
 
-__all__ = ["register_tool"]
+__all__ = ["register"]
