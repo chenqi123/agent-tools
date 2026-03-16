@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+from cli.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 SEMVER_PATTERN = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
@@ -165,6 +170,109 @@ def pack_plugin(plugin_path: Path, output_dir: Path | None = None) -> Path:
             zf.write(fpath, arcname)
 
     return zip_path
+
+
+PUBLISH_API_PATH = "/api/v1/plugin"
+
+def _strip_version_prefix(version: str) -> str:
+    """去掉版本号前的 v/V，与 plugin.yaml 及市场 SemVer 约定一致。"""
+    s = version.strip()
+    if len(s) > 1 and s[0] in ("v", "V"):
+        return s[1:].strip()
+    return s
+
+
+class PublishError(Exception):
+    """发布失败：网络或市场返回错误。"""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        self.status_code = status_code  # 0 表示本地/网络错误
+        self.detail = detail
+        super().__init__(f"{detail} (status={status_code})")
+
+
+def _publish_error_detail(resp) -> str:
+    """从市场错误响应中取可读信息：优先 message，其次 detail。"""
+    try:
+        j = resp.json()
+        if not isinstance(j, dict):
+            return resp.text or f"HTTP {resp.status_code}"
+        for key in ("message", "detail"):
+            val = j.get(key)
+            if val is None:
+                continue
+            if isinstance(val, str) and val.strip():
+                return val
+            if isinstance(val, list) and val:
+                return "; ".join(str(x) for x in val)
+        if j.get("error"):
+            return str(j["error"])
+    except Exception:
+        pass
+    return resp.text or f"HTTP {resp.status_code}"
+
+
+def publish_plugin(
+    plugin_path: Path,
+    market_url: str,
+    token: str,
+    space_id: str,
+    *,
+    plugin_id: str | None = None,
+    plugin_version: str | None = None,
+    version_desc: str | None = None,
+    force: bool = False,
+) -> dict:
+    """
+    对 plugin_path 执行 pack 得到 zip，再 POST 到 market 上传接口。
+    使用 Authorization: Bearer {token}，表单字段与 market 约定一致。
+    成功返回市场响应 data 字典；失败抛出 PublishError。
+    """
+    import requests
+
+    root = plugin_path.resolve()
+    if not root.exists():
+        raise PublishError(400, f"plugin path not found: {root}")
+    if not root.is_dir():
+        raise PublishError(400, f"plugin path must be a directory: {root}")
+
+    base = market_url.rstrip("/")
+    url = f"{base}{PUBLISH_API_PATH}"
+
+    with tempfile.TemporaryDirectory(prefix="openjiuwen_publish_") as tmp:
+        out_dir = Path(tmp)
+        zip_path = pack_plugin(root, out_dir)
+
+        with open(zip_path, "rb") as f:
+            files = {"file": (zip_path.name, f, "application/zip")}
+            data = {
+                "space_id": space_id,
+                "force": "true" if force else "false",
+            }
+            if plugin_id is not None:
+                data["plugin_id"] = plugin_id
+            if plugin_version is not None:
+                data["plugin_version"] = _strip_version_prefix(plugin_version)
+            if version_desc is not None:
+                data["version_desc"] = version_desc
+
+            headers = {"Authorization": f"Bearer {token}"}
+
+            try:
+                resp = requests.post(url, data=data, files=files, headers=headers, timeout=60)
+            except requests.RequestException as e:
+                logger.error("publish request failed: %s", e)
+                raise PublishError(0, f"network error: {e}") from e
+
+        if not resp.ok:
+            detail = _publish_error_detail(resp)
+            logger.error("publish failed %s: %s", resp.status_code, detail)
+            raise PublishError(resp.status_code, detail)
+
+    body = resp.json()
+    if isinstance(body, dict) and "data" in body:
+        return body["data"]
+    return body
 
 
 def _load_yaml(path: Path, errors: list[str]) -> dict[str, Any] | None:

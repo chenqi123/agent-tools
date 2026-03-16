@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from cli.logging_config import get_logger, setup_logging
-from cli.plugin import init_plugin, pack_plugin, validate_plugin
+from cli.plugin import PublishError, init_plugin, pack_plugin, publish_plugin, validate_plugin
 
 logger = get_logger(__name__)
 
@@ -39,8 +39,21 @@ def _build_plugin_parser(prog_name: str) -> argparse.ArgumentParser:
         help="Output directory for the zip file (default: dist)",
     )
 
-    for cmd in ("publish", "install", "info"):
-        plugin_subparsers.add_parser(cmd, help=f"{cmd} (not implemented)")
+    publish_parser = plugin_subparsers.add_parser("publish", help="Pack and upload plugin to market")
+    publish_parser.add_argument("path", nargs="?", default=".", help="Plugin root path")
+    publish_parser.add_argument(
+        "--token",
+        help="Publish token (priority: this option > OPENJIUWEN_PUBLISH_TOKEN > interactive prompt)",
+    )
+    publish_parser.add_argument("--market-url", help="Market base URL (default: OPENJIUWEN_MARKET_URL)")
+    publish_parser.add_argument("--space-id", required=True, help="Market space_id for the publisher")
+    publish_parser.add_argument("--plugin-id", help="Override plugin id")
+    publish_parser.add_argument(
+        "--plugin-version",
+        help="Override version (SemVer e.g. 1.0.0; v1.0.0 accepted and stripped; optional)",
+    )
+    publish_parser.add_argument("--version-desc", help="Version description")
+    publish_parser.add_argument("--force", action="store_true", help="Overwrite existing version")
 
     return parser
 
@@ -90,9 +103,43 @@ def main(argv: list[str] | None = None) -> int:
         logger.info("packed: %s", zip_path)
         return 0
 
-    if args.plugin_command in {"publish", "install", "info"}:
-        logger.info("`plugin %s` is reserved but not implemented yet.", args.plugin_command)
-        return 2
+    if args.plugin_command == "publish":
+        token = args.token or os.getenv("OPENJIUWEN_PUBLISH_TOKEN")
+        if not token:
+            try:
+                token = input("Publish token: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                logger.error("token not provided")
+                return 1
+            if not token:
+                logger.error("token cannot be empty")
+                return 1
+        market_url = args.market_url or os.getenv("OPENJIUWEN_MARKET_URL")
+        if not market_url:
+            logger.error("publish requires --market-url or OPENJIUWEN_MARKET_URL")
+            return 1
+        try:
+            result = publish_plugin(
+                Path(args.path).resolve(),
+                market_url=market_url,
+                token=token,
+                space_id=args.space_id,
+                plugin_id=args.plugin_id or None,
+                plugin_version=args.plugin_version or None,
+                version_desc=args.version_desc or None,
+                force=args.force,
+            )
+        except PublishError as e:
+            logger.error("publish failed: %s", e.detail)
+            return 1
+        logger.info(
+            "published: plugin_id=%s name=%s version=%s status=%s",
+            result.get("plugin_id"),
+            result.get("name"),
+            result.get("version"),
+            result.get("status"),
+        )
+        return 0
 
     parser.print_help()
     return 1
