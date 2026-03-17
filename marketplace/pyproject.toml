@@ -3,7 +3,7 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "marketplace_store"
+name = "marketplace_tools"
 version = "0.1.1"
 description = "Minimal Store service for openJiuwen marketplace"
 requires-python = ">=3.11.4"
@@ -18,6 +18,8 @@ dependencies = [
     "pymysql==1.1.1",
     "cryptography",
     "python-multipart",
+    "boto3>=1.34.0",
+    "pyyaml>=6.0",
 ]
 
 [tool.setuptools.packages.find]
