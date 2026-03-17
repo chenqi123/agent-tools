@@ -5,8 +5,8 @@ description: openJiuwen 插件，获取当前时间，支持指定时区与格�
 runtime:
   type: python-package
 metadata:
-  auth: openJiuwen
-  tag: [utility, time]
+  author: openJiuwen
+  tags: [utility, time]
 compatibility:
   python: ">=3.11,<3.14"
   agent_core: ">=0.1.5,<0.2.0"
