@@ -5,8 +5,8 @@ description: openJiuwen 插件，通过 Tavily API 执行搜索、提取、映�
 runtime:
   type: python-package
 metadata:
-  auth: openJiuwen
-  tag: [search, extract, map, research]
+  author: openJiuwen
+  tags: [search, extract, map, research]
 compatibility:
   python: ">=3.11,<3.14"
   agent_core: ">=0.1.5,<0.2.0"
