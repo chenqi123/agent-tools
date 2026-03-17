@@ -4,7 +4,7 @@ openJiuwen 平台通用市场。
 
 ## 项目结构
 
-```
+```text
 agent-tools/
 ├── cli/                          # CLI 命令行工具
 ├── marketplace/                  # 通用市场服务
@@ -29,16 +29,20 @@ agent-tools/
 
 **三层架构：**
 
-```
-routers (接口层) → services (业务层) → repositories (数据层) → models (模型层)
+```text
+routers (接口层) → services (业务层) → repositories (数据层)
+    ↑                                      ↑
+ schemas                                models
+(请求/响应 DTO)                        (ORM 实体)
 ```
 
-| 层级 | 职责 |
-|------|------|
-| routers | HTTP 请求处理、参数校验、响应封装 |
-| services | 业务逻辑、校验、流程编排 |
-| repositories | 数据持久化、查询封装 |
-| models | ORM 模型定义 |
+| 层级        | 职责                                             |
+| ----------- | ------------------------------------------------ |
+| routers     | HTTP 请求处理、参数校验、响应封装                 |
+| services    | 业务逻辑、校验、流程编排                         |
+| repositories | 数据持久化、查询封装，基于 models 与数据库交互   |
+
+其中 **models**（ORM 模型）与 **schemas**（请求/响应结构）不单独成层，分别支撑数据层和接口层的数据结构定义。
 
 **快速启动：**
 

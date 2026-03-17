@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     db_url: str = "sqlite:///./data/store.db"
 
     class Config:
-        env_prefix = "STORE_"
+        env_prefix = "MARKET_"
         env_file = "../../../.env"
         case_sensitive = False
         extra = "ignore"

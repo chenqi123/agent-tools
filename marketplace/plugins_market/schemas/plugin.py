@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import UploadFile
 from pydantic import BaseModel
@@ -7,8 +7,9 @@ from pydantic import BaseModel
 
 @dataclass
 class PluginPublishForm:
-    space_id: str
+    user_id: str
     file: UploadFile
+    checksum: str
     plugin_id: Optional[str]
     plugin_version: Optional[str]
     version_desc: Optional[str]
@@ -22,9 +23,11 @@ class AssetCreate(BaseModel):
     name: str
     asset_type: str = "plugin"
     short_desc: Optional[str] = None
+    detail_desc: Optional[str] = None
+    tags: Optional[List[str]] = None
     publisher_id: str = ""
     publisher_name: str = ""
-    category_id: str = ""
+    run_time: Optional[str] = None
     latest_version: Optional[str] = None
 
 
@@ -37,6 +40,8 @@ class AssetVersionCreate(BaseModel):
     source_publish_id: str
     changelog: Optional[str] = None
     status: str = "pending_review"
+    file_path: Optional[str] = None
+    icon_uri: Optional[str] = None
 
 
 class PluginPublishResult(BaseModel):

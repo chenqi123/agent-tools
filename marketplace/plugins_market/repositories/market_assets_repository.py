@@ -33,21 +33,6 @@ class MarketAssetRepository(MarketBaseRepository[MarketAssetDB]):
     def get_by_asset_id(self, asset_id: str) -> Optional[MarketAssetDB]:
         return self.filter_by(asset_id=asset_id).first()
 
-    def list_by_category(
-        self,
-        category_id: str,
-        status: Optional[str] = None,
-        limit: int = 50,
-    ) -> List[MarketAssetDB]:
-        query = self.filter_by(category_id=category_id)
-        if status:
-            query = query.filter(MarketAssetDB.status == status)
-        return (
-            query.order_by(MarketAssetDB.install_count.desc())
-            .limit(limit)
-            .all()
-        )
-
     def list_by_publisher(
         self,
         publisher_id: str,

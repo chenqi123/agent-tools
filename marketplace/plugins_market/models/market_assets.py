@@ -22,13 +22,12 @@ class MarketAssetDB(Base):
     name = Column(String(128), nullable=False)
     short_desc = Column(String(512), nullable=True)
     detail_desc = Column(Text, nullable=True)
-    icon_uri = Column(String(255), nullable=True)
     publisher_id = Column(String(64), nullable=False)
     publisher_name = Column(String(128), nullable=False)
-    category_id = Column(String(64), nullable=False)
     tags = Column(JSON, nullable=True)
     status = Column(String(32), nullable=True, default="PUBLISHED")
     certification = Column(String(32), nullable=True)
+    run_time = Column(Text, nullable=True)
     latest_version = Column(String(32), nullable=True)
     view_count = Column(Integer, nullable=False, default=0)
     install_count = Column(Integer, nullable=False, default=0)
@@ -42,7 +41,6 @@ class MarketAssetDB(Base):
         Index("idx_asset_type", asset_type),
         Index("idx_name", name),
         Index("idx_publisher_id", publisher_id),
-        Index("idx_category_id", category_id),
         Index("idx_status", status),
         Index("idx_certification", certification),
         Index("idx_install_count", install_count),
@@ -65,6 +63,8 @@ class MarketAssetVersionDB(Base):
     changelog = Column(Text, nullable=True)
     status = Column(String(32), nullable=True, default="pending_review")
     create_time = Column(BigInteger, nullable=True)
+    file_path = Column(String(512), nullable=True)
+    icon_uri = Column(String(512), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("asset_id", "version", name="uk_asset_version"),
