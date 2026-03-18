@@ -1,5 +1,5 @@
 name: google_plugin
-version: 1.0.0
+version: 0.0.1
 display_name: Google Plugin
 description: openJiuwen 插件，通过 SerpAPI 执行 Google 网页搜索与图片搜索。
 runtime:

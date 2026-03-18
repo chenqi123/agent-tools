@@ -1,5 +1,5 @@
 name: openweathermap_plugin
-version: 1.0.0
+version: 0.0.1
 display_name: OpenWeatherMap Plugin
 description: openJiuwen 插件，通过 OpenWeatherMap REST API 查询城市天气，支持温度单位与多语言。
 runtime:
