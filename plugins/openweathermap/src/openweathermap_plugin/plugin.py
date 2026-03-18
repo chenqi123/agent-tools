@@ -4,7 +4,7 @@ from openweathermap_plugin.weather_forecast_16d import openweathermap_forecast_1
 from openweathermap_plugin.weather_forecast_30d import openweathermap_forecast_30d
 
 
-def register(Context=None):
+def register(context=None):
     return [
         openweathermap_weather,
         openweathermap_forecast_5d,

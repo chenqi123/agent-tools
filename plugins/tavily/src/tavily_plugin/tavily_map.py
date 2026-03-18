@@ -45,7 +45,8 @@ class TavilyMap:
         processed_params = self._process_params(params)
         return self.client.map(**processed_params)
 
-    def _process_params(self, params: dict[str, Any]) -> dict:
+    @staticmethod
+    def _process_params(params: dict[str, Any]) -> dict:
         """
         Processes and validates the mapping parameters.
 
@@ -250,8 +251,7 @@ def _format_results_as_text(map_results: dict, tool_params: dict[str, Any]) -> s
             "project_id": {
                 "type": "string",
                 "description": (
-                    "Optional project ID for usage tracking and analytics. "
-                    "Will be sent as X-Project-ID header."
+                    "Optional project ID for usage tracking and analytics. Will be sent as X-Project-ID header."
                 ),
             },
         },

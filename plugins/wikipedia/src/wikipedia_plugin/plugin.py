@@ -1,5 +1,5 @@
 from wikipedia_plugin.wikipedia_search import wikipedia_search
 
 
-def register(Context=None):
+def register(context=None):
     return [wikipedia_search]
