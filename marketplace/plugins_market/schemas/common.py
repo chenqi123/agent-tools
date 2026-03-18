@@ -8,12 +8,11 @@ T = TypeVar("T")
 class ResponseModel(BaseModel, Generic[T]):
     """通用响应模型。"""
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
+    model_config = ConfigDict(arbitrary_types_allowed=True, exclude_none=True)
 
     code: int = 200
     message: str = "Success"
     data: Optional[T] = None
-    error: Optional[str] = None
 
 
 class PageMeta(BaseModel):

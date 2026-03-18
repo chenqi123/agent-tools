@@ -40,55 +40,25 @@ def create_app() -> FastAPI:
 
     @fastapi_app.exception_handler(PublishError)
     async def publish_error_handler(request: Request, exc: PublishError):
-        """Handle domain-level PublishError and return its payload."""
-        return JSONResponse(status_code=exc.status_code, content=exc.detail)
+        """失败：HTTP 状态码 + {"detail": ...}（detail 为业务错误体）。"""
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
     @fastapi_app.exception_handler(StarletteHTTPException)
     async def http_error_handler(request: Request, exc: StarletteHTTPException):
-        """
-        Normalize HTTPException output to {code,data,error,message}.
-        If detail already matches this shape, pass it through unchanged.
-        """
-        detail = exc.detail
-        if isinstance(detail, dict) and all(k in detail for k in ("code", "error", "message")):
-            payload = detail
-        else:
-            payload = {
-                "code": exc.status_code,
-                "data": None,
-                "error": "http_error",
-                "message": detail if isinstance(detail, str) else str(detail),
-            }
-        return JSONResponse(status_code=exc.status_code, content=payload)
+        """失败：HTTP 状态码 + {"detail": ...}（detail 与 HTTPException.detail 一致，可为 str/dict/list）。"""
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
     @fastapi_app.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):
-        """Return 422 with structured validation errors from FastAPI."""
-        return JSONResponse(
-            status_code=422,
-            content={
-                "code": 422,
-                "data": exc.errors(),
-                "error": "validation_error",
-                "message": "Request validation failed",
-            },
-        )
+        """失败：422 + {"detail": 校验错误列表}。"""
+        return JSONResponse(status_code=422, content={"detail": exc.errors()})
 
     @fastapi_app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):
-        """
-        Fallback handler for uncaught exceptions.
-        Returns 500 with exception type and message for easier debugging.
-        Consider redacting or truncating in production if sensitive.
-        """
+        """失败：500 + {"detail": 错误说明}。"""
         return JSONResponse(
             status_code=500,
-            content={
-                "code": 500,
-                "data": None,
-                "error": exc.__class__.__name__,
-                "message": str(exc) or "服务器内部错误，请稍后重试",
-            },
+            content={"detail": str(exc) or "服务器内部错误，请稍后重试"},
         )
 
     @fastapi_app.get("/")

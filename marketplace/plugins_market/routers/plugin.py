@@ -1,4 +1,6 @@
-from typing import Optional
+import time
+from typing import Any, List, Optional
+from urllib.parse import urlparse
 
 from fastapi import (
     APIRouter,
@@ -7,19 +9,34 @@ from fastapi import (
     Form,
     Header,
     HTTPException,
+    Query,
     UploadFile,
     status,
 )
 from sqlalchemy.orm import Session
 
+from plugins_market.core.auth import require_auth_with_user_id
 from plugins_market.core.database import get_db
 from plugins_market.core.s3_storage_client import get_storage_client
+from plugins_market.repositories import MarketAssetRepository, MarketAssetVersionRepository
 from plugins_market.schemas.common import ResponseModel
-from plugins_market.schemas.plugin import PluginPublishForm, PluginPublishResult
+from plugins_market.schemas.plugin import (
+    PluginListItem,
+    PluginListQuery,
+    PluginListResponse,
+    PluginPublishForm,
+    PluginPublishResult,
+    PluginVersionDeleteData,
+)
 from plugins_market.services import PublishError, publish as plugin_publish
 
-
 plugin_router = APIRouter(prefix="/plugins", tags=["plugins"])
+
+
+def _parse_form_bool(value: Optional[str]) -> bool:
+    if not value:
+        return False
+    return str(value).strip().lower() in ("true", "1", "on")
 
 
 def valid_checksum(
@@ -89,6 +106,178 @@ async def publish_plugin(
         code=status.HTTP_200_OK,
         message="Publish plugin successfully",
         data=result,
+    )
+
+
+def get_plugin_list_query(
+    page: int = Query(1, ge=1, description="页码"),
+    page_size: int = Query(20, ge=1, le=100, description="每页条数"),
+    asset_id: Optional[str] = Query(None, description="资产 ID"),
+    asset_type: Optional[str] = Query(None, description="资产类型"),
+    publisher_id: Optional[str] = Query(None, description="发布者 ID"),
+    publisher_name: Optional[str] = Query(None, description="发布者名称（模糊）"),
+    search_keyword: Optional[str] = Query(None, description="关键词（对 name/short_desc/detail_desc 模糊）"),
+    order_by: str = Query(
+        "install_count",
+        description="排序字段: install_count, like_count, create_time, update_time, review_count",
+    ),
+    desc: bool = Query(True, description="排序方向: true=降序, false=升序"),
+) -> PluginListQuery:
+    return PluginListQuery(
+        page=page,
+        page_size=page_size,
+        asset_id=asset_id,
+        asset_type=asset_type,
+        publisher_id=publisher_id,
+        publisher_name=publisher_name,
+        search_keyword=search_keyword,
+        order_by=order_by,
+        desc=desc,
+    )
+
+
+@plugin_router.get(
+    "",
+    response_model=ResponseModel[PluginListResponse],
+)
+def list_plugins(
+    query: PluginListQuery = Depends(get_plugin_list_query),
+    db: Session = Depends(get_db),
+):
+    repo = MarketAssetRepository(db)
+    rows, total = repo.list_plugins(query)
+    items = []
+    for asset, icon_uri in rows:
+        item = PluginListItem.model_validate(asset)
+        item.icon_uri = icon_uri
+        items.append(item)
+    return ResponseModel(
+        code=status.HTTP_200_OK,
+        message="ok",
+        data=PluginListResponse(
+            page=query.page,
+            page_size=query.page_size,
+            total=total,
+            items=items,
+        ),
+    )
+
+
+def _key_from_object_uri(storage: Any, uri_or_key: Optional[str]) -> Optional[str]:
+    """
+    将公开 URL（例如 http://localhost:9000/<bucket>/<key>）或直接 key 规范化为对象 key。
+    """
+    if not uri_or_key:
+        return None
+    raw = uri_or_key.strip()
+    if not raw:
+        return None
+    if "://" not in raw:
+        return raw
+
+    try:
+        p = urlparse(raw)
+        path = (p.path or "").lstrip("/")  # <bucket>/<key>
+        bucket = getattr(getattr(storage, "config", None), "bucket_name", None)
+        if bucket and path.startswith(f"{bucket}/"):
+            return path[len(bucket) + 1 :]
+        return path
+    except Exception:
+        return None
+
+
+def _version_prefix_from_file_path(storage: Any, file_path: Optional[str]) -> Optional[str]:
+    """
+    得到用于 delete_prefix 的目录前缀（必须以 / 结尾）。
+
+    file_path 约定为目录路径；若以 / 结尾则原样使用，否则视为漏写尾 /，补上后再 list/delete。
+    """
+    prefix = _key_from_object_uri(storage, file_path)
+    if not prefix:
+        return None
+    prefix = prefix.strip()
+    if prefix.endswith("/"):
+        return prefix
+    return prefix + "/"
+
+
+@plugin_router.delete(
+    "/{asset_id}/versions/{version}",
+    response_model=ResponseModel[PluginVersionDeleteData],
+)
+async def delete_plugin_version(
+    asset_id: str,
+    version: str,
+    auth: tuple = Depends(require_auth_with_user_id),
+    db: Session = Depends(get_db),
+    storage: Any = Depends(get_storage_client),
+):
+    """
+    删除指定资产的指定版本（version=all 时删除该资产下所有版本并删除资产主表记录）。
+    鉴权：Authorization Bearer + user_id 或 X-System-Token 二选一。
+    """
+    is_admin, acting_user_id = auth
+    asset_repo = MarketAssetRepository(db)
+    version_repo = MarketAssetVersionRepository(db)
+
+    asset = asset_repo.get_by_asset_id(asset_id)
+    if not asset:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+    if not is_admin and acting_user_id and asset.publisher_id != acting_user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+
+    prefixes: List[str] = []
+
+    if version.strip().lower() == "all":
+        versions = version_repo.list_versions(asset_id)
+        if not versions:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No versions found for asset")
+        for v in versions:
+            p = _version_prefix_from_file_path(storage, v.file_path)
+            if p:
+                prefixes.append(p)
+        version_repo.delete_all_versions(asset_id)
+        asset_repo.delete_asset(asset_id)
+    else:
+        version_row = version_repo.get_version(asset_id=asset_id, version=version)
+        if not version_row:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Version not found")
+        p = _version_prefix_from_file_path(storage, version_row.file_path)
+        if p:
+            prefixes.append(p)
+        version_repo.delete_version(asset_id, version)
+        if version_repo.count_versions(asset_id) == 0:
+            asset_repo.delete_asset(asset_id)
+        else:
+            # 仍有版本时，把主表 latest_version 同步为版本表里「最新一条」（与 list_versions 一致：create_time 降序）
+            remaining = version_repo.list_versions(asset_id)
+            if remaining:
+                new_latest = remaining[0].version
+                fresh_asset = asset_repo.get_by_asset_id(asset_id)
+                if fresh_asset:
+                    now_ms = int(time.time() * 1000)
+                    asset_repo.update(
+                        fresh_asset,
+                        {"latest_version": new_latest, "update_time": now_ms},
+                    )
+
+    # 清理对象存储：按 file_path 存的目录前缀清空
+    for p in prefixes:
+        dr = storage.delete_prefix(p)
+        if not dr.get("success"):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={
+                    "message": "Object storage delete failed",
+                    "prefix": p,
+                    "errors": dr.get("errors", []),
+                },
+            )
+
+    return ResponseModel(
+        code=status.HTTP_200_OK,
+        message="ok",
+        data=PluginVersionDeleteData(asset_id=asset_id, version=version),
     )
 
 

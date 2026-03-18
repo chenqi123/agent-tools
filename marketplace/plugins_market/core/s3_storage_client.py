@@ -2,7 +2,7 @@ import os
 import asyncio
 import boto3
 from botocore.config import Config
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 
 STORAGE_TYPES = ("MinIO", "OBS")
 
@@ -47,6 +47,7 @@ class S3StorageConfig:
             if not self.public_base_url:
                 self.public_base_url = os.getenv("CLOUD_PUBLIC_URL", "")
 
+
 class S3StorageClient:
     """S3存储客户端，支持本地MinIO和云端S3"""
     
@@ -56,7 +57,7 @@ class S3StorageClient:
         :param config: S3存储配置
         """
         self.config = config
-        
+
         # 创建boto3 S3客户端
         self.s3_client = boto3.client(
             "s3",
@@ -87,6 +88,54 @@ class S3StorageClient:
         if not self.config.public_base_url:
             return ""
         return f"{self.config.public_base_url.rstrip('/')}/{key}"
+
+    def delete_object(self, key: str) -> Dict[str, Any]:
+        """Delete one object by key. Key is path within bucket."""
+        try:
+            self.s3_client.delete_object(Bucket=self.config.bucket_name, Key=key)
+            return {"success": True, "key": key, "storage_type": self.config.storage_type}
+        except Exception as e:
+            return {"success": False, "error": str(e), "key": key, "storage_type": self.config.storage_type}
+
+    def delete_objects(self, keys: list) -> Dict[str, Any]:
+        """删除多个对象：统一逐条 delete_object（MinIO / OBS 同一套逻辑）。"""
+        errors: List[Dict[str, Any]] = []
+        for k in keys:
+            if not k:
+                continue
+            r = self.delete_object(k)
+            if not r.get("success"):
+                errors.append({"key": k, "error": r.get("error", "unknown")})
+        return {"success": len(errors) == 0, "errors": errors}
+
+    def list_keys(self, prefix: str) -> List[str]:
+        """List all object keys under prefix."""
+        keys: List[str] = []
+        token: Optional[str] = None
+        while True:
+            kwargs = {"Bucket": self.config.bucket_name, "Prefix": prefix}
+            if token:
+                kwargs["ContinuationToken"] = token
+            resp = self.s3_client.list_objects_v2(**kwargs)
+            for obj in resp.get("Contents", []) or []:
+                k = obj.get("Key")
+                if k:
+                    keys.append(k)
+            if resp.get("IsTruncated"):
+                token = resp.get("NextContinuationToken")
+                if not token:
+                    break
+            else:
+                break
+        return keys
+
+    def delete_prefix(self, prefix: str) -> Dict[str, Any]:
+        """Delete all objects under prefix."""
+        keys = self.list_keys(prefix)
+        if not keys:
+            return {"success": True, "deleted": 0, "errors": []}
+        r = self.delete_objects(keys)
+        return {"success": r.get("success", False), "deleted": len(keys), "errors": r.get("errors", [])}
 
     def upload_bytes(self, body: bytes, s3_key: str) -> Dict[str, Any]:
         """Upload bytes to S3/MinIO. Key is path within bucket (e.g. plugins/...)."""

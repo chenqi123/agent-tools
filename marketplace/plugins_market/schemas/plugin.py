@@ -1,8 +1,8 @@
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Literal, List, Optional
 
 from fastapi import UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 @dataclass
@@ -52,3 +52,75 @@ class PluginPublishResult(BaseModel):
     status: str
     published_at: str
     storage_url: str
+
+
+# ----- DELETE /api/v1/plugins/{asset_id}/versions/{version} -----
+
+
+class PluginVersionDeleteData(BaseModel):
+    asset_id: str
+    version: str  # 具体版本号或 "all"
+
+
+# ----- GET /api/v1/plugins 列表 -----
+
+PLUGIN_ORDER_BY_OPTIONS = ("install_count", "like_count", "create_time", "update_time", "review_count")
+
+
+OrderByField = Literal["install_count", "like_count", "create_time", "update_time", "review_count"]
+
+
+class PluginListQuery(BaseModel):
+    """GET /api/v1/plugins 的 query 参数（非必填）。"""
+
+    page: int = 1
+    page_size: int = 20
+    asset_id: Optional[str] = None
+    asset_type: Optional[str] = None
+    publisher_id: Optional[str] = None
+    publisher_name: Optional[str] = None
+    search_keyword: Optional[str] = None
+    order_by: str = "install_count"
+    desc: bool = True  # True=降序，False=升序
+
+    @field_validator("order_by", mode="before")
+    @classmethod
+    def normalize_order_by(cls, v: object) -> str:
+        if v in PLUGIN_ORDER_BY_OPTIONS:
+            return str(v)
+        return "install_count"
+
+
+class PluginListItem(BaseModel):
+    """列表项，不包含 status。"""
+
+    asset_id: str
+    asset_type: str
+    name: str
+    short_desc: Optional[str] = None
+    detail_desc: Optional[str] = None
+    icon_uri: Optional[str] = None
+    publisher_id: str
+    publisher_name: str
+    tags: Optional[List[str]] = None
+    certification: Optional[str] = None
+    run_time: Optional[str] = None
+    latest_version: Optional[str] = None
+    view_count: int = 0
+    install_count: int = 0
+    like_count: int = 0
+    review_count: int = 0
+    average_rating: float = 8.0
+    create_time: Optional[int] = None
+    update_time: Optional[int] = None
+
+    model_config = {"from_attributes": True}
+
+
+class PluginListResponse(BaseModel):
+    """GET /api/v1/plugins 响应体 data。"""
+
+    page: int
+    page_size: int
+    total: int
+    items: list[PluginListItem]
