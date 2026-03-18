@@ -50,7 +50,8 @@ class TavilyResearch:
         """
         return self.client.get_research(request_id)
 
-    def _process_params(self, params: dict[str, Any]) -> dict:
+    @staticmethod
+    def _process_params(params: dict[str, Any]) -> dict:
         """
         Processes and validates the research parameters.
 

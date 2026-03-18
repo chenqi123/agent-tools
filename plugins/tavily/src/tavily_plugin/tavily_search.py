@@ -37,7 +37,8 @@ class TavilySearch:
         processed_params = self._process_params(params)
         return self.client.search(**processed_params)
 
-    def _process_params(self, params: dict[str, Any]) -> dict:
+    @staticmethod
+    def _process_params(params: dict[str, Any]) -> dict:
         """
         Processes and validates the search parameters.
 

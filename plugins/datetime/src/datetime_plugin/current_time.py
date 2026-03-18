@@ -18,8 +18,8 @@ FORMAT_PRESETS = {
 
 def _get_now_in_tz(timezone: str) -> datetime:
     """获取指定时区的当前时间。"""
-    tz = ZoneInfo(timezone) if timezone else None
-    return datetime.now(tz) if tz else datetime.now()
+    tz = ZoneInfo(timezone) if timezone else timezone.utc  # 或本地时区
+    return datetime.now(tz=tz)
 
 
 def _format_dt(dt: datetime, fmt: str) -> str:
