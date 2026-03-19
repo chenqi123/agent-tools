@@ -33,6 +33,19 @@ class MarketAssetRepository(MarketBaseRepository[MarketAssetDB]):
     def get_by_asset_id(self, asset_id: str) -> Optional[MarketAssetDB]:
         return self.filter_by(asset_id=asset_id).first()
 
+    def list_by_publisher_name_and_type(
+        self,
+        publisher_id: str,
+        name: str,
+        asset_type: str = "plugin",
+    ) -> List[MarketAssetDB]:
+        """All assets for same publisher + exact name + type (0/1/many for publish resolution)."""
+        return self.filter_by(
+            publisher_id=publisher_id,
+            name=name,
+            asset_type=asset_type,
+        ).all()
+
     def list_by_publisher(
         self,
         publisher_id: str,
@@ -69,6 +82,17 @@ class MarketAssetVersionRepository(MarketBaseRepository[MarketAssetVersionDB]):
         return (
             self.filter_by(asset_id=asset_id)
             .order_by(MarketAssetVersionDB.create_time.desc())
+            .all()
+        )
+
+    def list_versions_chronological(self, asset_id: str) -> List[MarketAssetVersionDB]:
+        """Oldest first — used to build cumulative changelog.log from all version rows."""
+        return (
+            self.filter_by(asset_id=asset_id)
+            .order_by(
+                MarketAssetVersionDB.create_time.asc(),
+                MarketAssetVersionDB.version.asc(),
+            )
             .all()
         )
 

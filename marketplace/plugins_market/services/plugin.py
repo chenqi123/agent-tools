@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from plugins_market.core.errors import PublishError
 from plugins_market.core.s3_storage_client import S3StorageClient
+from plugins_market.models.market_assets import MarketAssetVersionDB
 from plugins_market.repositories import (
     MarketAssetRepository,
     MarketAssetVersionRepository,
@@ -255,6 +256,24 @@ def _compute_checksum(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
+def _render_cumulative_changelog_file(versions: list[MarketAssetVersionDB]) -> str:
+    """
+    Build UTF-8 text for changelog.log: all historical version rows (oldest first).
+    Plain style: [version] then blank line then changelog (same as API version_desc).
+    """
+    if not versions:
+        return "（暂无版本记录）\n"
+
+    blocks: list[str] = []
+    for row in versions:
+        ver = (row.version or "").strip() or "未知"
+        body = (row.changelog or "").strip() or "（无变更说明）"
+        # e.g. [1.0.0]\n\n多行说明…
+        blocks.append(f"[{ver}]\n\n{body}")
+
+    return "\n\n".join(blocks) + "\n"
+
+
 def publish(
     *,
     user_id: str,
@@ -322,7 +341,6 @@ def publish(
 
     _validate_version(version)
 
-    asset_id = plugin_id or uuid.uuid4().hex
     short_desc = meta.get("short_desc")
     detail_desc = meta.get("detail_desc")
     tags = meta.get("tags") or []
@@ -333,7 +351,56 @@ def publish(
     asset_repo = MarketAssetRepository(db)
     version_repo = MarketAssetVersionRepository(db)
 
-    existing_asset = asset_repo.get_by_asset_id(asset_id)
+    pid = (plugin_id or "").strip()
+    if pid:
+        existing_asset = asset_repo.get_by_asset_id(pid)
+        if not existing_asset:
+            raise PublishError(
+                code=404,
+                error="plugin_not_found",
+                message=f"插件 '{pid}' 不存在，无法添加新版本",
+            )
+        if existing_asset.publisher_id != user_id:
+            raise PublishError(
+                code=403,
+                error="permission_denied",
+                message="您无权限操作该插件",
+            )
+        # If this user's plugin name resolves uniquely from the zip, plugin_id must match it
+        # (avoids silent fallback when multipart omits plugin_id; also blocks wrong id for same name).
+        by_name = asset_repo.list_by_publisher_name_and_type(user_id, name, "plugin")
+        if len(by_name) == 1 and by_name[0].asset_id != pid:
+            raise PublishError(
+                code=422,
+                error="plugin_id_mismatch",
+                message="plugin_id 与插件包（plugin.yaml 中的 name）不一致",
+                data={"expected_plugin_id": by_name[0].asset_id},
+            )
+        if len(by_name) > 1 and pid not in {m.asset_id for m in by_name}:
+            raise PublishError(
+                code=422,
+                error="plugin_id_mismatch",
+                message="plugin_id 与插件包（name）不一致，请从同名候选中选择正确的 plugin_id",
+                data={"ambiguous_plugin_ids": [m.asset_id for m in by_name]},
+            )
+        asset_id = pid
+    else:
+        # No plugin_id: 0 matches => new plugin; 1 match => add version to that asset;
+        # >1 => ambiguous, must pass plugin_id.
+        matches = asset_repo.list_by_publisher_name_and_type(user_id, name, "plugin")
+        if len(matches) > 1:
+            raise PublishError(
+                code=422,
+                error="manifest_validation_failed",
+                message=f"存在多个同名插件 '{name}'，请通过 plugin_id 指定要发布版本的插件",
+                data={"ambiguous_plugin_ids": [m.asset_id for m in matches]},
+            )
+        if len(matches) == 1:
+            existing_asset = matches[0]
+            asset_id = existing_asset.asset_id
+        else:
+            asset_id = uuid.uuid4().hex
+            existing_asset = None
     existing_version = version_repo.get_version(asset_id=asset_id, version=version)
 
     if existing_version and not force:
@@ -384,16 +451,6 @@ def publish(
                 error="storage_error",
                 message=r.get("error", "插件 README 上传失败"),
             )
-    
-    if version_desc is not None:
-        change_key = f"{version_dir}change.log"
-        r = storage.upload_bytes(version_desc.encode("utf-8"), change_key)
-        if not r.get("success"):
-            raise PublishError(
-                code=500,
-                error="storage_error",
-                message=r.get("error", "插件 CHANGELOG 上传失败"),
-            )
 
     icon_uri = storage.public_url_for_key(f"{version_dir}icon.png")
 
@@ -416,6 +473,7 @@ def publish(
         asset_repo.update(
             existing_asset,
             {
+                "name": name,
                 "latest_version": version,
                 "update_time": now_ms,
                 "short_desc": short_desc,
@@ -454,6 +512,18 @@ def publish(
             icon_uri=icon_uri,
         )
         version_row = version_repo.create_version(version_params)
+
+    # Cumulative changelog for this release dir: all versions' DB changelog, oldest first
+    all_versions = version_repo.list_versions_chronological(asset_id)
+    changelog_text = _render_cumulative_changelog_file(all_versions)
+    cl_key = f"{version_dir}changelog.log"
+    r = storage.upload_bytes(changelog_text.encode("utf-8"), cl_key)
+    if not r.get("success"):
+        raise PublishError(
+            code=500,
+            error="storage_error",
+            message=r.get("error", "插件 changelog.log 上传失败"),
+        )
 
     storage_url = zip_key
     published_at = datetime.fromtimestamp(

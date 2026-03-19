@@ -42,7 +42,10 @@ def valid_checksum(
 async def get_publish_form(
     user_id: str = Form(..., description="用户ID"),
     file: UploadFile = File(..., description="插件包文件（.zip 格式）"),
-    plugin_id: Optional[str] = Form(None),
+    plugin_id: Optional[str] = Form(
+        None,
+        description="已存在插件发新版本时必填；首次发布请勿填写，由系统生成 plugin_id",
+    ),
     plugin_version: Optional[str] = Form(None),
     version_desc: Optional[str] = Form(None),
     force: bool = Form(False),
