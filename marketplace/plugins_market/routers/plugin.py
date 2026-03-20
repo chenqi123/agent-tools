@@ -57,26 +57,51 @@ def valid_checksum(
     return value
 
 
-async def get_publish_form(
-    user_id: str = Form(..., description="用户ID"),
-    file: UploadFile = File(..., description="插件包文件（.zip 格式）"),
-    plugin_id: Optional[str] = Form(
-        None,
-        description="已存在插件发新版本时必填；首次发布请勿填写，由系统生成 plugin_id",
-    ),
-    plugin_version: Optional[str] = Form(None),
-    version_desc: Optional[str] = Form(None),
-    force: bool = Form(False),
-    checksum: str = Depends(valid_checksum),
+class PublishFormRequired:
+    """必填表单参数"""
+
+    def __init__(
+        self,
+        user_id: str = Form(..., description="用户ID"),
+        file: UploadFile = File(..., description="插件包文件（.zip 格式）"),
+        checksum: str = Depends(valid_checksum),
+    ):
+        self.user_id = user_id.strip()
+        self.file = file
+        self.checksum = checksum
+
+
+class PublishFormOptional:
+    """可选表单参数"""
+
+    def __init__(
+        self,
+        plugin_id: Optional[str] = Form(
+            None,
+            description="已存在插件发新版本时必填；首次发布请勿填写，由系统生成 plugin_id",
+        ),
+        plugin_version: Optional[str] = Form(None),
+        version_desc: Optional[str] = Form(None),
+        force: bool = Form(False),
+    ):
+        self.plugin_id = plugin_id.strip() if plugin_id else None
+        self.plugin_version = plugin_version.strip() if plugin_version else None
+        self.version_desc = version_desc.strip() if version_desc else None
+        self.force = force
+
+
+def build_publish_form(
+    required: PublishFormRequired = Depends(),
+    optional: PublishFormOptional = Depends(),
 ) -> PluginPublishForm:
     return PluginPublishForm(
-        user_id=user_id.strip(),
-        file=file,
-        checksum=checksum,
-        plugin_id=plugin_id.strip() if plugin_id else None,
-        plugin_version=plugin_version.strip() if plugin_version else None,
-        version_desc=version_desc.strip() if version_desc else None,
-        force=force,
+        user_id=required.user_id,
+        file=required.file,
+        checksum=required.checksum,
+        plugin_id=optional.plugin_id,
+        plugin_version=optional.plugin_version,
+        version_desc=optional.version_desc,
+        force=optional.force,
     )
 
 
@@ -99,10 +124,12 @@ def get_publish_auth(
     has_bearer_token = has_auth or has_token_header
     has_system = bool(x_system_token and x_system_token.strip())
 
-    if (has_system and has_bearer_token) or (not has_system and not has_bearer_token):
+    auth_count = int(has_system) + int(has_bearer_token)
+    if auth_count != 1:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing/invalid authorization: provide Authorization: Bearer <token> (or token: <token>) or X-System-Token, exactly one",
+            detail="Missing/invalid authorization: provide exactly one of "
+            "Authorization: Bearer <token>, token: <token>, or X-System-Token",
         )
 
     if has_system:
@@ -118,7 +145,7 @@ def get_publish_auth(
 
 @plugin_router.post("", response_model=ResponseModel[PluginPublishResult])
 async def publish_plugin(
-    form: PluginPublishForm = Depends(get_publish_form),
+    form: PluginPublishForm = Depends(build_publish_form),
     db: Session = Depends(get_db),
     storage=Depends(get_storage_client),
     auth: Tuple[Optional[str], bool] = Depends(get_publish_auth),
@@ -223,7 +250,7 @@ def _key_from_object_uri(storage: Any, uri_or_key: Optional[str]) -> Optional[st
         path = (p.path or "").lstrip("/")  # <bucket>/<key>
         bucket = getattr(getattr(storage, "config", None), "bucket_name", None)
         if bucket and path.startswith(f"{bucket}/"):
-            return path[len(bucket) + 1 :]
+            return path[len(bucket) + 1:]
         return path
     except Exception:
         return None
