@@ -1,7 +1,11 @@
 """OpenWeatherMap 插件公共常量与工具函数。"""
 
+from __future__ import annotations
+
 import os
+from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
+from typing import Any
 
 import requests
 
@@ -9,6 +13,62 @@ CURRENT_WEATHER_API_URL = "https://api.openweathermap.org/data/2.5/weather"
 FORECAST_5D_API_URL = "https://api.openweathermap.org/data/2.5/forecast"
 FORECAST_16D_API_URL = "https://api.openweathermap.org/data/2.5/forecast/daily"
 FORECAST_30D_API_URL = "https://pro.openweathermap.org/data/2.5/forecast/climate"
+
+
+@dataclass(frozen=True)
+class OpenWeatherCoords:
+    """成对经纬度，与按城市查询互斥。"""
+
+    lat: float
+    lon: float
+
+
+@dataclass(frozen=True)
+class OpenWeatherQuery:
+    """认证、单位/语言与地点（坐标或城市名二选一）。各类 weather / forecast 接口共用。"""
+
+    api_key: str
+    units: str = "metric"
+    lang: str = "zh_cn"
+    coords: OpenWeatherCoords | None = None
+    city: str | None = None
+
+
+@dataclass(frozen=True)
+class ForecastDailyRequest:
+    """多日每日预报（16 天 / 30 天气候）一次请求。"""
+
+    url: str
+    cnt: int
+    query: OpenWeatherQuery
+
+
+@dataclass(frozen=True)
+class Forecast5dRequest:
+    """5 天 / 3 小时步进预报一次请求。"""
+
+    query: OpenWeatherQuery
+    cnt: int | None = None
+
+
+def open_weather_query_from_resolved(resolved: dict[str, Any]) -> OpenWeatherQuery:
+    """由 resolve_location_and_common 成功结果构造 OpenWeatherQuery。"""
+    fetch_kw = resolved["fetch_kw"]
+    if "lat" in fetch_kw:
+        return OpenWeatherQuery(
+            api_key=resolved["api_key"],
+            units=resolved["units"],
+            lang=resolved["lang"],
+            coords=OpenWeatherCoords(lat=fetch_kw["lat"], lon=fetch_kw["lon"]),
+            city=None,
+        )
+    return OpenWeatherQuery(
+        api_key=resolved["api_key"],
+        units=resolved["units"],
+        lang=resolved["lang"],
+        coords=None,
+        city=fetch_kw["city"],
+    )
 
 
 def get_api_key() -> str | None:
@@ -47,26 +107,18 @@ def resolve_location_and_common(params: dict) -> dict:
     return {"api_key": api_key, "units": units, "lang": lang, "fetch_kw": fetch_kw}
 
 
-def fetch_forecast_daily(
-    url: str,
-    api_key: str,
-    cnt: int,
-    units: str,
-    lang: str,
-    lat: float | None = None,
-    lon: float | None = None,
-    city: str | None = None,
-) -> dict:
+def fetch_forecast_daily(req: ForecastDailyRequest) -> dict:
     """调用多日预报接口（16 天或 30 天），支持经纬度或城市名。"""
-    params = {"appid": api_key, "cnt": cnt, "units": units, "lang": lang}
-    if lat is not None and lon is not None:
-        params["lat"] = lat
-        params["lon"] = lon
-    elif city:
-        params["q"] = city
+    q = req.query
+    params = {"appid": q.api_key, "cnt": req.cnt, "units": q.units, "lang": q.lang}
+    if q.coords is not None:
+        params["lat"] = q.coords.lat
+        params["lon"] = q.coords.lon
+    elif q.city:
+        params["q"] = q.city
     else:
         raise ValueError("必须提供 lat/lon 或 city")
-    resp = requests.get(url, params=params, timeout=15)
+    resp = requests.get(req.url, params=params, timeout=15)
     resp.raise_for_status()
     return resp.json()
 
@@ -113,24 +165,17 @@ def http_error_message(e: requests.exceptions.HTTPError) -> str:
     return str(e)
 
 
-def fetch_forecast_5d(
-    api_key: str,
-    units: str,
-    lang: str,
-    lat: float | None = None,
-    lon: float | None = None,
-    city: str | None = None,
-    cnt: int | None = None,
-) -> dict:
+def fetch_forecast_5d(req: Forecast5dRequest) -> dict:
     """调用 5 天 / 3 小时步进预报接口，支持经纬度或城市名。"""
-    params = {"appid": api_key, "units": units, "lang": lang}
-    if cnt is not None:
-        params["cnt"] = cnt
-    if lat is not None and lon is not None:
-        params["lat"] = lat
-        params["lon"] = lon
-    elif city:
-        params["q"] = city
+    q = req.query
+    params = {"appid": q.api_key, "units": q.units, "lang": q.lang}
+    if req.cnt is not None:
+        params["cnt"] = req.cnt
+    if q.coords is not None:
+        params["lat"] = q.coords.lat
+        params["lon"] = q.coords.lon
+    elif q.city:
+        params["q"] = q.city
     else:
         raise ValueError("必须提供 lat/lon 或 city")
     resp = requests.get(FORECAST_5D_API_URL, params=params, timeout=15)

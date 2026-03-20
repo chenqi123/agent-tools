@@ -7,9 +7,11 @@ from openjiuwen.core.foundation.tool import tool
 
 from .common import (
     FORECAST_30D_API_URL,
+    ForecastDailyRequest,
     fetch_forecast_daily,
     format_forecast_daily_report,
     http_error_message,
+    open_weather_query_from_resolved,
     resolve_location_and_common,
 )
 
@@ -51,15 +53,13 @@ def openweathermap_forecast_30d(params: dict[str, Any] | None = None, **kwargs) 
     if "error" in resolved:
         return resolved
     cnt = max(1, min(30, int(params.get("cnt", 7))))
+    req = ForecastDailyRequest(
+        url=FORECAST_30D_API_URL,
+        cnt=cnt,
+        query=open_weather_query_from_resolved(resolved),
+    )
     try:
-        data = fetch_forecast_daily(
-            FORECAST_30D_API_URL,
-            api_key=resolved["api_key"],
-            cnt=cnt,
-            units=resolved["units"],
-            lang=resolved["lang"],
-            **resolved["fetch_kw"],
-        )
+        data = fetch_forecast_daily(req)
     except requests.exceptions.HTTPError as e:
         return {"error": f"30 天气候预报 API 请求失败: {http_error_message(e)}"}
     except requests.exceptions.RequestException as e:

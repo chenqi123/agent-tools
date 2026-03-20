@@ -13,8 +13,7 @@ from firecrawl_plugin.v2_formats import build_formats_with_extract
 @tool(
     name="firecrawl_scrape",
     description=(
-        "将指定 URL 转为干净、可供大模型使用的数据（默认含 Markdown）。"
-        "使用 Firecrawl API V2：`Firecrawl.scrape`。"
+        "将指定 URL 转为干净、可供大模型使用的数据（默认含 Markdown）。使用 Firecrawl API V2：`Firecrawl.scrape`。"
     ),
     input_params={
         "type": "object",
@@ -22,7 +21,10 @@ from firecrawl_plugin.v2_formats import build_formats_with_extract
             "url": {"type": "string", "description": "要抓取的页面 URL"},
             "formats": {
                 "type": "string",
-                "description": "输出格式，逗号分隔：markdown, html, rawHtml, links, screenshot, extract, json, screenshot@fullPage 等",
+                "description": (
+                    "输出格式，逗号分隔：markdown, html, rawHtml, links, screenshot, "
+                    "extract, json, screenshot@fullPage 等"
+                ),
             },
             "onlyMainContent": {
                 "type": "boolean",
@@ -39,7 +41,7 @@ from firecrawl_plugin.v2_formats import build_formats_with_extract
             },
             "headers": {
                 "type": "string",
-                "description": "请求头 JSON 字符串，如 {\"Cookie\": \"...\"}",
+                "description": '请求头 JSON 字符串，如 {"Cookie": "..."}',
             },
             "waitFor": {
                 "type": "integer",
@@ -72,6 +74,8 @@ def firecrawl_scrape(params: dict[str, Any] | None = None, **kwargs) -> dict:
     client, err = get_firecrawl_client()
     if err:
         return {"error": err}
+    if client is None:
+        return {"error": "无法创建 Firecrawl 客户端。"}
 
     try:
         sch = get_json_params(params, "schema")
@@ -104,7 +108,6 @@ def firecrawl_scrape(params: dict[str, Any] | None = None, **kwargs) -> dict:
         if to is not None:
             scrape_kw["timeout"] = int(to)
 
-        assert client is not None
         resp = client.scrape(url, **scrape_kw)
     except ValueError as e:
         return {"error": str(e)}

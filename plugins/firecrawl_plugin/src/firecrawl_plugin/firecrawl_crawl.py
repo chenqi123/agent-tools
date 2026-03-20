@@ -123,6 +123,8 @@ def firecrawl_crawl(params: dict[str, Any] | None = None, **kwargs) -> dict:
     client, err = get_firecrawl_client()
     if err:
         return {"error": err}
+    if client is None:
+        return {"error": "无法创建 Firecrawl 客户端。"}
 
     poll_interval = max(1, int(params.get("poll_interval", 5) or 5))
 
@@ -149,7 +151,6 @@ def firecrawl_crawl(params: dict[str, Any] | None = None, **kwargs) -> dict:
         crawl_kw["webhook"] = wh
 
     try:
-        assert client is not None
         crawl_result = client.crawl(url, poll_interval=poll_interval, **crawl_kw)
     except ValueError as e:
         return {"error": str(e)}

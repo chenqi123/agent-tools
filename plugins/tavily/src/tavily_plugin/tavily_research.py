@@ -159,11 +159,11 @@ def tavily_research(params: dict[str, Any] | None = None, **kwargs) -> dict:
         }
 
     # Step 2: Poll for results (similar logic to TavilyResearchTool in reference)
-    DEFAULT_POLL_INTERVAL_SECONDS = 3
-    MAX_POLL_INTERVAL_SECONDS = 10
+    default_poll_interval_seconds = 3
+    max_poll_interval_seconds = 10
 
     start_time = time.time()
-    poll_interval = DEFAULT_POLL_INTERVAL_SECONDS
+    poll_interval = default_poll_interval_seconds
 
     while True:
         try:
@@ -180,7 +180,7 @@ def tavily_research(params: dict[str, Any] | None = None, **kwargs) -> dict:
             return {"error": f"Research task failed: {error_msg}", "raw": result}
         if status in ["pending", "in_progress"]:
             time.sleep(poll_interval)
-            poll_interval = min(poll_interval * 1.2, MAX_POLL_INTERVAL_SECONDS)
+            poll_interval = min(poll_interval * 1.2, max_poll_interval_seconds)
         else:
             # Unknown status, keep polling but avoid tight loop
             time.sleep(poll_interval)

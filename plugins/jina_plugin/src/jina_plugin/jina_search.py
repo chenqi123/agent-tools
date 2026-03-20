@@ -20,8 +20,9 @@ def _build_search_headers(params: dict[str, Any]) -> dict[str, str]:
     if bool(params.get("gather_all_images_at_the_end", False)):
         headers["X-With-Images-Summary"] = "true"
 
-    if (proxy_server := (params.get("proxy_server") or "")).strip():
-        headers["X-Proxy-Url"] = proxy_server.strip()
+    proxy_server = (params.get("proxy_server") or "").strip()
+    if proxy_server:
+        headers["X-Proxy-Url"] = proxy_server
     if bool(params.get("no_cache", False)):
         headers["X-No-Cache"] = "true"
 

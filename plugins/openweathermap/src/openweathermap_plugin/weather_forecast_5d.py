@@ -6,9 +6,11 @@ import requests
 from openjiuwen.core.foundation.tool import tool
 
 from .common import (
+    Forecast5dRequest,
     fetch_forecast_5d,
     format_forecast_5d_report,
     http_error_message,
+    open_weather_query_from_resolved,
     resolve_location_and_common,
 )
 
@@ -55,14 +57,9 @@ def openweathermap_forecast_5d(params: dict[str, Any] | None = None, **kwargs) -
             cnt = max(1, min(40, int(cnt_val)))
         except (TypeError, ValueError):
             pass
+    req = Forecast5dRequest(query=open_weather_query_from_resolved(resolved), cnt=cnt)
     try:
-        data = fetch_forecast_5d(
-            api_key=resolved["api_key"],
-            units=resolved["units"],
-            lang=resolved["lang"],
-            cnt=cnt,
-            **resolved["fetch_kw"],
-        )
+        data = fetch_forecast_5d(req)
     except requests.exceptions.HTTPError as e:
         return {"error": f"5 天预报 API 请求失败: {http_error_message(e)}"}
     except requests.exceptions.RequestException as e:

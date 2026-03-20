@@ -7,26 +7,21 @@ from openjiuwen.core.foundation.tool import tool
 
 from .common import (
     CURRENT_WEATHER_API_URL,
+    OpenWeatherQuery,
     http_error_message,
+    open_weather_query_from_resolved,
     resolve_location_and_common,
 )
 
 
-def _fetch_current_weather(
-    api_key: str,
-    units: str = "metric",
-    lang: str = "zh_cn",
-    lat: float | None = None,
-    lon: float | None = None,
-    city: str | None = None,
-) -> dict:
+def _fetch_current_weather(query: OpenWeatherQuery) -> dict:
     """调用 Current weather data API (2.5)，支持经纬度或城市名 q。"""
-    params = {"appid": api_key, "units": units, "lang": lang}
-    if lat is not None and lon is not None:
-        params["lat"] = lat
-        params["lon"] = lon
-    elif city:
-        params["q"] = city
+    params = {"appid": query.api_key, "units": query.units, "lang": query.lang}
+    if query.coords is not None:
+        params["lat"] = query.coords.lat
+        params["lon"] = query.coords.lon
+    elif query.city:
+        params["q"] = query.city
     else:
         raise ValueError("必须提供 lat/lon 或 city")
     resp = requests.get(CURRENT_WEATHER_API_URL, params=params, timeout=10)
@@ -108,13 +103,9 @@ def openweathermap_weather(params: dict[str, Any] | None = None, **kwargs) -> di
     resolved = resolve_location_and_common(params)
     if "error" in resolved:
         return resolved
+    query = open_weather_query_from_resolved(resolved)
     try:
-        data = _fetch_current_weather(
-            api_key=resolved["api_key"],
-            units=resolved["units"],
-            lang=resolved["lang"],
-            **resolved["fetch_kw"],
-        )
+        data = _fetch_current_weather(query)
     except requests.exceptions.HTTPError as e:
         return {"error": f"Current weather API 请求失败: {http_error_message(e)}"}
     except requests.exceptions.RequestException as e:

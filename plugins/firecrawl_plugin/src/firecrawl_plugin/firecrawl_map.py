@@ -52,6 +52,8 @@ def firecrawl_map(params: dict[str, Any] | None = None, **kwargs) -> dict:
     client, err = get_firecrawl_client()
     if err:
         return {"error": err}
+    if client is None:
+        return {"error": "无法创建 Firecrawl 客户端。"}
 
     sitemap: str = "skip" if params.get("ignoreSitemap", True) else "include"
     kw: dict[str, Any] = {
@@ -63,7 +65,6 @@ def firecrawl_map(params: dict[str, Any] | None = None, **kwargs) -> dict:
         kw["search"] = params.get("search")
 
     try:
-        assert client is not None
         map_result = client.map(url, **kw)
     except Exception as e:
         return {"error": f"Firecrawl map 失败: {e!s}"}
