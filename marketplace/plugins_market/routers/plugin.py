@@ -1,5 +1,5 @@
 import time
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from fastapi import (
@@ -15,7 +15,8 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
-from plugins_market.core.auth import require_auth_with_user_id
+from plugins_market.core.auth import require_auth_with_user_id, verify_bearer_via_user
+from plugins_market.core.config import settings
 from plugins_market.core.database import get_db
 from plugins_market.core.s3_storage_client import get_storage_client
 from plugins_market.repositories import MarketAssetRepository, MarketAssetVersionRepository
@@ -79,12 +80,54 @@ async def get_publish_form(
     )
 
 
+def get_publish_auth(
+    authorization: Optional[str] = Header(
+        None, description="Authorization: Bearer <token>"
+    ),
+    x_system_token: Optional[str] = Header(None, alias="X-System-Token"),
+    token_header: Optional[str] = Header(
+        None, alias="token", description="兼容：token: <token>（等同于 Bearer token）"
+    ),
+) -> Tuple[Optional[str], bool]:
+    """
+    返回 (token, is_system_token)
+    - is_system_token=True：表示通过 X-System-Token
+    - is_system_token=False：token 需要调用登录系统鉴权
+    """
+    has_auth = bool(authorization and authorization.strip().lower().startswith("bearer "))
+    has_token_header = bool(token_header and token_header.strip())
+    has_bearer_token = has_auth or has_token_header
+    has_system = bool(x_system_token and x_system_token.strip())
+
+    if (has_system and has_bearer_token) or (not has_system and not has_bearer_token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing/invalid authorization: provide Authorization: Bearer <token> (or token: <token>) or X-System-Token, exactly one",
+        )
+
+    if has_system:
+        if settings.system_admin_token and x_system_token.strip() == settings.system_admin_token:
+            return (None, True)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid X-System-Token")
+
+    token = authorization[7:].strip() if has_auth else token_header.strip()
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or empty token")
+    return (token, False)
+
+
 @plugin_router.post("", response_model=ResponseModel[PluginPublishResult])
 async def publish_plugin(
     form: PluginPublishForm = Depends(get_publish_form),
     db: Session = Depends(get_db),
     storage=Depends(get_storage_client),
+    auth: Tuple[Optional[str], bool] = Depends(get_publish_auth),
 ):
+    # Upload 到 S3 之前先校验 token
+    token, is_system_token = auth
+    if not is_system_token:
+        await verify_bearer_via_user(form.user_id, token or "")
+
     content = await form.file.read()
     try:
         result = plugin_publish(
