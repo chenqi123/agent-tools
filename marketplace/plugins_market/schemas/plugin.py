@@ -79,6 +79,7 @@ class PluginListQuery(BaseModel):
     asset_type: Optional[str] = Field(None, description="资产类型")
     publisher_id: Optional[str] = Field(None, description="发布者 ID")
     publisher_name: Optional[str] = Field(None, description="发布者名称（模糊）")
+    run_time: Optional[str] = Field(None, description="运行时类型（精确匹配）")
     search_keyword: Optional[str] = Field(
         None, description="关键词（对 name/short_desc/detail_desc 模糊）"
     )

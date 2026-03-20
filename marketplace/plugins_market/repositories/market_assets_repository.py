@@ -94,6 +94,9 @@ class MarketAssetRepository(MarketBaseRepository[MarketAssetDB]):
             q_assets = q_assets.filter(
                 MarketAssetDB.publisher_name.ilike(f"%{params.publisher_name.strip()}%")
             )
+        if params.run_time and params.run_time.strip():
+            # run_time 来自 plugin.yaml 的 runtime.type；这里做精确匹配。
+            q_assets = q_assets.filter(MarketAssetDB.run_time == params.run_time.strip())
         if params.search_keyword and params.search_keyword.strip():
             kw = f"%{params.search_keyword.strip()}%"
             q_assets = q_assets.filter(
