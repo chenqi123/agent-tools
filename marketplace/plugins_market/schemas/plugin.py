@@ -86,9 +86,15 @@ class PluginListQuery(BaseModel):
     @field_validator("order_by", mode="before")
     @classmethod
     def normalize_order_by(cls, v: object) -> str:
-        if v in PLUGIN_ORDER_BY_OPTIONS:
-            return str(v)
-        return "install_count"
+        if v is None:
+            return "install_count"
+        s = str(v).strip()
+        if not s:
+            raise ValueError("order_by cannot be empty")
+        if s in PLUGIN_ORDER_BY_OPTIONS:
+            return s
+        allowed = ", ".join(PLUGIN_ORDER_BY_OPTIONS)
+        raise ValueError(f"order_by must be one of: {allowed}; got {v!r}")
 
 
 class PluginListItem(BaseModel):
