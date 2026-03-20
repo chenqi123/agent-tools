@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Literal, List, Optional
 
 from fastapi import UploadFile
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 @dataclass
@@ -73,15 +73,20 @@ OrderByField = Literal["install_count", "like_count", "create_time", "update_tim
 class PluginListQuery(BaseModel):
     """GET /api/v1/plugins 的 query 参数（非必填）。"""
 
-    page: int = 1
-    page_size: int = 20
-    asset_id: Optional[str] = None
-    asset_type: Optional[str] = None
-    publisher_id: Optional[str] = None
-    publisher_name: Optional[str] = None
-    search_keyword: Optional[str] = None
-    order_by: str = "install_count"
-    desc: bool = True  # True=降序，False=升序
+    page: int = Field(1, ge=1, description="页码")
+    page_size: int = Field(20, ge=1, le=100, description="每页条数")
+    asset_id: Optional[str] = Field(None, description="资产 ID")
+    asset_type: Optional[str] = Field(None, description="资产类型")
+    publisher_id: Optional[str] = Field(None, description="发布者 ID")
+    publisher_name: Optional[str] = Field(None, description="发布者名称（模糊）")
+    search_keyword: Optional[str] = Field(
+        None, description="关键词（对 name/short_desc/detail_desc 模糊）"
+    )
+    order_by: str = Field(
+        "install_count",
+        description="排序字段: install_count, like_count, create_time, update_time, review_count",
+    )
+    desc: bool = Field(True, description="排序方向: true=降序, false=升序")  # True=降序，False=升序
 
     @field_validator("order_by", mode="before")
     @classmethod

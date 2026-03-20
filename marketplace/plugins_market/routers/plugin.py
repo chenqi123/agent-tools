@@ -9,7 +9,6 @@ from fastapi import (
     Form,
     Header,
     HTTPException,
-    Query,
     UploadFile,
     status,
 )
@@ -179,39 +178,12 @@ async def publish_plugin(
     )
 
 
-def get_plugin_list_query(
-    page: int = Query(1, ge=1, description="页码"),
-    page_size: int = Query(20, ge=1, le=100, description="每页条数"),
-    asset_id: Optional[str] = Query(None, description="资产 ID"),
-    asset_type: Optional[str] = Query(None, description="资产类型"),
-    publisher_id: Optional[str] = Query(None, description="发布者 ID"),
-    publisher_name: Optional[str] = Query(None, description="发布者名称（模糊）"),
-    search_keyword: Optional[str] = Query(None, description="关键词（对 name/short_desc/detail_desc 模糊）"),
-    order_by: str = Query(
-        "install_count",
-        description="排序字段: install_count, like_count, create_time, update_time, review_count",
-    ),
-    desc: bool = Query(True, description="排序方向: true=降序, false=升序"),
-) -> PluginListQuery:
-    return PluginListQuery(
-        page=page,
-        page_size=page_size,
-        asset_id=asset_id,
-        asset_type=asset_type,
-        publisher_id=publisher_id,
-        publisher_name=publisher_name,
-        search_keyword=search_keyword,
-        order_by=order_by,
-        desc=desc,
-    )
-
-
 @plugin_router.get(
     "",
     response_model=ResponseModel[PluginListResponse],
 )
 def list_plugins(
-    query: PluginListQuery = Depends(get_plugin_list_query),
+    query: PluginListQuery = Depends(),
     db: Session = Depends(get_db),
 ):
     repo = MarketAssetRepository(db)
