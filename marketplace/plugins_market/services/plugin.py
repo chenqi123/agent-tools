@@ -485,7 +485,8 @@ def publish(
             },
         )
         asset = asset_repo.get_by_asset_id(asset_id)
-        assert asset is not None
+        if asset is None:
+            raise RuntimeError(f"Asset {asset_id} not found after update")
 
     version_id = (
         existing_version.version_id if (existing_version and force) else uuid.uuid4().hex

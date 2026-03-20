@@ -60,6 +60,7 @@ def valid_checksum(
 async def get_publish_form(
     user_id: str = Form(..., description="用户ID"),
     file: UploadFile = File(..., description="插件包文件（.zip 格式）"),
+    checksum: str = Depends(valid_checksum),
     plugin_id: Optional[str] = Form(
         None,
         description="已存在插件发新版本时必填；首次发布请勿填写，由系统生成 plugin_id",
@@ -67,7 +68,6 @@ async def get_publish_form(
     plugin_version: Optional[str] = Form(None),
     version_desc: Optional[str] = Form(None),
     force: bool = Form(False),
-    checksum: str = Depends(valid_checksum),
 ) -> PluginPublishForm:
     return PluginPublishForm(
         user_id=user_id.strip(),
@@ -99,10 +99,12 @@ def get_publish_auth(
     has_bearer_token = has_auth or has_token_header
     has_system = bool(x_system_token and x_system_token.strip())
 
-    if (has_system and has_bearer_token) or (not has_system and not has_bearer_token):
+    auth_count = int(has_system) + int(has_bearer_token)
+    if auth_count != 1:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing/invalid authorization: provide Authorization: Bearer <token> (or token: <token>) or X-System-Token, exactly one",
+            detail="Missing/invalid authorization: provide exactly one of "
+            "Authorization: Bearer <token>, token: <token>, or X-System-Token",
         )
 
     if has_system:

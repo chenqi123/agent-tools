@@ -1,11 +1,14 @@
 """鉴权：Authorization Bearer 与 X-System-Token 二选一，不能同时传也不能都不传。"""
 
+import logging
 from typing import Optional, Tuple
 
 import httpx
 from fastapi import Header, HTTPException, Query, Request, status
 
 from plugins_market.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def _has_bearer(authorization: Optional[str]) -> bool:
@@ -88,11 +91,11 @@ async def verify_bearer_via_user(user_id: str, token: str) -> None:
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.get(url, headers={"Authorization": f"Bearer {token}"})
-    except Exception:
+    except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials",
-        )
+        ) from e
     if resp.status_code == 200:
         data = resp.json()
         if isinstance(data, dict) and data.get("code") == 200 and data.get("data"):
@@ -111,8 +114,8 @@ async def verify_bearer_via_user(user_id: str, token: str) -> None:
         body = resp.json()
         if isinstance(body, dict) and body.get("detail"):
             detail = body["detail"]
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug("Failed to parse error response body: %s", e)
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
 
 
