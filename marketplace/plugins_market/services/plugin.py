@@ -257,16 +257,31 @@ def _compute_checksum(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
+def _semver_sort_key(version: str | None) -> tuple[int, int, int]:
+    """Parse x.y.z for ordering; invalid/missing sorts last."""
+    v = (version or "").strip()
+    if not v or not VERSION_PATTERN.match(v):
+        return (-1, -1, -1)
+    a, b, c = v.split(".", 2)
+    return (int(a), int(b), int(c))
+
+
 def _render_cumulative_changelog_file(versions: list[MarketAssetVersionDB]) -> str:
     """
-    Build UTF-8 text for changelog.log: all historical version rows (oldest first).
+    Build UTF-8 text for changelog.log: all historical version rows.
+    Order by semver descending (largest version first).
     Plain style: [version] then blank line then changelog (same as API version_desc).
     """
     if not versions:
         return "（暂无版本记录）\n"
 
+    ordered = sorted(
+        versions,
+        key=lambda r: _semver_sort_key(r.version),
+        reverse=True,
+    )
     blocks: list[str] = []
-    for row in versions:
+    for row in ordered:
         ver = (row.version or "").strip() or "未知"
         body = (row.changelog or "").strip() or "（无变更说明）"
         # e.g. [1.0.0]\n\n多行说明…
@@ -386,8 +401,8 @@ def publish(
             )
         asset_id = pid
     else:
-        # No plugin_id: 0 matches => new plugin; 1 match => add version to that asset;
-        # >1 => ambiguous, must pass plugin_id.
+        # 未传 plugin_id：仅允许「首次发布」（当前发布者名下不存在同名插件）。
+        # 要为已有插件添加新版本必须显式传 plugin_id（避免只靠 name + plugin_version 误挂到旧插件）。
         matches = asset_repo.list_by_publisher_name_and_type(user_id, name, "plugin")
         if len(matches) > 1:
             raise PublishError(
@@ -397,11 +412,14 @@ def publish(
                 data={"ambiguous_plugin_ids": [m.asset_id for m in matches]},
             )
         if len(matches) == 1:
-            existing_asset = matches[0]
-            asset_id = existing_asset.asset_id
-        else:
-            asset_id = uuid.uuid4().hex
-            existing_asset = None
+            raise PublishError(
+                code=422,
+                error="plugin_id_required",
+                message="当前名称下已存在插件，发布新版本时必须填写 plugin_id",
+                data={"expected_plugin_id": matches[0].asset_id},
+            )
+        asset_id = uuid.uuid4().hex
+        existing_asset = None
     existing_version = version_repo.get_version(asset_id=asset_id, version=version)
 
     if existing_version and not force:
@@ -485,7 +503,8 @@ def publish(
             },
         )
         asset = asset_repo.get_by_asset_id(asset_id)
-        assert asset is not None
+        if asset is None:
+            raise RuntimeError(f"Asset {asset_id} not found after update")
 
     version_id = (
         existing_version.version_id if (existing_version and force) else uuid.uuid4().hex

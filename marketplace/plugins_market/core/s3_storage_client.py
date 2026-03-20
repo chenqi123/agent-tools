@@ -1,7 +1,8 @@
 import os
+from typing import Dict, Any, Optional, List
+
 import boto3
 from botocore.config import Config
-from typing import Dict, Any, Optional, List
 
 STORAGE_TYPES = ("MinIO", "OBS")
 
@@ -92,10 +93,10 @@ class S3StorageClient:
         except self.s3_client.exceptions.ClientError as e:
             error_code = e.response.get('Error', {}).get('Code', '')
             if error_code == '404':
-                raise Exception(f"存储桶 '{self.config.bucket_name}' 不存在，请联系管理员创建存储桶")
+                raise Exception(f"存储桶 '{self.config.bucket_name}' 不存在，请联系管理员创建存储桶") from e
             if self.config.storage_type == "OBS" and str(error_code) in {"403", "AccessDenied", "Forbidden"}:
                 return
-            raise Exception(f"无法访问存储桶 '{self.config.bucket_name}': {str(e)}")
+            raise Exception(f"无法访问存储桶 '{self.config.bucket_name}': {str(e)}") from e
     
     def public_url_for_key(self, key: str) -> str:
         """Build public URL for an object key (for icon_uri etc.)."""
