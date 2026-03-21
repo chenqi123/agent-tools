@@ -20,6 +20,7 @@ class MarketAssetDB(Base):
     asset_id = Column(String(64), primary_key=True, nullable=False)
     asset_type = Column(String(32), nullable=False)
     name = Column(String(128), nullable=False)
+    display_name = Column(String(128), nullable=False)
     short_desc = Column(String(512), nullable=True)
     detail_desc = Column(Text, nullable=True)
     publisher_id = Column(String(64), nullable=False)
@@ -38,6 +39,7 @@ class MarketAssetDB(Base):
     average_rating = Column(Numeric(3, 2), nullable=False, default=8.00)
 
     __table_args__ = (
+        UniqueConstraint("publisher_id", "name", name="uk_publisher_name"),
         Index("idx_asset_type", asset_type),
         Index("idx_name", name),
         Index("idx_publisher_id", publisher_id),

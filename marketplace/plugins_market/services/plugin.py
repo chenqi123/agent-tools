@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import io
 import uuid
@@ -11,21 +12,28 @@ import re
 from typing import Any
 
 import yaml
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from plugins_market.core.errors import PublishError
 from plugins_market.core.s3_storage_client import S3StorageClient
-from plugins_market.models.market_assets import MarketAssetVersionDB
+from plugins_market.models.market_assets import MarketAssetDB, MarketAssetVersionDB
 from plugins_market.repositories import (
     MarketAssetRepository,
     MarketAssetVersionRepository,
 )
-from plugins_market.schemas.plugin import AssetCreate, AssetVersionCreate, PluginPublishResult
+from plugins_market.schemas.plugin import PluginPublishResult
 
 
 # Upload size limit (OBS supports up to 5GB; we align server-side limit here).
 MAX_FILE_SIZE = 5 * 1024 * 1024 * 1024
 VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
+NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
+
+# runtime.type values from design doc
+RUNTIME_TOOLS = "tools"
+RUNTIME_MCP_STDIO = "mcp-stdio"
+RUNTIME_RESTFUL_API = "restful-api"
 
 
 def _find_plugin_yaml_path(zf: zipfile.ZipFile) -> str | None:
@@ -77,47 +85,57 @@ def _icon_path_in_zip(zf: zipfile.ZipFile, plugin_yaml_path: str) -> str | None:
 
 def _require_zip_member(names: set[str], path: str, *, message: str) -> None:
     if path not in names:
-        raise PublishError(code=422, error="manifest_validation_failed", message=message)
+        raise PublishError(code=400, error="invalid_plugin_structure", message=message)
 
 
-def _validate_package_layout(zf: zipfile.ZipFile, plugin_yaml_path: str) -> dict[str, str]:
-    """
-    Enforce packaging layout (required files):
-    - dist/*.whl
-    - schemas/tools.json
-    - icon.png
-    - README.md
-    All under the same root folder as plugin.yaml (or zip root).
-    """
+def _has_src_tree(names: set[str], prefix: str) -> bool:
+    """True if there is at least one file under <prefix>src/."""
+    p = prefix.replace("\\", "/")
+    if p and not p.endswith("/"):
+        p = p + "/"
+    src_prefix = f"{p}src/"
+    for n in names:
+        n = n.replace("\\", "/")
+        if n.startswith(src_prefix) and len(n) > len(src_prefix):
+            return True
+    return False
+
+
+def _validate_tools_layout(zf: zipfile.ZipFile, plugin_yaml_path: str) -> dict[str, str]:
+    """tools 类型：dist/*.whl、schemas/tools.json、icon.png、README.md。"""
     prefix = _plugin_prefix(plugin_yaml_path)
     names = set(zf.namelist())
 
     readme_path = _readme_path_in_zip(zf, plugin_yaml_path)
     if not readme_path:
         raise PublishError(
-            code=422,
-            error="manifest_validation_failed",
-            message="插件包缺少 README.md",
+            code=400,
+            error="invalid_plugin_structure",
+            message="插件包结构不符合要求：tools 类型缺少 README.md",
         )
 
     icon_path = _icon_path_in_zip(zf, plugin_yaml_path)
     if not icon_path:
         raise PublishError(
-            code=422,
-            error="manifest_validation_failed",
-            message="插件包缺少 icon.png",
+            code=400,
+            error="invalid_plugin_structure",
+            message="插件包结构不符合要求：tools 类型缺少 icon.png",
         )
 
     tools_path = prefix + "schemas/tools.json"
-    _require_zip_member(names, tools_path, message="插件包缺少 schemas/tools.json")
+    _require_zip_member(
+        names,
+        tools_path,
+        message="插件包结构不符合要求：tools 类型缺少 dist/ 目录或 schemas/tools.json 文件",
+    )
 
     dist_prefix = prefix + "dist/"
     whls = [n for n in names if n.startswith(dist_prefix) and n.lower().endswith(".whl")]
     if not whls:
         raise PublishError(
-            code=422,
-            error="manifest_validation_failed",
-            message="插件包缺少 dist/*.whl（需包含 Python whl 发布包）",
+            code=400,
+            error="invalid_plugin_structure",
+            message="插件包结构不符合要求：tools 类型缺少 dist/ 目录或 schemas/tools.json 文件",
         )
 
     return {
@@ -127,40 +145,186 @@ def _validate_package_layout(zf: zipfile.ZipFile, plugin_yaml_path: str) -> dict
     }
 
 
+def _validate_src_based_layout(zf: zipfile.ZipFile, plugin_yaml_path: str) -> dict[str, str]:
+    """mcp-stdio / restful-api：src/、icon.png、README.md。"""
+    prefix = _plugin_prefix(plugin_yaml_path)
+    names = set(zf.namelist())
+
+    readme_path = _readme_path_in_zip(zf, plugin_yaml_path)
+    if not readme_path:
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_structure",
+            message="插件包结构不符合要求：缺少 README.md",
+        )
+
+    icon_path = _icon_path_in_zip(zf, plugin_yaml_path)
+    if not icon_path:
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_structure",
+            message="插件包结构不符合要求：缺少 icon.png",
+        )
+
+    if not _has_src_tree(names, prefix):
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_structure",
+            message="插件包结构不符合要求：缺少 src/ 目录",
+        )
+
+    return {"readme_path": readme_path, "icon_path": icon_path}
+
+
+def _normalize_runtime_type(raw: str) -> str:
+    return (raw or "").strip()
+
+
+@dataclass(frozen=True)
+class PluginYamlPublicFields:
+    """plugin.yaml 公共必填字段校验结果"""
+
+    name: str
+    display_name: str
+    short_desc: str
+    publisher_name: str
+    tags: list[str]
+    runtime_type: str
+
+
+def _validate_plugin_yaml_public(data: dict[str, Any]) -> PluginYamlPublicFields:
+    """校验 plugin.yaml 公共必填字段。"""
+    name_raw = data.get("name")
+    if not isinstance(name_raw, str) or not name_raw.strip():
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_config",
+            message="plugin.yaml 配置文件格式错误或缺失：name 必填",
+        )
+    name = name_raw.strip()
+    if not NAME_PATTERN.match(name):
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_config",
+            message="plugin.yaml 中 name 必须符合 ^[a-z][a-z0-9-]*$",
+        )
+
+    display_name_raw = data.get("display_name")
+    if not isinstance(display_name_raw, str) or not display_name_raw.strip():
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_config",
+            message="plugin.yaml 配置文件格式错误或缺失：display_name 必填",
+        )
+    display_name = display_name_raw.strip()
+
+    description = data.get("description")
+    if not isinstance(description, str) or not description.strip():
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_config",
+            message="plugin.yaml 配置文件格式错误或缺失：description 必填",
+        )
+    short_desc = description.strip()
+
+    runtime = data.get("runtime")
+    if not isinstance(runtime, dict) or not runtime.get("type"):
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_config",
+            message="plugin.yaml 配置文件格式错误或缺失：runtime.type 必填",
+        )
+    runtime_type = _normalize_runtime_type(str(runtime.get("type")))
+
+    metadata = data.get("metadata")
+    if not isinstance(metadata, dict):
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_config",
+            message="plugin.yaml 配置文件格式错误或缺失：metadata 必填",
+        )
+    author = metadata.get("author")
+    if not isinstance(author, str) or not author.strip():
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_config",
+            message="plugin.yaml 中 metadata.author 必填",
+        )
+    publisher_name = author.strip()
+
+    tags: list[str] = []
+    raw_tags = metadata.get("tags")
+    if isinstance(raw_tags, list) and raw_tags:
+        tags = [str(t).strip() for t in raw_tags if t is not None and str(t).strip()]
+    elif raw_tags is None and metadata.get("tag") is not None:
+        # 兼容旧字段 metadata.tag
+        tag_raw = metadata.get("tag")
+        if isinstance(tag_raw, list):
+            tags = [str(t).strip() for t in tag_raw if t is not None and str(t).strip()]
+        elif isinstance(tag_raw, str) and tag_raw.strip():
+            tags = [tag_raw.strip()]
+
+    if not tags:
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_config",
+            message="plugin.yaml 中 metadata.tags 必须为非空字符串数组",
+        )
+
+    return PluginYamlPublicFields(
+        name=name,
+        display_name=display_name,
+        short_desc=short_desc,
+        publisher_name=publisher_name,
+        tags=tags,
+        runtime_type=runtime_type,
+    )
+
+
+def _validate_package_structure(
+    zf: zipfile.ZipFile, plugin_yaml_path: str, runtime_type: str
+) -> dict[str, str]:
+    rt = runtime_type.lower()
+    if rt == RUNTIME_TOOLS:
+        return _validate_tools_layout(zf, plugin_yaml_path)
+    if rt in (RUNTIME_MCP_STDIO.lower(), RUNTIME_RESTFUL_API.lower()):
+        return _validate_src_based_layout(zf, plugin_yaml_path)
+    raise PublishError(
+        code=400,
+        error="invalid_plugin_config",
+        message=f"不支持的 runtime.type: {runtime_type!r}（支持 tools、mcp-stdio、restful-api）",
+    )
+
+
 def _extract_plugin_metadata(content: bytes) -> dict[str, Any]:
     """
-    Parse plugin zip: plugin.yaml (description, metadata.tag, metadata.author, runtime.type),
-    README.md, icon.png.
-    Returns dict with name, version, short_desc, detail_desc, tags, publisher_name,
-    run_time (runtime.type), icon_bytes.
+    解析 zip：校验 plugin.yaml、包结构、README、icon。
+    返回 name, version, display_name, short_desc, detail_desc, tags, publisher_name,
+    run_time, icon_bytes。
     """
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as zf:
             plugin_yaml_path = _find_plugin_yaml_path(zf)
             if not plugin_yaml_path:
                 raise PublishError(
-                    code=422,
-                    error="manifest_validation_failed",
-                    message="plugin.yaml 文件缺失或路径不正确",
+                    code=400,
+                    error="invalid_plugin_config",
+                    message="plugin.yaml 配置文件格式错误或缺失",
                 )
 
-            layout = _validate_package_layout(zf, plugin_yaml_path)
             raw = zf.read(plugin_yaml_path).decode("utf-8", errors="replace")
-
-            detail_desc = zf.read(layout["readme_path"]).decode("utf-8", errors="replace")
-            icon_bytes = zf.read(layout["icon_path"])
     except PublishError:
         raise
     except zipfile.BadZipFile as e:
         raise PublishError(
-            code=422,
-            error="manifest_validation_failed",
+            code=400,
+            error="invalid_plugin_config",
             message="上传文件不是有效的 ZIP 格式，请检查文件是否损坏或格式是否正确",
         ) from e
     except Exception as e:
         raise PublishError(
-            code=422,
-            error="manifest_validation_failed",
+            code=400,
+            error="invalid_plugin_config",
             message="无法解析插件包，请检查 zip 文件是否损坏",
         ) from e
 
@@ -168,50 +332,46 @@ def _extract_plugin_metadata(content: bytes) -> dict[str, Any]:
         data = yaml.safe_load(raw) or {}
     except yaml.YAMLError as e:
         raise PublishError(
-            code=422,
-            error="manifest_validation_failed",
-            message=f"plugin.yaml 格式错误: {e}",
+            code=400,
+            error="invalid_plugin_config",
+            message=f"plugin.yaml 配置文件格式错误或缺失: {e}",
         ) from e
 
-    name = data.get("name") or ""
-    if isinstance(name, str):
-        name = name.strip()
+    if not isinstance(data, dict):
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_config",
+            message="plugin.yaml 配置文件格式错误或缺失",
+        )
+
+    yaml_public = _validate_plugin_yaml_public(data)
+
     version_raw = data.get("version")
     version = str(version_raw).strip() if version_raw is not None else ""
 
-    description = data.get("description")
-    short_desc = (description.strip() if isinstance(description, str) else None) or None
-
-    metadata = data.get("metadata") or {}
-    tag_raw = metadata.get("tag") if isinstance(metadata, dict) else None
-    if isinstance(tag_raw, list):
-        tags = [str(t).strip() for t in tag_raw if t]
-    elif isinstance(tag_raw, str):
-        tags = [tag_raw.strip()] if tag_raw.strip() else []
-    else:
-        tags = []
-
-    publisher_name = None
-    if isinstance(metadata, dict):
-        author = metadata.get("author") or metadata.get("auth")
-        if isinstance(author, str) and author.strip():
-            publisher_name = author.strip()
-
-    runtime = data.get("runtime")
-    run_time = None
-    if isinstance(runtime, dict) and runtime.get("type"):
-        run_time = str(runtime.get("type")).strip()
-    elif runtime is not None:
-        run_time = str(runtime).strip() or None
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            layout = _validate_package_structure(zf, plugin_yaml_path, yaml_public.runtime_type)
+            detail_desc = zf.read(layout["readme_path"]).decode("utf-8", errors="replace")
+            icon_bytes = zf.read(layout["icon_path"])
+    except PublishError:
+        raise
+    except Exception as e:
+        raise PublishError(
+            code=400,
+            error="invalid_plugin_structure",
+            message="无法读取插件包内文件，请确认目录结构正确",
+        ) from e
 
     return {
-        "name": name,
+        "name": yaml_public.name,
+        "display_name": yaml_public.display_name,
         "version": version,
-        "short_desc": short_desc,
+        "short_desc": yaml_public.short_desc,
         "detail_desc": detail_desc,
-        "tags": tags,
-        "publisher_name": publisher_name,
-        "run_time": run_time,
+        "tags": yaml_public.tags,
+        "publisher_name": yaml_public.publisher_name,
+        "run_time": yaml_public.runtime_type,
         "icon_bytes": icon_bytes,
     }
 
@@ -284,10 +444,25 @@ def _render_cumulative_changelog_file(versions: list[MarketAssetVersionDB]) -> s
     for row in ordered:
         ver = (row.version or "").strip() or "未知"
         body = (row.changelog or "").strip() or "（无变更说明）"
-        # e.g. [1.0.0]\n\n多行说明…
         blocks.append(f"[{ver}]\n\n{body}")
 
     return "\n\n".join(blocks) + "\n"
+
+
+def _is_uk_publisher_name_error(exc: IntegrityError) -> bool:
+    msg = str(getattr(exc, "orig", None) or exc)
+    low = msg.lower()
+    return "uk_publisher_name" in low or (
+        "unique" in low and "publisher_id" in low and "name" in low
+    )
+
+
+def _is_uk_asset_version_error(exc: IntegrityError) -> bool:
+    msg = str(getattr(exc, "orig", None) or exc)
+    low = msg.lower()
+    return "uk_asset_version" in low or (
+        "unique" in low and "asset_id" in low and "version" in low
+    )
 
 
 def publish(
@@ -335,21 +510,22 @@ def publish(
 
     meta = _extract_plugin_metadata(content)
     name = (meta["name"] or "").strip()
+    display_name = (meta.get("display_name") or "").strip()
     manifest_version = (meta["version"] or "").strip()
 
     if not name:
         raise PublishError(
-            code=422,
-            error="manifest_validation_failed",
-            message="plugin.yaml 文件格式错误：缺少必需的 name 字段",
+            code=400,
+            error="invalid_plugin_config",
+            message="plugin.yaml 配置文件格式错误或缺失：缺少必需的 name 字段",
         )
 
     if plugin_version is None:
         if not manifest_version:
             raise PublishError(
-                code=422,
-                error="manifest_validation_failed",
-                message="plugin.yaml 文件格式错误：缺少必需的 version 字段",
+                code=400,
+                error="invalid_plugin_config",
+                message="plugin.yaml 配置文件格式错误或缺失：缺少必需的 version 字段",
             )
         version = _normalize_version(manifest_version)
     else:
@@ -382,8 +558,6 @@ def publish(
                 error="permission_denied",
                 message="您无权限操作该插件",
             )
-        # If this user's plugin name resolves uniquely from the zip, plugin_id must match it
-        # (avoids silent fallback when multipart omits plugin_id; also blocks wrong id for same name).
         by_name = asset_repo.list_by_publisher_name_and_type(user_id, name, "plugin")
         if len(by_name) == 1 and by_name[0].asset_id != pid:
             raise PublishError(
@@ -401,8 +575,6 @@ def publish(
             )
         asset_id = pid
     else:
-        # 未传 plugin_id：仅允许「首次发布」（当前发布者名下不存在同名插件）。
-        # 要为已有插件添加新版本必须显式传 plugin_id（避免只靠 name + plugin_version 误挂到旧插件）。
         matches = asset_repo.list_by_publisher_name_and_type(user_id, name, "plugin")
         if len(matches) > 1:
             raise PublishError(
@@ -473,67 +645,98 @@ def publish(
 
     icon_uri = storage.public_url_for_key(f"{version_dir}icon.png")
 
-    if not existing_asset:
-        asset_params = AssetCreate(
-            asset_id=asset_id,
-            name=name,
-            asset_type="plugin",
-            short_desc=short_desc,
-            detail_desc=detail_desc,
-            tags=tags if tags else None,
-            publisher_id=user_id,
-            publisher_name=publisher_name,
-            run_time=run_time,
-            latest_version=version,
-        )
-        asset = asset_repo.create_asset(asset_params)
-    else:
-        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-        asset_repo.update(
-            existing_asset,
-            {
-                "name": name,
-                "latest_version": version,
-                "update_time": now_ms,
-                "short_desc": short_desc,
-                "detail_desc": detail_desc,
-                "tags": tags if tags else None,
-                "publisher_name": publisher_name,
-                "run_time": run_time,
-            },
-        )
-        asset = asset_repo.get_by_asset_id(asset_id)
-        if asset is None:
-            raise RuntimeError(f"Asset {asset_id} not found after update")
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
 
-    version_id = (
-        existing_version.version_id if (existing_version and force) else uuid.uuid4().hex
-    )
+    try:
+        if not existing_asset:
+            # 新建插件：插入主表 + 版本表（同一事务）
+            asset_obj = MarketAssetDB(
+                asset_id=asset_id,
+                asset_type="plugin",
+                name=name,
+                display_name=display_name,
+                short_desc=short_desc,
+                detail_desc=detail_desc,
+                publisher_id=user_id,
+                publisher_name=publisher_name,
+                tags=tags if tags else None,
+                status="PUBLISHED",
+                run_time=run_time,
+                latest_version=version,
+                create_time=now_ms,
+                update_time=now_ms,
+            )
+            version_obj = MarketAssetVersionDB(
+                version_id=uuid.uuid4().hex,
+                asset_id=asset_id,
+                version=version,
+                changelog=version_desc,
+                status="ACTIVE",
+                create_time=now_ms,
+                file_path=file_path,
+                icon_uri=icon_uri,
+            )
+            db.add(asset_obj)
+            db.add(version_obj)
+            db.commit()
+            db.refresh(asset_obj)
+            db.refresh(version_obj)
+            asset = asset_obj
+            version_row = version_obj
+        else:
+            # 已有插件：更新主表 + 新增或覆盖版本
+            existing_asset.name = name
+            existing_asset.display_name = display_name
+            existing_asset.latest_version = version
+            existing_asset.update_time = now_ms
+            existing_asset.short_desc = short_desc
+            existing_asset.detail_desc = detail_desc
+            existing_asset.tags = tags if tags else None
+            existing_asset.publisher_name = publisher_name
+            existing_asset.run_time = run_time
 
-    if existing_version and force:
-        version_repo.update(
-            existing_version,
-            {
-                "changelog": version_desc,
-                "status": "ACTIVE",
-                "file_path": file_path,
-                "icon_uri": icon_uri,
-            },
-        )
-        version_row = version_repo.get_version(asset_id=asset_id, version=version)
-    else:
-        version_params = AssetVersionCreate(
-            version_id=version_id,
-            asset_id=asset_id,
-            version=version,
-            changelog=version_desc,
-            status="ACTIVE",
-            file_path=file_path,
-            icon_uri=icon_uri,
-        )
-        version_row = version_repo.create_version(version_params)
+            if existing_version and force:
+                existing_version.changelog = version_desc
+                existing_version.status = "ACTIVE"
+                existing_version.file_path = file_path
+                existing_version.icon_uri = icon_uri
+                version_row = existing_version
+            else:
+                version_row = MarketAssetVersionDB(
+                    version_id=uuid.uuid4().hex,
+                    asset_id=asset_id,
+                    version=version,
+                    changelog=version_desc,
+                    status="ACTIVE",
+                    create_time=now_ms,
+                    file_path=file_path,
+                    icon_uri=icon_uri,
+                )
+                db.add(version_row)
+            db.add(existing_asset)
+            db.commit()
+            db.refresh(existing_asset)
+            db.refresh(version_row)
+            asset = existing_asset
 
-    # Cumulative changelog for this release dir: all versions' DB changelog, oldest first
+    except IntegrityError as e:
+        db.rollback()
+        if _is_uk_publisher_name_error(e):
+            raise PublishError(
+                code=409,
+                error="plugin_name_exists",
+                message=f"您已发布过同名插件 '{name}'，请使用其他名称或为现有插件添加新版本",
+            ) from e
+        if _is_uk_asset_version_error(e):
+            raise PublishError(
+                code=409,
+                error="version_exists",
+                message=f"插件版本 '{version}' 已存在，如需覆盖请设置 force=true",
+                data={"existing_version": version},
+            ) from e
+        raise
+
+    # Cumulative changelog for this release dir
     all_versions = version_repo.list_versions_chronological(asset_id)
     changelog_text = _render_cumulative_changelog_file(all_versions)
     cl_key = f"{version_dir}changelog.log"

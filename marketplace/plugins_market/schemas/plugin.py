@@ -21,6 +21,7 @@ class AssetCreate(BaseModel):
 
     asset_id: str
     name: str
+    display_name: str
     asset_type: str = "plugin"
     short_desc: Optional[str] = None
     detail_desc: Optional[str] = None
@@ -109,6 +110,7 @@ class PluginListItem(BaseModel):
     asset_id: str
     asset_type: str
     name: str
+    display_name: Optional[str] = None
     short_desc: Optional[str] = None
     detail_desc: Optional[str] = None
     icon_uri: Optional[str] = None
