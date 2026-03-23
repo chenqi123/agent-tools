@@ -3,16 +3,19 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from cli.logging_config import get_logger, setup_logging
-from cli.market import delete_plugin, get_plugin_detail, search_plugins
+from cli.market import delete_plugin, download_plugin_zip, get_plugin_detail, search_plugins
 from cli.plugin import (
     PublishError,
     init_plugin,
+    install_plugin_from_zip,
     pack_plugin,
     publish_plugin,
     validate_plugin,
+    _strip_version_prefix as normalize_market_version,
 )
 
 logger = get_logger(__name__)
@@ -275,6 +278,32 @@ def _build_plugin_parser(prog_name: str = "openjiuwen_plugin") -> argparse.Argum
         help="要删的版本号；省略则传 all（删光版本并删资产）",
     )
 
+    install_parser = plugin_subparsers.add_parser(
+        "install",
+        help="Download plugin zip from market and pip install (GET .../versions/{version}/download)",
+    )
+    install_parser.add_argument(
+        "asset_id",
+        help="市场 asset_id（与 publish 返回的 plugin_id 相同）",
+    )
+    install_parser.add_argument("--market-url", help="Market base URL (default: OPENJIUWEN_MARKET_URL)")
+    install_parser.add_argument(
+        "--version",
+        dest="plugin_version",
+        help="SemVer 版本号；省略则从市场拉取该 asset 的 latest_version",
+    )
+    install_parser.add_argument(
+        "--prefix",
+        dest="pip_prefix",
+        help="传给 pip install --prefix（可选）",
+    )
+    install_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_zip",
+        help="将下载的 zip 保存到此路径；省略则使用临时文件并在安装后删除",
+    )
+
     return parser
 
 
@@ -471,6 +500,60 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             logger.error("delete failed: %s", exc)
             return 1
+        return 0
+
+    if args.plugin_command == "install":
+        market_url = _resolve_market_url(
+            args.market_url,
+            err_msg="install requires --market-url or OPENJIUWEN_MARKET_URL",
+        )
+        if not market_url:
+            return 1
+
+        asset_id = str(args.asset_id).strip()
+        version_resolved = (args.plugin_version or "").strip()
+        if not version_resolved:
+            try:
+                detail = get_plugin_detail(market_url, asset_id, version="", token=None)
+            except FileNotFoundError as e:
+                logger.error("%s", e)
+                return 1
+            except Exception as exc:
+                logger.error("could not resolve latest version: %s", exc)
+                return 1
+            version_resolved = str(detail.get("latest_version") or "").strip()
+            if not version_resolved:
+                logger.error("market returned no latest_version for asset_id=%s", asset_id)
+                return 1
+            logger.info("using latest_version=%s", version_resolved)
+
+        version_resolved = normalize_market_version(version_resolved)
+
+        zip_path: Path
+        own_tmp: Path | None = None
+        if args.output_zip:
+            zip_path = Path(args.output_zip).resolve()
+        else:
+            fd, tmp_name = tempfile.mkstemp(suffix=".zip", prefix="openjiuwen_dl_")
+            os.close(fd)
+            own_tmp = Path(tmp_name)
+            zip_path = own_tmp
+
+        pip_prefix = Path(args.pip_prefix).resolve() if args.pip_prefix else None
+
+        try:
+            download_plugin_zip(market_url, asset_id, version_resolved, zip_path)
+            installed_root = install_plugin_from_zip(zip_path, pip_prefix=pip_prefix)
+            logger.info("plugin installed under: %s", installed_root)
+        except Exception as exc:
+            logger.error("install failed: %s", exc)
+            return 1
+        finally:
+            if own_tmp is not None:
+                try:
+                    own_tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
         return 0
 
     parser.print_help()
