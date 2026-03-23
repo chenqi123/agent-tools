@@ -10,7 +10,7 @@ import yaml
 
 from cli.main import main
 from cli.market import search_plugins
-from cli.plugin import info_plugin, init_plugin, pack_plugin, validate_plugin
+from cli.plugin import info_plugin, init_plugin, install_plugin_from_zip, pack_plugin, validate_plugin
 
 
 class PluginCommandsTest(unittest.TestCase):
@@ -27,6 +27,7 @@ class PluginCommandsTest(unittest.TestCase):
             plugin_root = init_plugin("demo-mcp", Path(tmp), plugin_type="mcp-stdio")
             self.assertFalse((plugin_root / "schemas" / "tools.json").exists())
             self.assertTrue((plugin_root / "src" / "demo_mcp" / "mcp_server.py").exists())
+            self.assertTrue((plugin_root / "pyproject.toml").exists())
             result = validate_plugin(plugin_root)
             self.assertTrue(result.ok, msg=f"errors: {result.errors}")
 
@@ -123,8 +124,44 @@ def another_tool() -> dict:
             plugin_root = init_plugin("demo-api", Path(tmp), plugin_type="restful-api")
             self.assertFalse((plugin_root / "schemas" / "tools.json").exists())
             self.assertTrue((plugin_root / "src" / "demo_api" / "rest_api.py").exists())
+            self.assertTrue((plugin_root / "pyproject.toml").exists())
             result = validate_plugin(plugin_root)
             self.assertTrue(result.ok, msg=f"errors: {result.errors}")
+
+    def test_install_mcp_stdio_calls_pip_install_dot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_root = init_plugin("demo-mcp", Path(tmp), plugin_type="mcp-stdio")
+            out_dir = Path(tmp) / "out"
+            zip_path = pack_plugin(plugin_root, out_dir)
+
+            # 避免真实 pip 安装（网络/环境不稳定）；验证分支选择与命令参数
+            with patch("cli.plugin.subprocess.run") as m_run:
+                m_run.return_value = None
+                installed_root = install_plugin_from_zip(zip_path)
+
+            self.assertTrue((installed_root / "plugin.yaml").exists())
+            self.assertEqual(m_run.call_count, 1)
+            pip_cmd = m_run.call_args[0][0]
+            self.assertIn("-m", pip_cmd)
+            self.assertIn("pip", pip_cmd)
+            self.assertEqual(pip_cmd[-1], ".")
+
+    def test_install_restful_api_calls_pip_install_dot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_root = init_plugin("demo-api", Path(tmp), plugin_type="restful-api")
+            out_dir = Path(tmp) / "out"
+            zip_path = pack_plugin(plugin_root, out_dir)
+
+            with patch("cli.plugin.subprocess.run") as m_run:
+                m_run.return_value = None
+                installed_root = install_plugin_from_zip(zip_path)
+
+            self.assertTrue((installed_root / "plugin.yaml").exists())
+            self.assertEqual(m_run.call_count, 1)
+            pip_cmd = m_run.call_args[0][0]
+            self.assertIn("-m", pip_cmd)
+            self.assertIn("pip", pip_cmd)
+            self.assertEqual(pip_cmd[-1], ".")
 
     def test_info_reads_readme_local(self) -> None:
         """本地插件目录读取（plugin.info_plugin），非 CLI 市场接口。"""

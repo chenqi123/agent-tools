@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -93,11 +94,11 @@ def init_plugin(plugin_name: str, base_path: Path, force: bool = False, plugin_t
         ),
         encoding="utf-8",
     )
-    if plugin_type == "tools":
-        (plugin_root / "pyproject.toml").write_text(
-            _default_pyproject_toml(plugin_name, package_name),
-            encoding="utf-8",
-        )
+    # install_plugin_from_zip 对所有非 tools 类型也需要 pyproject.toml 来执行 `pip install .`
+    (plugin_root / "pyproject.toml").write_text(
+        _default_pyproject_toml(plugin_name, package_name, plugin_type),
+        encoding="utf-8",
+    )
     return plugin_root
 
 
@@ -311,6 +312,103 @@ def publish_plugin(
             version_desc=version_desc,
             force=force,
         )
+
+
+def _safe_extractall(zf: zipfile.ZipFile, dest: Path) -> None:
+    """解压 zip，拒绝路径穿越。"""
+    dest = dest.resolve()
+    for member in zf.infolist():
+        out = (dest / member.filename).resolve()
+        try:
+            out.relative_to(dest)
+        except ValueError:
+            raise ValueError(f"unsafe zip entry: {member.filename!r}") from None
+    zf.extractall(dest)
+
+
+def _find_plugin_root_in_extracted(extract_root: Path) -> Path:
+    """归档内需恰好一个 plugin.yaml，返回其所在目录（插件根目录）。"""
+    found = list(extract_root.rglob("plugin.yaml"))
+    if len(found) != 1:
+        raise ValueError(
+            f"expected exactly one plugin.yaml in archive, found {len(found)} under {extract_root}"
+        )
+    return found[0].parent
+
+
+def install_plugin_from_zip(zip_path: Path, *, pip_prefix: Path | None = None) -> Path:
+    """
+    解压市场下载的插件 zip，校验结构后按 ``runtime.type`` 执行 ``pip install``。
+
+    - **tools**：若存在 ``dist/*.whl`` 则安装这些 wheel；否则在插件根目录执行 ``pip install .``（需 ``pyproject.toml``）。
+    - **mcp-stdio** / **restful-api**：在插件根目录执行 ``pip install .``。
+
+    返回解压后的插件根目录路径（位于临时目录内；调用方若需保留目录应在同进程内复制）。
+    """
+    zpath = zip_path.resolve()
+    if not zpath.is_file():
+        raise ValueError(f"zip not found: {zpath}")
+
+    with tempfile.TemporaryDirectory(prefix="openjiuwen_install_") as tmp:
+        extract_root = Path(tmp)
+        with zipfile.ZipFile(zpath, "r") as zf:
+            _safe_extractall(zf, extract_root)
+        plugin_root = _find_plugin_root_in_extracted(extract_root)
+
+        result = validate_plugin(plugin_root)
+        for w in result.warnings:
+            logger.warning("%s", w)
+        if result.errors:
+            raise ValueError("plugin validation failed: " + "; ".join(result.errors))
+
+        plugin_yaml = plugin_root / "plugin.yaml"
+        data = yaml.safe_load(plugin_yaml.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("plugin.yaml must be an object")
+        runtime_type = _runtime_type(data)
+
+        pip_base = [sys.executable, "-m", "pip", "install"]
+        if pip_prefix is not None:
+            pip_base.extend(["--prefix", str(pip_prefix.resolve())])
+
+        try:
+            if runtime_type == "tools":
+                whls = sorted((plugin_root / "dist").glob("*.whl"))
+                if whls:
+                    subprocess.run(
+                        pip_base + [str(w) for w in whls],
+                        check=True,
+                    )
+                elif (plugin_root / "pyproject.toml").is_file():
+                    subprocess.run(
+                        pip_base + ["."],
+                        cwd=plugin_root,
+                        check=True,
+                    )
+                else:
+                    raise ValueError("tools plugin zip has no dist/*.whl and no pyproject.toml")
+            else:
+                if not (plugin_root / "pyproject.toml").is_file():
+                    raise ValueError(f"{runtime_type} plugin requires pyproject.toml in plugin root")
+                subprocess.run(
+                    pip_base + ["."],
+                    cwd=plugin_root,
+                    check=True,
+                )
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError(f"pip install failed (exit {e.returncode})") from e
+
+        logger.info("installed plugin at %s (runtime.type=%s)", plugin_root, runtime_type)
+        # 返回路径在 TemporaryDirectory 销毁后会失效；将整棵插件树复制到持久临时目录
+        persist = Path(tempfile.mkdtemp(prefix="openjiuwen_plugin_installed_"))
+        _copy_tree(plugin_root, persist / plugin_root.name)
+        return persist / plugin_root.name
+
+
+def _copy_tree(src: Path, dest: Path) -> None:
+    """复制目录树（仅用于 install 后保留一份可读路径）。"""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src, dest, dirs_exist_ok=True)
 
 
 def _load_yaml(path: Path, errors: list[str]) -> dict[str, Any] | None:
@@ -646,7 +744,17 @@ def _render_rest_api_impl(plugin_name: str) -> str:
 '''
 
 
-def _default_pyproject_toml(plugin_name: str, package_name: str) -> str:
+def _default_pyproject_toml(plugin_name: str, package_name: str, plugin_type: str) -> str:
+    # 注意：这里不填死版本号，只声明运行该脚手架所需的最小依赖。
+    dependencies: list[str] = []
+    if plugin_type == "mcp-stdio":
+        dependencies = ["fastmcp"]
+
+    deps_toml = ""
+    if dependencies:
+        # PEP 621: `dependencies = [...]`
+        deps_toml = "\ndependencies = [" + ", ".join(f"\"{d}\"" for d in dependencies) + "]\n"
+
     return f"""[build-system]
 requires = ["setuptools>=61", "wheel"]
 build-backend = "setuptools.build_meta"
@@ -657,6 +765,7 @@ version = "0.1.0"
 description = "openJiuwen plugin"
 readme = "README.md"
 requires-python = ">=3.11"
+{deps_toml}
 
 [tool.setuptools.packages.find]
 where = ["src"]

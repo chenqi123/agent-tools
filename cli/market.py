@@ -284,3 +284,44 @@ def delete_plugin(
     if not resp.ok:
         raise RuntimeError(_upload_error_detail(resp))
     logger.info("deleted: asset_id=%s version=%s", asset_id, ver_seg)
+
+
+def download_plugin_zip(
+    market_url: str,
+    asset_id: str,
+    version: str,
+    dest_path: Path,
+) -> None:
+    """
+    GET /api/v1/plugins/{asset_id}/versions/{version}/download
+
+    将响应体流式写入 ``dest_path``（应为 zip）。公开接口，不携带鉴权头。
+    """
+    base = market_url.rstrip("/")
+    aid_seg = urllib.parse.quote(asset_id.strip(), safe="")
+    ver_seg = urllib.parse.quote(version.strip(), safe="")
+    url = f"{base}/api/v1/plugins/{aid_seg}/versions/{ver_seg}/download"
+
+    try:
+        resp = requests.get(url, stream=True, timeout=300)
+    except requests.RequestException as e:
+        raise RuntimeError(f"request failed: {e}") from e
+
+    if not resp.ok:
+        raise RuntimeError(_upload_error_detail(resp))
+
+    dest_path = dest_path.resolve()
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(dest_path, "wb") as f:
+        for chunk in resp.iter_content(chunk_size=1 << 20):
+            if chunk:
+                f.write(chunk)
+
+    if not dest_path.read_bytes().startswith(b"PK"):
+        try:
+            dest_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise RuntimeError(
+            "response is not a zip file (missing ZIP magic); check URL or server error body"
+        )

@@ -15,6 +15,9 @@ openJiuwen Plugin CLI utilities (MVP)。
 - `openjiuwen_plugin info <asset_id> --version <v>` — 与 Store 一致：GET `/api/v1/plugins?asset_id=...`（无独立详情路由）；`--version` 须等于市场上的 `latest_version`
 - `openjiuwen_plugin search [query]` — 列表/搜索（见下方 **search 参数**）
 - `openjiuwen_plugin delete <plugin_id>` — `DELETE /api/v1/plugins/{asset_id}/versions/{version}`；Bearer 需 `--user-id`；或 `--system-token` / `OPENJIUWEN_SYSTEM_TOKEN`
+- `openjiuwen_plugin install <asset_id>` — `GET /api/v1/plugins/{asset_id}/versions/{version}/download` 拉取 zip（不鉴权），校验后按 `runtime.type` 执行 `pip install`（tools 优先 `dist/*.whl`）；`--version` 省略时用 `info` 同源列表接口解析 `latest_version`
+
+> 说明：`init` 仅生成插件模板与基础配置；`install` 仅安装包和依赖，不会自动启动服务/进程。`mcp-stdio` 需手动（或由宿主运行器）执行 `mcp.command` 启动；`restful-api` 需用户实现并启动自己的 API 服务，再将 `api.base_url` 指向该服务。
 
 ## Install
 
@@ -45,7 +48,7 @@ CLI **不会**自动读取 `.env` 文件；需在你本机或 CI 的**进程环�
 - **CI（GitHub Actions 等）**：在仓库 Secrets / Variables 里配置，流水线中 `env:` 注入。
 - **IDE 终端**：在运行配置的 Environment 里填写上述变量。
 
-> **安全**：不要把 token 写进仓库。**仅 `publish` / `delete` 使用 token**（`--token` / `OPENJIUWEN_USER_TOKEN`（Bearer）或 `--system-token` / `OPENJIUWEN_SYSTEM_TOKEN`（System））。`search` 与 `info` 为公开查询，**从不**携带鉴权头。
+> **安全**：不要把 token 写进仓库。**仅 `publish` / `delete` 使用 token**（`--token` / `OPENJIUWEN_USER_TOKEN`（Bearer）或 `--system-token` / `OPENJIUWEN_SYSTEM_TOKEN`（System））。`search`、`info` 与 **`install` 下载**为公开接口，**从不**携带鉴权头。
 
 ## search 支持的参数
 
@@ -150,9 +153,9 @@ demo-mcp/
       mcp_server.py
 ```
 
-`plugin.yaml` 中 `runtime.type` 为 `mcp-stdio`，`mcp.command` 为 `["python", "-m", "demo_mcp.mcp_server"]`。`mcp_server.py` 使用 [FastMCP](https://github.com/PrefectHQ/fastmcp) 模板，需在运行前安装：`pip install fastmcp`。入口为 `mcp = FastMCP("demo_mcp")` 与 `if __name__ == "__main__": mcp.run()`。
+`plugin.yaml` 中 `runtime.type` 为 `mcp-stdio`，`mcp.command` 为 `["python", "-m", "demo_mcp.mcp_server"]`。`mcp_server.py` 使用 [FastMCP](https://github.com/PrefectHQ/fastmcp) 模板；`openjiuwen_plugin init` 会把 `fastmcp` 写入生成的 `pyproject.toml` 依赖。注意：`pip install .` / `openjiuwen_plugin install` 只做安装，不会自动调用 `mcp.run()`；需要手动或由宿主运行器执行 `mcp.command` 启动服务。
 
-**restful-api**：scaffold 为 `rest_api.py` 与 `plugin.yaml` 中的 `api.base_url`，无 `schemas/` 或 `pyproject.toml`。
+**restful-api**：scaffold 为 `rest_api.py` 与 `plugin.yaml` 中的 `api.base_url`，无 `schemas/`；同时会生成 `pyproject.toml` 以支持 `pip install .`。注意：`rest_api.py` 当前为占位模板，需要你补全实际 REST 实现逻辑并手动启动服务（或部署到外部）。`install` 不会自动启动该服务。
 
 ## Plugin Spec (MVP)
 
