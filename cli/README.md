@@ -15,6 +15,7 @@ openJiuwen Plugin CLI utilities (MVP)。
 - `openjiuwen_plugin info <asset_id> --version <v>` — 与 Store 一致：GET `/api/v1/plugins?asset_id=...`（无独立详情路由）；`--version` 须等于市场上的 `latest_version`
 - `openjiuwen_plugin search [query]` — 列表/搜索（见下方 **search 参数**）
 - `openjiuwen_plugin delete <plugin_id>` — `DELETE /api/v1/plugins/{asset_id}/versions/{version}`；Bearer 需 `--user-id`；或 `--system-token` / `OPENJIUWEN_SYSTEM_TOKEN`
+- `openjiuwen_plugin install <asset_id>` — `GET /api/v1/plugins/{asset_id}/versions/{version}/download` 拉取 zip（不鉴权），校验后按 `runtime.type` 执行 `pip install`（tools 优先 `dist/*.whl`）；`--version` 省略时用 `info` 同源列表接口解析 `latest_version`
 
 ## Install
 
@@ -45,7 +46,7 @@ CLI **不会**自动读取 `.env` 文件；需在你本机或 CI 的**进程环�
 - **CI（GitHub Actions 等）**：在仓库 Secrets / Variables 里配置，流水线中 `env:` 注入。
 - **IDE 终端**：在运行配置的 Environment 里填写上述变量。
 
-> **安全**：不要把 token 写进仓库。**仅 `publish` / `delete` 使用 token**（`--token` / `OPENJIUWEN_USER_TOKEN`（Bearer）或 `--system-token` / `OPENJIUWEN_SYSTEM_TOKEN`（System））。`search` 与 `info` 为公开查询，**从不**携带鉴权头。
+> **安全**：不要把 token 写进仓库。**仅 `publish` / `delete` 使用 token**（`--token` / `OPENJIUWEN_USER_TOKEN`（Bearer）或 `--system-token` / `OPENJIUWEN_SYSTEM_TOKEN`（System））。`search`、`info` 与 **`install` 下载**为公开接口，**从不**携带鉴权头。
 
 ## search 支持的参数
 
