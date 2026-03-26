@@ -299,7 +299,7 @@ def _extract_plugin_metadata(content: bytes) -> dict[str, Any]:
     """
     解析 zip：校验 plugin.yaml、包结构、README、icon。
     返回 name, version, display_name, short_desc, detail_desc, tags, publisher_name,
-    run_time, icon_bytes。
+    plugin_type, icon_bytes。
     """
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as zf:
@@ -370,7 +370,7 @@ def _extract_plugin_metadata(content: bytes) -> dict[str, Any]:
         "detail_desc": detail_desc,
         "tags": yaml_public.tags,
         "publisher_name": yaml_public.publisher_name,
-        "run_time": yaml_public.runtime_type,
+        "plugin_type": yaml_public.runtime_type,
         "icon_bytes": icon_bytes,
     }
 
@@ -536,7 +536,7 @@ def publish(
     detail_desc = meta.get("detail_desc")
     tags = meta.get("tags") or []
     publisher_name = meta.get("publisher_name") or ""
-    run_time = meta.get("run_time")
+    plugin_type = meta.get("plugin_type")
     icon_bytes = meta.get("icon_bytes")
 
     asset_repo = MarketAssetRepository(db)
@@ -660,7 +660,7 @@ def publish(
                 publisher_name=publisher_name,
                 tags=tags if tags else None,
                 status="PUBLISHED",
-                run_time=run_time,
+                plugin_type=plugin_type,
                 latest_version=version,
                 create_time=now_ms,
                 update_time=now_ms,
@@ -692,7 +692,7 @@ def publish(
             existing_asset.detail_desc = detail_desc
             existing_asset.tags = tags if tags else None
             existing_asset.publisher_name = publisher_name
-            existing_asset.run_time = run_time
+            existing_asset.plugin_type = plugin_type
 
             if existing_version and force:
                 existing_version.changelog = version_desc

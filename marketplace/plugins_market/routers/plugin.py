@@ -1,4 +1,5 @@
 import time
+import logging
 from typing import Any, List, Optional, Tuple
 from urllib.parse import urlparse
 
@@ -27,10 +28,12 @@ from plugins_market.schemas.plugin import (
     PluginPublishForm,
     PluginPublishResult,
     PluginVersionDeleteData,
+    PluginVersionDetail,
 )
 from plugins_market.services import PublishError, publish as plugin_publish
 
 plugin_router = APIRouter(prefix="/plugins", tags=["plugins"])
+logger = logging.getLogger(__name__)
 
 
 def _auth_error(status_code: int, message: str, *, error: str = "permission_denied") -> HTTPException:
@@ -198,23 +201,94 @@ def list_plugins(
     query: PluginListQuery = Depends(),
     db: Session = Depends(get_db),
 ):
-    repo = MarketAssetRepository(db)
-    rows, total = repo.list_plugins(query)
-    items = []
-    for asset, icon_uri in rows:
-        item = PluginListItem.model_validate(asset)
-        item.icon_uri = icon_uri
-        items.append(item)
-    return ResponseModel(
-        code=status.HTTP_200_OK,
-        message="ok",
-        data=PluginListResponse(
-            page=query.page,
-            page_size=query.page_size,
-            total=total,
-            items=items,
-        ),
+    logger.info(
+        "List plugins request: page=%s page_size=%s asset_id=%s publisher_id=%s plugin_type=%s order_by=%s desc=%s",
+        query.page,
+        query.page_size,
+        query.asset_id,
+        query.publisher_id,
+        query.plugin_type,
+        query.order_by,
+        query.desc,
     )
+    try:
+        repo = MarketAssetRepository(db)
+        rows, total = repo.list_plugins(query)
+        logger.info("List plugins query done: total=%s rows=%s", total, len(rows))
+        items = []
+        for asset, icon_uri in rows:
+            item = PluginListItem.model_validate(asset)
+            item.icon_uri = icon_uri
+            items.append(item)
+        return ResponseModel(
+            code=status.HTTP_200_OK,
+            message="ok",
+            data=PluginListResponse(
+                page=query.page,
+                page_size=query.page_size,
+                total=total,
+                items=items,
+            ),
+        )
+    except Exception as e:
+        logger.exception("List plugins failed: %s", e)
+        raise
+
+
+@plugin_router.get(
+    "/{asset_id}/versions/{version}",
+    response_model=ResponseModel[PluginVersionDetail],
+)
+def get_plugin_version_detail(
+    asset_id: str,
+    version: str,
+    db: Session = Depends(get_db),
+):
+    logger.info("Get plugin version detail request: asset_id=%s version=%s", asset_id, version)
+    try:
+        asset_repo = MarketAssetRepository(db)
+        version_repo = MarketAssetVersionRepository(db)
+
+        asset = asset_repo.get_by_asset_id(asset_id)
+        if not asset:
+            logger.warning("Get plugin version detail failed: asset not found, asset_id=%s", asset_id)
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+
+        version_row = version_repo.get_version(asset_id=asset_id, version=version)
+        if not version_row:
+            logger.warning(
+                "Get plugin version detail failed: version not found, asset_id=%s version=%s",
+                asset_id,
+                version,
+            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Version not found")
+
+        return ResponseModel(
+            code=status.HTTP_200_OK,
+            message="ok",
+            data=PluginVersionDetail(
+                asset_id=asset.asset_id,
+                version=version_row.version,
+                asset_type=asset.asset_type,
+                plugin_type=asset.plugin_type,
+                name=asset.name,
+                display_name=asset.display_name,
+                short_desc=asset.short_desc,
+                detail_desc=asset.detail_desc,
+                publisher_id=asset.publisher_id,
+                publisher_name=asset.publisher_name,
+                tags=asset.tags,
+                certification=asset.certification,
+                changelog=version_row.changelog,
+                file_path=version_row.file_path,
+                icon_uri=version_row.icon_uri,
+            ),
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Get plugin version detail failed: %s", e)
+        raise
 
 
 def _key_from_object_uri(storage: Any, uri_or_key: Optional[str]) -> Optional[str]:
@@ -270,21 +344,31 @@ async def delete_plugin_version(
     删除指定资产的指定版本（version=all 时删除该资产下所有版本并删除资产主表记录）。
     鉴权：Authorization Bearer + user_id 或 X-System-Token 二选一。
     """
+    logger.info("Delete plugin version request: asset_id=%s version=%s", asset_id, version)
     is_admin, acting_user_id = auth
     asset_repo = MarketAssetRepository(db)
     version_repo = MarketAssetVersionRepository(db)
 
     asset = asset_repo.get_by_asset_id(asset_id)
     if not asset:
+        logger.warning("Delete plugin version failed: asset not found, asset_id=%s", asset_id)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
     if not is_admin and acting_user_id and asset.publisher_id != acting_user_id:
+        logger.warning(
+            "Delete plugin version forbidden: asset_id=%s acting_user_id=%s publisher_id=%s",
+            asset_id,
+            acting_user_id,
+            asset.publisher_id,
+        )
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
 
     prefixes: List[str] = []
 
     if version.strip().lower() == "all":
+        logger.info("Delete all versions for asset_id=%s", asset_id)
         versions = version_repo.list_versions(asset_id)
         if not versions:
+            logger.warning("Delete all versions failed: no versions found, asset_id=%s", asset_id)
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No versions found for asset")
         for v in versions:
             p = _version_prefix_from_file_path(storage, v.file_path)
@@ -292,9 +376,16 @@ async def delete_plugin_version(
                 prefixes.append(p)
         version_repo.delete_all_versions(asset_id)
         asset_repo.delete_asset(asset_id)
+        logger.info("Delete all versions done: asset deleted, asset_id=%s", asset_id)
     else:
+        logger.info("Delete single version: asset_id=%s version=%s", asset_id, version)
         version_row = version_repo.get_version(asset_id=asset_id, version=version)
         if not version_row:
+            logger.warning(
+                "Delete single version failed: version not found, asset_id=%s version=%s",
+                asset_id,
+                version,
+            )
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Version not found")
         p = _version_prefix_from_file_path(storage, version_row.file_path)
         if p:
@@ -302,6 +393,7 @@ async def delete_plugin_version(
         version_repo.delete_version(asset_id, version)
         if version_repo.count_versions(asset_id) == 0:
             asset_repo.delete_asset(asset_id)
+            logger.info("Delete single version done: no versions left, asset deleted, asset_id=%s", asset_id)
         else:
             # 仍有版本时，把主表 latest_version 同步为版本表里「最新一条」（与 list_versions 一致：create_time 降序）
             remaining = version_repo.list_versions(asset_id)
@@ -314,11 +406,23 @@ async def delete_plugin_version(
                         fresh_asset,
                         {"latest_version": new_latest, "update_time": now_ms},
                     )
+                    logger.info(
+                        "Delete single version done: latest_version updated, asset_id=%s latest_version=%s",
+                        asset_id,
+                        new_latest,
+                    )
 
     # 清理对象存储：按 file_path 存的目录前缀清空
     for p in prefixes:
         dr = storage.delete_prefix(p)
         if not dr.get("success"):
+            logger.error(
+                "Delete storage prefix failed: asset_id=%s version=%s prefix=%s errors=%s",
+                asset_id,
+                version,
+                p,
+                dr.get("errors", []),
+            )
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail={
@@ -327,7 +431,9 @@ async def delete_plugin_version(
                     "errors": dr.get("errors", []),
                 },
             )
+        logger.info("Delete storage prefix success: asset_id=%s prefix=%s", asset_id, p)
 
+    logger.info("Delete plugin version success: asset_id=%s version=%s", asset_id, version)
     return ResponseModel(
         code=status.HTTP_200_OK,
         message="ok",
