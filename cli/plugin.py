@@ -18,6 +18,7 @@ from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from cli.logging_config import get_logger
 from cli.market import PublishError
 from cli.market import upload_plugin as _market_upload_plugin
+from cli.schemas import PluginPublishResult, PublishPluginInput, PublishRequest
 
 logger = get_logger(__name__)
 
@@ -111,7 +112,6 @@ def validate_plugin(plugin_path: Path) -> ValidationResult:
         "plugin.yaml",
         "README.md",
         "icon.png",
-        "src",
     ]
     plugin_yaml_path = root / "plugin.yaml"
     plugin_data: dict[str, Any] | None = None
@@ -119,8 +119,14 @@ def validate_plugin(plugin_path: Path) -> ValidationResult:
         plugin_data = _load_yaml(plugin_yaml_path, errors)
 
     runtime_type = _runtime_type(plugin_data)
+    has_prebuilt_wheels = _has_prebuilt_wheels(root)
     if runtime_type == "tools":
         required_entries.append("schemas/tools.json")
+        # tools 类型在发布包内允许仅携带 dist/*.whl（无 src）
+        if not has_prebuilt_wheels:
+            required_entries.append("src")
+    else:
+        required_entries.append("src")
 
     for rel in required_entries:
         if not (root / rel).exists():
@@ -256,39 +262,30 @@ def publish_plugin(
     market_url: str,
     user_token: str | None,
     system_token: str | None,
-    user_id: str,
-    *,
-    plugin_path: Path | None = None,
-    zip_path: Path | None = None,
-    plugin_id: str | None = None,
-    plugin_version: str | None = None,
-    version_desc: str | None = None,
-    force: bool = False,
-) -> dict:
+    publish_input: PublishPluginInput,
+) -> PluginPublishResult:
     """
     上传插件到市场。指定 zip_path 时直接上传该 zip；否则从 plugin_path 先 pack 再上传。
     成功返回市场响应 data 字典；失败抛出 PublishError（由 market 抛出）。
     """
-    if zip_path is not None:
-        z = zip_path.resolve()
+    if publish_input.zip_path is not None:
+        z = publish_input.zip_path
         if not z.is_file():
             raise PublishError(400, f"zip file not found: {z}")
         checksum_sha256 = _file_sha256_hex(z)
-        return _market_upload_plugin(
-            market_url,
-            user_token,
-            system_token,
-            user_id,
-            z,
+        req = PublishRequest(
+            user_id=publish_input.user_id,
+            zip_path=z,
             checksum_sha256=checksum_sha256,
-            plugin_id=plugin_id,
-            plugin_version=_strip_version_prefix(plugin_version) if plugin_version else None,
-            version_desc=version_desc,
-            force=force,
+            plugin_id=publish_input.plugin_id,
+            plugin_version=_strip_version_prefix(publish_input.plugin_version) if publish_input.plugin_version else None,
+            version_desc=publish_input.version_desc,
+            force=publish_input.force,
         )
-    if plugin_path is None:
+        return _market_upload_plugin(market_url, user_token, system_token, req)
+    root = publish_input.plugin_path
+    if root is None:
         raise PublishError(400, "either plugin_path or zip_path must be provided")
-    root = plugin_path.resolve()
     if not root.exists():
         raise PublishError(400, f"plugin path not found: {root}")
     if not root.is_dir():
@@ -298,18 +295,16 @@ def publish_plugin(
         out_dir = Path(tmp)
         z = pack_plugin(root, out_dir)
         checksum_sha256 = _file_sha256_hex(z)
-        return _market_upload_plugin(
-            market_url,
-            user_token,
-            system_token,
-            user_id,
-            z,
+        req = PublishRequest(
+            user_id=publish_input.user_id,
+            zip_path=z,
             checksum_sha256=checksum_sha256,
-            plugin_id=plugin_id,
-            plugin_version=_strip_version_prefix(plugin_version) if plugin_version else None,
-            version_desc=version_desc,
-            force=force,
+            plugin_id=publish_input.plugin_id,
+            plugin_version=_strip_version_prefix(publish_input.plugin_version) if publish_input.plugin_version else None,
+            version_desc=publish_input.version_desc,
+            force=publish_input.force,
         )
+        return _market_upload_plugin(market_url, user_token, system_token, req)
 
 
 def _safe_extractall(zf: zipfile.ZipFile, dest: Path) -> None:
@@ -338,7 +333,7 @@ def install_plugin_from_zip(zip_path: Path, *, pip_prefix: Path | None = None) -
     """
     解压市场下载的插件 zip，校验结构后按 ``runtime.type`` 执行 ``pip install``。
 
-    - **tools**：若存在 ``dist/*.whl`` 则安装这些 wheel；否则在插件根目录执行 ``pip install .``（需 ``pyproject.toml``）。
+    - **tools**：仅安装 ``dist/*.whl``（发布包语义）；若缺失 wheel 直接失败。
     - **mcp-stdio** / **restful-api**：在插件根目录执行 ``pip install .``。
 
     返回解压后的插件根目录路径（位于临时目录内；调用方若需保留目录应在同进程内复制）。
@@ -377,14 +372,8 @@ def install_plugin_from_zip(zip_path: Path, *, pip_prefix: Path | None = None) -
                         pip_base + [str(w) for w in whls],
                         check=True,
                     )
-                elif (plugin_root / "pyproject.toml").is_file():
-                    subprocess.run(
-                        pip_base + ["."],
-                        cwd=plugin_root,
-                        check=True,
-                    )
                 else:
-                    raise ValueError("tools plugin zip has no dist/*.whl and no pyproject.toml")
+                    raise ValueError("tools plugin zip has no dist/*.whl")
             else:
                 if not (plugin_root / "pyproject.toml").is_file():
                     raise ValueError(f"{runtime_type} plugin requires pyproject.toml in plugin root")
@@ -555,6 +544,13 @@ def _validate_plugin_yaml(
 
     if isinstance(name, str) and NAME_PATTERN.match(name):
         package_dir = _find_package_dir(root, name)
+        # tools 发布包若已内置 wheel，可不包含 src；其余场景仍要求 src 包目录
+        if runtime_type == "tools" and _has_prebuilt_wheels(root):
+            if package_dir is not None and not (package_dir / "__init__.py").exists():
+                errors.append(f"missing required entry: {package_dir.relative_to(root) / '__init__.py'}")
+            if package_dir is not None and not (package_dir / "plugin.py").exists():
+                errors.append(f"missing required entry: {package_dir.relative_to(root) / 'plugin.py'}")
+            return
         if package_dir is None:
             errors.append(f"missing package directory: src/{name.replace('-', '_')}")
             return
@@ -642,6 +638,12 @@ def _validate_tool_names_consistency(
         errors.append(f"tools missing in schemas/tools.json: {', '.join(missing_in_schema)}")
     if missing_in_code:
         errors.append(f"tools in schemas/tools.json not found in plugin.py: {', '.join(missing_in_code)}")
+
+
+def _has_prebuilt_wheels(root: Path) -> bool:
+    """tools 发布包允许仅提供 dist/*.whl 供 install 直接安装。"""
+    dist_dir = root / "dist"
+    return dist_dir.is_dir() and any(dist_dir.glob("*.whl"))
 
 
 def _default_plugin_yaml(plugin_name: str, plugin_type: str, package_name: str) -> dict[str, Any]:
