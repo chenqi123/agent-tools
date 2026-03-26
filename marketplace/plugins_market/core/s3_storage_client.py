@@ -1,4 +1,5 @@
 import os
+import hashlib
 from typing import Dict, Any, Optional, List
 
 import boto3
@@ -172,6 +173,47 @@ class S3StorageClient:
                 "error": str(e),
                 "storage_type": self.config.storage_type,
             }
+
+    def get_object_size_and_sha256(self, key: str, chunk_size: int = 1024 * 1024) -> Dict[str, Any]:
+        """Stream object content to compute size and SHA256."""
+        body = None
+        try:
+            resp = self.s3_client.get_object(Bucket=self.config.bucket_name, Key=key)
+            body = resp.get("Body")
+            if body is None:
+                return {
+                    "success": False,
+                    "error": "object body is empty",
+                    "storage_type": self.config.storage_type,
+                }
+
+            hasher = hashlib.sha256()
+            total = 0
+            while True:
+                chunk = body.read(chunk_size)
+                if not chunk:
+                    break
+                total += len(chunk)
+                hasher.update(chunk)
+
+            return {
+                "success": True,
+                "size": total,
+                "checksum_sha256": hasher.hexdigest(),
+                "storage_type": self.config.storage_type,
+            }
+        except Exception as e:
+            return {
+                "success": False,
+                "error": str(e),
+                "storage_type": self.config.storage_type,
+            }
+        finally:
+            if body is not None:
+                try:
+                    body.close()
+                except Exception:
+                    pass
 
 
 _storage_client: Optional["S3StorageClient"] = None
