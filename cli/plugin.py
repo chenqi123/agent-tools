@@ -18,6 +18,7 @@ from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from cli.logging_config import get_logger
 from cli.market import PublishError
 from cli.market import upload_plugin as _market_upload_plugin
+from cli.schemas import PluginPublishResult, PublishPluginInput, PublishRequest
 
 logger = get_logger(__name__)
 
@@ -256,39 +257,30 @@ def publish_plugin(
     market_url: str,
     user_token: str | None,
     system_token: str | None,
-    user_id: str,
-    *,
-    plugin_path: Path | None = None,
-    zip_path: Path | None = None,
-    plugin_id: str | None = None,
-    plugin_version: str | None = None,
-    version_desc: str | None = None,
-    force: bool = False,
-) -> dict:
+    publish_input: PublishPluginInput,
+) -> PluginPublishResult:
     """
     上传插件到市场。指定 zip_path 时直接上传该 zip；否则从 plugin_path 先 pack 再上传。
     成功返回市场响应 data 字典；失败抛出 PublishError（由 market 抛出）。
     """
-    if zip_path is not None:
-        z = zip_path.resolve()
+    if publish_input.zip_path is not None:
+        z = publish_input.zip_path
         if not z.is_file():
             raise PublishError(400, f"zip file not found: {z}")
         checksum_sha256 = _file_sha256_hex(z)
-        return _market_upload_plugin(
-            market_url,
-            user_token,
-            system_token,
-            user_id,
-            z,
+        req = PublishRequest(
+            user_id=publish_input.user_id,
+            zip_path=z,
             checksum_sha256=checksum_sha256,
-            plugin_id=plugin_id,
-            plugin_version=_strip_version_prefix(plugin_version) if plugin_version else None,
-            version_desc=version_desc,
-            force=force,
+            plugin_id=publish_input.plugin_id,
+            plugin_version=_strip_version_prefix(publish_input.plugin_version) if publish_input.plugin_version else None,
+            version_desc=publish_input.version_desc,
+            force=publish_input.force,
         )
-    if plugin_path is None:
+        return _market_upload_plugin(market_url, user_token, system_token, req)
+    root = publish_input.plugin_path
+    if root is None:
         raise PublishError(400, "either plugin_path or zip_path must be provided")
-    root = plugin_path.resolve()
     if not root.exists():
         raise PublishError(400, f"plugin path not found: {root}")
     if not root.is_dir():
@@ -298,18 +290,16 @@ def publish_plugin(
         out_dir = Path(tmp)
         z = pack_plugin(root, out_dir)
         checksum_sha256 = _file_sha256_hex(z)
-        return _market_upload_plugin(
-            market_url,
-            user_token,
-            system_token,
-            user_id,
-            z,
+        req = PublishRequest(
+            user_id=publish_input.user_id,
+            zip_path=z,
             checksum_sha256=checksum_sha256,
-            plugin_id=plugin_id,
-            plugin_version=_strip_version_prefix(plugin_version) if plugin_version else None,
-            version_desc=version_desc,
-            force=force,
+            plugin_id=publish_input.plugin_id,
+            plugin_version=_strip_version_prefix(publish_input.plugin_version) if publish_input.plugin_version else None,
+            version_desc=publish_input.version_desc,
+            force=publish_input.force,
         )
+        return _market_upload_plugin(market_url, user_token, system_token, req)
 
 
 def _safe_extractall(zf: zipfile.ZipFile, dest: Path) -> None:
