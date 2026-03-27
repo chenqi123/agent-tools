@@ -1,0 +1,10 @@
+fastapi==0.115.11
+uvicorn[standard]>=0.35
+pydantic==2.11.7
+pydantic[email]==2.11.7
+python-dotenv==1.1.1
+sqlalchemy==2.0.41
+pydantic-settings==2.5.2
+pymysql==1.1.1
+cryptography
+python-multipart
