@@ -1,43 +1,45 @@
-# openjiuwen_plugin
+# openjiuwen-plugin
 
-openJiuwen Plugin CLI utilities (MVP)。
+openJiuwen Plugin CLI utilities（PyPI 发行名 **`openjiuwen-plugin`**；Python 中 **`import openjiuwen_plugin`**）。
 
 ## 命令入口（PyPI）
 
-安装后控制台命令为 **`openjiuwen_plugin`**（`pyproject.toml` 中 `[project.scripts]` 注册）。子命令直接跟在可执行文件后，例如 `openjiuwen_plugin init ...`。
+安装后控制台命令为 **`openjiuwen-plugin`**（与 `pip install` 名称一致；`pyproject.toml` 中 `[project.scripts]` 注册）。子命令直接跟在可执行文件后，例如 `openjiuwen-plugin init ...`。
 
 ## CLI 代码分层（当前实现）
 
-- `cli/main.py`：入口层，仅做日志初始化、参数解析、命令分发
-- `cli/parsers.py`：参数层，集中维护各子命令 `argparse` 定义
-- `cli/handlers.py`：处理层，集中维护各子命令执行逻辑与返回码
-- `cli/plugin.py`：插件生命周期能力（init/validate/pack/publish/install）
-- `cli/market.py`：marketplace HTTP 契约调用
-- `cli/schemas/`：CLI 侧契约对象（与 marketplace schema 对齐的轻量模型）
+可安装包在 **`openjiuwen_plugin/`**（与 `pyproject.toml` 同级，扁平布局）：
+
+- `openjiuwen_plugin/main.py`：入口层，仅做日志初始化、参数解析、命令分发
+- `openjiuwen_plugin/parsers.py`：参数层，集中维护各子命令 `argparse` 定义
+- `openjiuwen_plugin/handlers.py`：处理层，集中维护各子命令执行逻辑与返回码
+- `openjiuwen_plugin/plugin.py`：插件生命周期能力（init/validate/pack/publish/install）
+- `openjiuwen_plugin/market.py`：marketplace HTTP 契约调用
+- `openjiuwen_plugin/schemas/`：CLI 侧契约对象（与 marketplace schema 对齐的轻量模型）
 
 ### 契约分层约定（推荐）
 
-- `cli/market.py`：只负责 HTTP 调用、响应解析，返回 `cli/schemas` 契约对象
-- `cli/handlers.py`：只负责命令输出（`logger`）与退出码，不拼装底层响应结构
-- `cli/schemas/__init__.py`：统一导出契约对象，调用方使用 `from cli.schemas import ...`
-- 新增/变更市场接口时，建议先更新 `cli/schemas`，再接入 `market` 与 `handlers`
+- `market.py`：只负责 HTTP 调用、响应解析，返回 `schemas` 契约对象
+- `handlers.py`：只负责命令输出（`logger`）与退出码，不拼装底层响应结构
+- `schemas/__init__.py`：统一导出契约对象，调用方使用 `from openjiuwen_plugin.schemas import ...`
+- 新增/变更市场接口时，建议先更新 `schemas`，再接入 `market` 与 `handlers`
 
 ## Implemented Commands
 
-- `openjiuwen_plugin init <name>` — 生成插件脚手架（`--type`: tools | mcp-stdio | restful-api；`--path` 父目录默认当前目录）
-- `openjiuwen_plugin validate <path>` — 校验插件目录与元数据（path 必填）
-- `openjiuwen_plugin pack <path>` — 按类型打包（path 必填；`-o` 默认 `out`）
-- `openjiuwen_plugin publish [path]` — 上传市场：无 `--file` 时 path 必填；`--file` 指定已有 zip 直接上传
-- `openjiuwen_plugin info <asset_id> --version <v>` — 获取版本详情：GET `/api/v1/plugins/{asset_id}/versions/{v}`（公开接口，不鉴权），展示 `PluginVersionDetail` 主要字段（asset/plugin/publisher/changelog/file/icon）
-- `openjiuwen_plugin search [query]` — 列表/搜索（见下方 **search 参数**）
-- `openjiuwen_plugin delete <plugin_id>` — `DELETE /api/v1/plugins/{asset_id}/versions/{version}`；Bearer 需 `--user-id`；或 `--system-token` / `OPENJIUWEN_SYSTEM_TOKEN`
-- `openjiuwen_plugin install <asset_id>` — `GET /api/v1/artifacts/{asset_id}` 拉取 zip（不鉴权），校验后按 `runtime.type` 执行 `pip install`（tools 优先 `dist/*.whl`）
+- `openjiuwen-plugin init <name>` — 生成插件脚手架（`--type`: tools | mcp-stdio | restful-api；`--path` 父目录默认当前目录）
+- `openjiuwen-plugin validate <path>` — 校验插件目录与元数据（path 必填）
+- `openjiuwen-plugin pack <path>` — 按类型打包（path 必填；`-o` 默认 `out`）
+- `openjiuwen-plugin publish [path]` — 上传市场：无 `--file` 时 path 必填；`--file` 指定已有 zip 直接上传
+- `openjiuwen-plugin info <asset_id> --version <v>` — 获取版本详情：GET `/api/v1/plugins/{asset_id}/versions/{v}`（公开接口，不鉴权），展示 `PluginVersionDetail` 主要字段（asset/plugin/publisher/changelog/file/icon）
+- `openjiuwen-plugin search [query]` — 列表/搜索（见下方 **search 参数**）
+- `openjiuwen-plugin delete <plugin_id>` — `DELETE /api/v1/plugins/{asset_id}/versions/{version}`；Bearer 需 `--user-id`；或 `--system-token` / `OPENJIUWEN_SYSTEM_TOKEN`
+- `openjiuwen-plugin install <asset_id>` — `GET /api/v1/artifacts/{asset_id}` 拉取 zip（不鉴权），校验后按 `runtime.type` 执行 `pip install`（tools 优先 `dist/*.whl`）
 
 > 说明：`init` 仅生成插件模板与基础配置；`install` 仅安装包和依赖，不会自动启动服务/进程。`mcp-stdio` 需手动（或由宿主运行器）执行 `mcp.command` 启动；`restful-api` 需用户实现并启动自己的 API 服务，再将 `api.base_url` 指向该服务。
 
 ## Install
 
-在 **cli 目录**下执行（或从 PyPI `pip install openjiuwen_plugin` 后直接使用 `openjiuwen_plugin`）：
+在 **cli 目录**下执行（或从 PyPI `pip install openjiuwen-plugin` 后直接使用 `openjiuwen-plugin`）：
 
 ```bash
 cd cli
@@ -89,9 +91,9 @@ CLI **不会**自动读取 `.env` 文件；需在你本机或 CI 的**进程环�
 示例：
 
 ```bash
-openjiuwen_plugin search weather --type tools --page-size 20 --order-by create_time --market-url http://127.0.0.1:8100
-openjiuwen_plugin search weather --type tools --order-by create_time --desc true --market-url http://127.0.0.1:8100
-openjiuwen_plugin search weather --type tools --order-by create_time --desc false --market-url http://127.0.0.1:8100
+openjiuwen-plugin search weather --type tools --page-size 20 --order-by create_time --market-url http://127.0.0.1:8100
+openjiuwen-plugin search weather --type tools --order-by create_time --desc true --market-url http://127.0.0.1:8100
+openjiuwen-plugin search weather --type tools --order-by create_time --desc false --market-url http://127.0.0.1:8100
 ```
 
 ## 文档索引
@@ -100,7 +102,7 @@ openjiuwen_plugin search weather --type tools --order-by create_time --desc fals
 |------|------|
 | 本文（`cli/README.md`） | 命令、环境变量、插件规范摘要 |
 | 仓库根目录 **`CLI_FEATURE_DESIGN.md`** | 与 Store 对接的契约、鉴权、各子命令与 API 对应关系（设计稿） |
-| `cli/parsers.py` / `cli/handlers.py` / `cli/main.py` | CLI 参数构建、命令处理、入口分发的实现分层 |
+| `openjiuwen_plugin/parsers.py` 等 | CLI 参数构建、命令处理、入口分发的实现分层 |
 | 仓库根目录 **`VERIFICATION.md`** | 本地联调逐步验证（marketplace / MinIO / 鉴权、`search` / `info` / `delete`、数据落库） |
 
 ## 本地联调验证（marketplace / MinIO / 鉴权）
@@ -109,39 +111,54 @@ openjiuwen_plugin search weather --type tools --order-by create_time --desc fals
 
 ## Tests
 
-在**仓库根目录（agent-tools）**下执行：
+在 **`cli` 目录**下执行（需让解释器找到包目录 `openjiuwen_plugin/` 的父目录，即当前目录）：
 
 ```bash
-python -m unittest cli.tests.test_plugin_commands -v
+cd cli
+pip install -e .
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+或临时设置 `PYTHONPATH`（未 editable 安装时），在 **`cli` 目录**下：
+
+```powershell
+cd cli
+$env:PYTHONPATH = "."
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+```bash
+cd cli
+PYTHONPATH=. python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
 ## Usage
 
 ```bash
-openjiuwen_plugin init demo-weather
-openjiuwen_plugin init demo-mcp --type mcp-stdio
-openjiuwen_plugin init my-api --type restful-api
-openjiuwen_plugin validate ./demo-weather
-openjiuwen_plugin pack ./demo-weather
-openjiuwen_plugin info <发布返回的plugin_id> --version 1.0.0 --market-url http://127.0.0.1:8100
+openjiuwen-plugin init demo-weather
+openjiuwen-plugin init demo-mcp --type mcp-stdio
+openjiuwen-plugin init my-api --type restful-api
+openjiuwen-plugin validate ./demo-weather
+openjiuwen-plugin pack ./demo-weather
+openjiuwen-plugin info <发布返回的plugin_id> --version 1.0.0 --market-url http://127.0.0.1:8100
 
-openjiuwen_plugin publish ./demo-weather --user-id user_001 --token <your_token> --market-url http://127.0.0.1:8100
-openjiuwen_plugin publish --file ./out/demo-weather-1.0.0.zip --user-id user_001 --token <your_token> --market-url http://127.0.0.1:8100
-openjiuwen_plugin publish ./demo-weather --user-id user_001 --system-token <your_system_token> --market-url http://127.0.0.1:8100
+openjiuwen-plugin publish ./demo-weather --user-id user_001 --token <your_token> --market-url http://127.0.0.1:8100
+openjiuwen-plugin publish --file ./out/demo-weather-1.0.0.zip --user-id user_001 --token <your_token> --market-url http://127.0.0.1:8100
+openjiuwen-plugin publish ./demo-weather --user-id user_001 --system-token <your_system_token> --market-url http://127.0.0.1:8100
 
-openjiuwen_plugin delete <asset_id> --system-token <your_system_token> --market-url http://127.0.0.1:8100
-openjiuwen_plugin delete <asset_id> --version all --token <your_token> --user-id user_001 --market-url http://127.0.0.1:8100
+openjiuwen-plugin delete <asset_id> --system-token <your_system_token> --market-url http://127.0.0.1:8100
+openjiuwen-plugin delete <asset_id> --version all --token <your_token> --user-id user_001 --market-url http://127.0.0.1:8100
 ```
 
 ### 打包与发布
 
 1. **路径约定**：`validate`、`pack` 的 path 必填；`publish` 无 `--file` 时 path 必填。`info` 为 **asset_id（plugin_id） + `--version`** + market URL。
-2. **打包**：`openjiuwen_plugin pack <path>`，`-o` 默认 `out/`。
-3. **发布**：`--user-id` 与 `OPENJIUWEN_USER_ID` 二选一至少其一（命令行优先）；`--token/OPENJIUWEN_USER_TOKEN`（用户 Bearer）与 `--system-token/OPENJIUWEN_SYSTEM_TOKEN`（System）二选一；若选择用户 Bearer 且无 token 则交互输入；market 可用 `OPENJIUWEN_MARKET_URL`。**获取 plugin_id**：首版发布输出，或 `openjiuwen_plugin search <关键词>`。
+2. **打包**：`openjiuwen-plugin pack <path>`，`-o` 默认 `out/`。
+3. **发布**：`--user-id` 与 `OPENJIUWEN_USER_ID` 二选一至少其一（命令行优先）；`--token/OPENJIUWEN_USER_TOKEN`（用户 Bearer）与 `--system-token/OPENJIUWEN_SYSTEM_TOKEN`（System）二选一；若选择用户 Bearer 且无 token 则交互输入；market 可用 `OPENJIUWEN_MARKET_URL`。**获取 plugin_id**：首版发布输出，或 `openjiuwen-plugin search <关键词>`。
 
 ## Generated Plugin Structure
 
-`openjiuwen_plugin init <plugin-name>` generates:
+`openjiuwen-plugin init <plugin-name>` generates:
 
 ```text
 plugin-name/
@@ -158,7 +175,7 @@ plugin-name/
 
 `plugin_name` is derived from `plugin-name` by replacing `-` with `_`.
 
-**mcp-stdio** (`openjiuwen_plugin init demo-mcp --type mcp-stdio`) 默认目录：
+**mcp-stdio** (`openjiuwen-plugin init demo-mcp --type mcp-stdio`) 默认目录：
 
 ```text
 demo-mcp/
@@ -173,13 +190,13 @@ demo-mcp/
       mcp_server.py
 ```
 
-`plugin.yaml` 中 `runtime.type` 为 `mcp-stdio`，`mcp.command` 为 `["python", "-m", "demo_mcp.mcp_server"]`。`mcp_server.py` 使用 [FastMCP](https://github.com/PrefectHQ/fastmcp) 模板；`openjiuwen_plugin init` 会把 `fastmcp` 写入生成的 `pyproject.toml` 依赖。注意：`pip install .` / `openjiuwen_plugin install` 只做安装，不会自动调用 `mcp.run()`；需要手动或由宿主运行器执行 `mcp.command` 启动服务。
+`plugin.yaml` 中 `runtime.type` 为 `mcp-stdio`，`mcp.command` 为 `["python", "-m", "demo_mcp.mcp_server"]`。`mcp_server.py` 使用 [FastMCP](https://github.com/PrefectHQ/fastmcp) 模板；`openjiuwen-plugin init` 会把 `fastmcp` 写入生成的 `pyproject.toml` 依赖。注意：`pip install .` / `openjiuwen-plugin install` 只做安装，不会自动调用 `mcp.run()`；需要手动或由宿主运行器执行 `mcp.command` 启动服务。
 
 **restful-api**：scaffold 为 `rest_api.py` 与 `plugin.yaml` 中的 `api.base_url`，同时会生成 `schemas/tools.json`（仅模板占位，不参与该类型 validate 的工具校验）和 `pyproject.toml` 以支持 `pip install .`。注意：`rest_api.py` 当前为占位模板，需要你补全实际 REST 实现逻辑并手动启动服务（或部署到外部）。`install` 不会自动启动该服务。
 
 ## Plugin Spec (MVP)
 
-This section defines the `plugin.yaml` and `schemas/tools.json` formats used by `openjiuwen_plugin init` and `openjiuwen_plugin validate`.
+This section defines the `plugin.yaml` and `schemas/tools.json` formats used by `openjiuwen-plugin init` and `openjiuwen-plugin validate`.
 
 ### `plugin.yaml`
 
