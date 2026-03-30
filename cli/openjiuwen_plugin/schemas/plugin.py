@@ -21,7 +21,6 @@ class ResponseModel(BaseModel, Generic[T]):
 class PublishPluginInput(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    user_id: str
     plugin_path: Path | None = None
     zip_path: Path | None = None
     plugin_id: str | None = None
@@ -31,19 +30,15 @@ class PublishPluginInput(BaseModel):
 
     @model_validator(mode="after")
     def _normalize_and_validate(self) -> "PublishPluginInput":
-        user_id = str(self.user_id).strip()
         plugin_path = Path(self.plugin_path).resolve() if self.plugin_path else None
         zip_path = Path(self.zip_path).resolve() if self.zip_path else None
         plugin_id = self._norm_optional(self.plugin_id)
         plugin_version = self._norm_optional(self.plugin_version)
         version_desc = self._norm_optional(self.version_desc)
 
-        if not user_id:
-            raise ValueError("user_id cannot be empty")
         if plugin_path is None and zip_path is None:
             raise ValueError("either plugin_path or zip_path must be provided")
 
-        object.__setattr__(self, "user_id", user_id)
         object.__setattr__(self, "plugin_path", plugin_path)
         object.__setattr__(self, "zip_path", zip_path)
         object.__setattr__(self, "plugin_id", plugin_id)
@@ -62,7 +57,6 @@ class PublishPluginInput(BaseModel):
 class PublishRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    user_id: str
     zip_path: Path
     checksum_sha256: str
     plugin_id: str | None = None
@@ -72,21 +66,17 @@ class PublishRequest(BaseModel):
 
     @model_validator(mode="after")
     def _normalize_and_validate(self) -> "PublishRequest":
-        user_id = str(self.user_id).strip()
         zip_path = Path(self.zip_path).resolve()
         checksum = str(self.checksum_sha256).strip().lower()
         plugin_id = self._norm_optional(self.plugin_id)
         plugin_version = self._norm_optional(self.plugin_version)
         version_desc = self._norm_optional(self.version_desc)
 
-        if not user_id:
-            raise ValueError("user_id cannot be empty")
         if not zip_path.is_file():
             raise ValueError(f"zip file not found: {zip_path}")
         if len(checksum) != 64 or any(c not in "0123456789abcdef" for c in checksum):
             raise ValueError("checksum_sha256 must be 64-char hex")
 
-        object.__setattr__(self, "user_id", user_id)
         object.__setattr__(self, "zip_path", zip_path)
         object.__setattr__(self, "checksum_sha256", checksum)
         object.__setattr__(self, "plugin_id", plugin_id)
