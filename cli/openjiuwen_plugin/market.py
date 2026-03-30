@@ -1,4 +1,4 @@
-"""Market API client: search, delete, upload. 依赖市场提供对应接口。"""
+"""Market API client: search, delete, upload. Depends on market providing corresponding APIs."""
 from __future__ import annotations
 
 import logging
@@ -25,16 +25,16 @@ ModelT = TypeVar("ModelT")
 
 
 class PublishError(Exception):
-    """发布/上传失败：网络或市场返回错误。"""
+    """Publish/upload failed: network or market returns error."""
 
     def __init__(self, status_code: int, detail: str) -> None:
-        self.status_code = status_code  # 0 表示本地/网络错误
+        self.status_code = status_code  # 0 for local/network error
         self.detail = detail
         super().__init__(f"{detail} (status={status_code})")
 
 
 def _upload_error_detail(resp) -> str:
-    """从市场错误响应中取可读信息。"""
+    """Extract readable information from market error response."""
     try:
         j = resp.json()
         if not isinstance(j, dict):
@@ -89,7 +89,8 @@ def upload_plugin(
     req: PublishRequest,
 ) -> PluginPublishResult:
     """
-    将插件 zip 上传到市场。成功返回市场响应的 data 字典；失败抛出 PublishError。
+    Upload plugin zip to market. Return market response data dictionary on success; 
+    throw PublishError on failure.
     """
     base = market_url.rstrip("/")
     url = f"{base}/api/v1/plugins"
@@ -137,7 +138,7 @@ def get_plugin_version_detail(
     asset_id: str,
     version: str,
 ) -> PluginVersionDetail:
-    """从市场获取插件版本详情：GET /api/v1/plugins/{asset_id}/versions/{version}。"""
+    """Get plugin version details from market: GET /api/v1/plugins/{asset_id}/versions/{version}."""
     base = market_url.rstrip("/")
     aid_seg = urllib.parse.quote(asset_id.strip(), safe="")
     ver_seg = urllib.parse.quote(version.strip(), safe="")
@@ -157,7 +158,7 @@ PLUGIN_LIST_ORDER_BY = ("install_count", "like_count", "create_time", "update_ti
 
 
 def _plugin_list_order_by_desc(order_by: str | None, desc: bool) -> tuple[str, bool]:
-    """与 PluginListQuery.order_by / desc 一致；CLI 直接使用 desc 语义。"""
+    """Consistent with PluginListQuery.order_by/desc; CLI directly uses desc semantics."""
     key = (order_by or "install_count").strip()
     if key not in PLUGIN_LIST_ORDER_BY:
         key = "install_count"
@@ -169,11 +170,11 @@ def search_plugins(
     query: PluginListQuery,
 ) -> PluginListResponse:
     """
-    调用 GET /api/v1/plugins，查询参数与 PluginListQuery 字段一一对应。
+    Call GET /api/v1/plugins, query parameters correspond one-to-one with PluginListQuery fields.
 
-    公开接口：不发送 Authorization。
+    Public interface: does not send Authorization.
 
-    query 需为 PluginListQuery。
+    Query should be PluginListQuery.
     """
     base = market_url.rstrip("/")
     url = f"{base}/api/v1/plugins"
@@ -233,8 +234,9 @@ def delete_plugin(
     """
     DELETE /api/v1/plugins/{asset_id}/versions/{version}
 
-    与 Store 一致：version 缺省为 ``all``（删光版本并删资产）；Bearer 须带 query user_id；
-    系统管理员使用 X-System-Token，勿与 Bearer 同时传。
+    Consistent with Store: version defaults to ``all`` (delete all versions and the asset);
+    Bearer token must include query parameter user_id;
+    System administrator uses X-System-Token, do not use Bearer token at the same time.
     """
     has_user = bool(user_token and user_token.strip())
     has_sys = bool(system_token and system_token.strip())
@@ -278,13 +280,13 @@ def download_artifact_zip(
     dest_path: Path,
 ) -> DownloadArtifactResult:
     """
-    先调用 GET /api/v1/artifacts/{asset_id} 获取下载信息（download_url/checksum），
-    再下载 zip 到 ``dest_path``，并在服务端给出 checksum_sha256 时执行完整性校验。
+    First call GET /api/v1/artifacts/{asset_id} to get download information (download_url/checksum),
+    then download zip to ``dest_path``, and perform integrity check when the server provides checksum_sha256.
 
-    返回值示例：
+    Return value example:
     {
       "download_url": "...",
-      "expected_checksum_sha256": "...",  # 可能为空
+      "expected_checksum_sha256": "...",  # May be empty
       "actual_checksum_sha256": "...",
       "verified": True/False,
     }

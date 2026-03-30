@@ -1,5 +1,3 @@
-"""统一日志配置：格式、级别、控制台输出；禁止使用 print，请使用 logger。"""
-
 import logging
 import sys
 

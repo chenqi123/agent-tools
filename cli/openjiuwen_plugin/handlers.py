@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -112,9 +113,7 @@ def handle_pack(args) -> int:
     try:
         plugin_root = Path(args.path).resolve()
         out_dir = (
-            Path(args.output).resolve()
-            if Path(args.output).is_absolute()
-            else (plugin_root / args.output).resolve()
+            Path(args.output).resolve() if Path(args.output).is_absolute() else (plugin_root / args.output).resolve()
         )
         zip_path = pack_plugin(plugin_root, out_dir)
     except Exception as exc:
@@ -298,16 +297,12 @@ def handle_install(args) -> int:
     if args.plugin_version:
         logger.warning("install --version is ignored for artifacts endpoint")
 
-    zip_path: Path
-    own_tmp: Path | None = None
-    if args.output_zip:
-        zip_path = Path(args.output_zip).resolve()
-    else:
-        fd, tmp_name = tempfile.mkstemp(suffix=".zip", prefix="openjiuwen_dl_")
-        os.close(fd)
-        own_tmp = Path(tmp_name)
-        zip_path = own_tmp
+    fd, tmp_name = tempfile.mkstemp(suffix=".zip", prefix="openjiuwen_dl_")
+    os.close(fd)
+    own_tmp = Path(tmp_name)
+    zip_path = own_tmp
 
+    extract_root = Path(args.output).resolve() if args.output else Path.cwd().resolve()
     pip_prefix = Path(args.pip_prefix).resolve() if args.pip_prefix else None
     try:
         dl_info = download_artifact_zip(market_url, asset_id, zip_path)
@@ -318,7 +313,17 @@ def handle_install(args) -> int:
             )
         else:
             logger.warning("download checksum not provided by server; skip verification")
-        installed_root = install_plugin_from_zip(zip_path, pip_prefix=pip_prefix)
+        if args.save_zip:
+            save_path = Path(args.save_zip).resolve()
+            save_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(zip_path, save_path)
+            logger.info("saved zip to: %s", save_path)
+        installed_root = install_plugin_from_zip(
+            zip_path,
+            extract_dir=extract_root,
+            pip_prefix=pip_prefix,
+            force=args.force,
+        )
         logger.info("plugin installed under: %s", installed_root)
     except Exception as exc:
         logger.error("install failed: %s", exc)
