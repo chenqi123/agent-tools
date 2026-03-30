@@ -26,16 +26,22 @@ openJiuwen Plugin CLI utilities（PyPI 发行名 **`openjiuwen-plugin`**；Pytho
 
 ## Implemented Commands
 
-- `openjiuwen-plugin init <name>` — 生成插件脚手架（`--type`: tools | mcp-stdio | restful-api；`--path` 父目录默认当前目录）
+- `openjiuwen-plugin init <name>` — 生成插件脚手架（`--type`: tools | mcp-stdio | restful-api | **skill**；`--path` 父目录默认当前目录）
 - `openjiuwen-plugin validate <path>` — 校验插件目录与元数据（path 必填）
 - `openjiuwen-plugin pack <path>` — 按类型打包（path 必填；`-o` 默认 `out`）
 - `openjiuwen-plugin publish [path]` — 上传市场：无 `--file` 时 path 必填；`--file` 指定已有 zip 直接上传
 - `openjiuwen-plugin info <asset_id> --version <v>` — 获取版本详情：GET `/api/v1/plugins/{asset_id}/versions/{v}`（公开接口，不鉴权），展示 `PluginVersionDetail` 主要字段（asset/plugin/publisher/changelog/file/icon）
 - `openjiuwen-plugin search [query]` — 列表/搜索（见下方 **search 参数**）
 - `openjiuwen-plugin delete <plugin_id>` — `DELETE /api/v1/plugins/{asset_id}/versions/{version}`；Bearer 需 `--user-id`；或 `--system-token` / `OPENJIUWEN_SYSTEM_TOKEN`
-- `openjiuwen-plugin install <asset_id>` — `GET /api/v1/artifacts/{asset_id}` 拉取 zip（不鉴权），校验后按 `runtime.type` 执行 `pip install`（tools 优先 `dist/*.whl`）
+- `openjiuwen-plugin install <asset_id>` — `GET /api/v1/artifacts/{asset_id}` 拉取 zip（不鉴权），校验后按类型落盘并安装：
+  - **`--output` / `-o`**：解压与安装根目录（默认**当前工作目录**）
+  - **`--save-zip PATH`**：将下载的 zip **额外**保存到指定路径（可选）
+  - **`--prefix`**：传给 `pip install --prefix`（**`skill` 类型忽略**）
+  - **`--force`**：目标下已存在同名安装目录时允许覆盖
+  - **`runtime.type: skill`**：仅将 `<plugin.yaml.name>/` 技能目录复制到 `--output` 下，**不**执行 `pip`
+  - **其余类型**：先将完整插件树复制到 `--output/<归档内插件根目录名>/`，再执行 `pip`（tools 安装 `dist/*.whl`；mcp-stdio / restful-api 为 `pip install .`）
 
-> 说明：`init` 仅生成插件模板与基础配置；`install` 仅安装包和依赖，不会自动启动服务/进程。`mcp-stdio` 需手动（或由宿主运行器）执行 `mcp.command` 启动；`restful-api` 需用户实现并启动自己的 API 服务，再将 `api.base_url` 指向该服务。
+> 说明：`init` 仅生成插件模板与基础配置。`install` 对非 skill 类型会安装 Python 包与依赖，但不会自动启动服务/进程。`mcp-stdio` 需手动（或由宿主运行器）执行 `mcp.command` 启动；`restful-api` 需用户实现并启动自己的 API 服务，再将 `api.base_url` 指向该服务。**skill** 仅为文档与资源载荷，需由你在宿主环境中自行加载（参见 [Agent Skills 规范](https://agentskills.io/specification)）。
 
 ## Install
 
@@ -75,7 +81,7 @@ CLI **不会**自动读取 `.env` 文件；需在你本机或 CI 的**进程环�
 | 选项 | 说明 |
 |------|------|
 | `[query]` | `search_keyword` |
-| `--type` | `plugin_type`（精确匹配） |
+| `--type` | `plugin_type`（精确匹配，如 tools / mcp-stdio / restful-api / skill） |
 | `--author NAME` | `publisher_name`（发布者展示名模糊；CLI 使用 `--author` 以兼容习惯） |
 | `--asset-id ID` | `asset_id` |
 | `--asset-type TYPE` | `asset_type` |
@@ -101,6 +107,7 @@ openjiuwen-plugin search weather --type tools --order-by create_time --desc fals
 | 文档 | 内容 |
 |------|------|
 | 本文（`cli/README.md`） | 命令、环境变量、插件规范摘要 |
+| 仓库 **`docs/zh/特性设计/skill-插件类型-特性设计.md`** | Skill 插件类型：目录结构、`install` 语义、校验与市场侧约定 |
 | 仓库根目录 **`CLI_FEATURE_DESIGN.md`** | 与 Store 对接的契约、鉴权、各子命令与 API 对应关系（设计稿） |
 | `openjiuwen_plugin/parsers.py` 等 | CLI 参数构建、命令处理、入口分发的实现分层 |
 | 仓库根目录 **`VERIFICATION.md`** | 本地联调逐步验证（marketplace / MinIO / 鉴权、`search` / `info` / `delete`、数据落库） |
@@ -155,6 +162,7 @@ PYTHONPATH=cli python -m unittest discover -s cli/tests -p "test_*.py" -v
 openjiuwen-plugin init demo-weather
 openjiuwen-plugin init demo-mcp --type mcp-stdio
 openjiuwen-plugin init my-api --type restful-api
+openjiuwen-plugin init my-skill --type skill
 openjiuwen-plugin validate ./demo-weather
 openjiuwen-plugin pack ./demo-weather
 openjiuwen-plugin info <发布返回的plugin_id> --version 1.0.0 --market-url http://127.0.0.1:8100
@@ -165,6 +173,10 @@ openjiuwen-plugin publish ./demo-weather --user-id user_001 --system-token <your
 
 openjiuwen-plugin delete <asset_id> --system-token <your_system_token> --market-url http://127.0.0.1:8100
 openjiuwen-plugin delete <asset_id> --version all --token <your_token> --user-id user_001 --market-url http://127.0.0.1:8100
+
+# install：默认解压到当前目录；指定目录并保留 zip 副本示例：
+openjiuwen-plugin install <asset_id> --market-url http://127.0.0.1:8100
+openjiuwen-plugin install <asset_id> -o ./plugins --save-zip ./cache/plugin.zip --market-url http://127.0.0.1:8100
 ```
 
 ### 打包与发布
@@ -211,6 +223,22 @@ demo-mcp/
 
 **restful-api**：scaffold 为 `rest_api.py` 与 `plugin.yaml` 中的 `api.base_url`，同时会生成 `schemas/tools.json`（仅模板占位，不参与该类型 validate 的工具校验）和 `pyproject.toml` 以支持 `pip install .`。注意：`rest_api.py` 当前为占位模板，需要你补全实际 REST 实现逻辑并手动启动服务（或部署到外部）。`install` 不会自动启动该服务。
 
+**skill**（`openjiuwen-plugin init my-skill --type skill`）— 一插件对应一个 skill 目录（与 `plugin.yaml.name` 同名）：
+
+```text
+my-skill/
+  plugin.yaml
+  README.md
+  icon.png
+  my-skill/
+    SKILL.md
+    scripts/       # 预创建，可为空；空目录不参与 pack
+    references/
+    assets/
+```
+
+不要求 `src/`、`pyproject.toml`、`schemas/tools.json`。`validate` / `pack` 会校验 `SKILL.md` frontmatter（`name`、`description` 等，与 Agent Skills 命名规则及三处 `name` 一致：`plugin.yaml`、目录名、frontmatter）。`pack` 仅将非空的 `scripts` / `references` / `assets` 下文件打入 zip。`install` 只释放技能目录到 `--output/<name>/`。
+
 ## Plugin Spec (MVP)
 
 This section defines the `plugin.yaml` and `schemas/tools.json` formats used by `openjiuwen-plugin init` and `openjiuwen-plugin validate`.
@@ -220,12 +248,13 @@ This section defines the `plugin.yaml` and `schemas/tools.json` formats used by 
 - `name`: `^[a-z][a-z0-9-]*$`
 - `version`: semver
 - `display_name`, `description`: non-empty string
-- `runtime.type`: `tools` | `mcp-stdio` | `restful-api`
+- `runtime.type`: `tools` | `mcp-stdio` | `restful-api` | `skill`
 - `metadata.author`, `metadata.tags`: required
 - `compatibility.python`: **必填**，**PEP 440** 版本说明符字符串（与 `pyproject.toml` 的 `requires-python` 同类）：可写**一条**约束（如 `>=3.11`、`==3.11.*`、`~=3.11`）或**逗号分隔多条**表示区间（如 `>=3.11, <3.14`）；不能写裸版本号（如 `3.11`，须带比较符）
 - `tools_schema`: required for `tools`, path `schemas/tools.json`
 - `mcp`: required for `mcp-stdio` (transport, command)
 - `api`: required for `restful-api` (base_url)
+- **skill**：根目录下恰好一个子目录 `<name>/SKILL.md`；`name` 须满足 Agent Skills 风格（最长 64、小写字母/数字/单段连字符、无首尾或连续 `--`），且与 `<skill-dir>`、`SKILL.md` frontmatter `name` **一致**；`description` 必填、去空白后非空、最长 1024 字符
 
 ### `schemas/tools.json`
 
@@ -236,3 +265,4 @@ This section defines the `plugin.yaml` and `schemas/tools.json` formats used by 
 - **tools**: Tool names in `@tool(name="...")` in `plugin.py` must match `schemas/tools.json` (one-to-one).
 - **mcp-stdio**: `mcp_server.py` must exist; `mcp.transport` = `stdio`, `mcp.command` non-empty array.
 - **restful-api**: `rest_api.py` must exist; `api.base_url` non-empty string.
+- **skill**: `<name>/SKILL.md` 与 frontmatter 字段校验见上文；不要求 `src/` 或 `schemas/tools.json`。
