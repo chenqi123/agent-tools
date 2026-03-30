@@ -23,9 +23,13 @@ from openjiuwen_plugin.schemas import PluginPublishResult, PublishPluginInput, P
 logger = get_logger(__name__)
 
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
+# Agent Skills：≤64；小写/数字；不以连字符开头或结尾；无连续 --
+SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+SKILL_NAME_MAX_LEN = 64
+SKILL_DESC_MAX_LEN = 1024
 SEMVER_PATTERN = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 TOOL_NAME_PATTERN = re.compile(r'@tool\([^)]*name\s*=\s*["\']([a-z][a-z0-9-]*)["\']', re.DOTALL)
-SUPPORTED_PLUGIN_TYPES = {"tools", "mcp-stdio", "restful-api"}
+SUPPORTED_PLUGIN_TYPES = {"tools", "mcp-stdio", "restful-api", "skill"}
 # tools 类型下 plugin.yaml 的 tools_schema 约定路径
 TOOLS_SCHEMA_PATH = "schemas/tools.json"
 
@@ -37,16 +41,133 @@ class ValidationResult:
     warnings: list[str]
 
 
+def _validate_skill_slug(value: str, *, field: str = "name") -> str | None:
+    if len(value) > SKILL_NAME_MAX_LEN:
+        return f"{field} must be at most {SKILL_NAME_MAX_LEN} characters (Agent Skills rules)"
+    if not SKILL_NAME_PATTERN.match(value):
+        return (
+            f"{field} must use lowercase letters, digits, and single hyphens between segments "
+            "(no leading/trailing hyphen, no '--')"
+        )
+    return None
+
+
+def _parse_skill_frontmatter(skill_md: Path) -> tuple[dict[str, Any] | None, str | None]:
+    try:
+        text = skill_md.read_text(encoding="utf-8")
+    except OSError as e:
+        return None, f"cannot read SKILL.md: {e}"
+    if not text.lstrip().startswith("---"):
+        return None, "SKILL.md must start with YAML frontmatter (---)"
+    rest = text.lstrip()[3:].lstrip("\n")
+    end = rest.find("\n---")
+    if end == -1:
+        return None, "SKILL.md frontmatter not closed (missing closing ---)"
+    raw_fm = rest[:end]
+    try:
+        fm = yaml.safe_load(raw_fm)
+    except yaml.YAMLError as e:
+        return None, f"invalid SKILL.md frontmatter YAML: {e}"
+    if not isinstance(fm, dict):
+        return None, "SKILL.md frontmatter must be a mapping"
+    return fm, None
+
+
+def _validate_skill_frontmatter_fields(
+    fm: dict[str, Any], skill_dir_name: str, yaml_name: str
+) -> list[str]:
+    errors: list[str] = []
+    name_val = fm.get("name")
+    if not isinstance(name_val, str):
+        errors.append("SKILL.md frontmatter name is required and must be a string")
+    else:
+        nm = name_val.strip()
+        if err := _validate_skill_slug(nm, field="SKILL.md frontmatter name"):
+            errors.append(err)
+        elif nm != skill_dir_name:
+            errors.append("SKILL.md frontmatter name must equal the skill directory name")
+        elif nm != yaml_name:
+            errors.append("SKILL.md frontmatter name must equal plugin.yaml name")
+
+    desc_val = fm.get("description")
+    if not isinstance(desc_val, str):
+        errors.append("SKILL.md frontmatter description is required and must be a string")
+    else:
+        stripped = desc_val.strip()
+        if not stripped:
+            errors.append("SKILL.md frontmatter description must be non-empty")
+        elif len(stripped) > SKILL_DESC_MAX_LEN:
+            errors.append(
+                f"SKILL.md frontmatter description must be at most {SKILL_DESC_MAX_LEN} characters"
+            )
+    return errors
+
+
+def _find_skill_subdirectory(root: Path) -> Path | None:
+    """Exactly one non-hidden immediate child directory that contains SKILL.md."""
+    found: list[Path] = []
+    for child in root.iterdir():
+        if not child.is_dir() or child.name.startswith("."):
+            continue
+        if (child / "SKILL.md").is_file():
+            found.append(child)
+    if len(found) != 1:
+        return None
+    return found[0]
+
+
+def _init_plugin_skill(plugin_name: str, plugin_root: Path) -> Path:
+    skill_dir = plugin_root / plugin_name
+    plugin_root.mkdir(parents=True, exist_ok=True)
+    skill_dir.mkdir(parents=True, exist_ok=True)
+    for sub in ("scripts", "references", "assets"):
+        (skill_dir / sub).mkdir(parents=True, exist_ok=True)
+
+    (plugin_root / "README.md").write_text(
+        _render_readme(plugin_name, "skill"),
+        encoding="utf-8",
+    )
+    (plugin_root / "icon.png").write_bytes(b"")
+
+    skill_fm = (
+        "---\n"
+        f"name: {plugin_name}\n"
+        'description: "TODO: describe this skill for models and users"\n'
+        "---\n\n"
+        "## Instructions\n\n"
+        "TODO: add step-by-step guidance.\n"
+    )
+    (skill_dir / "SKILL.md").write_text(skill_fm, encoding="utf-8")
+
+    pkg = plugin_name.replace("-", "_")
+    (plugin_root / "plugin.yaml").write_text(
+        yaml.safe_dump(
+            _default_plugin_yaml(plugin_name, "skill", pkg),
+            sort_keys=False,
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+    return plugin_root
+
+
 def init_plugin(plugin_name: str, base_path: Path, force: bool = False, plugin_type: str = "tools") -> Path:
     if not NAME_PATTERN.match(plugin_name):
         raise ValueError("plugin name must match ^[a-z][a-z0-9-]*$")
     if plugin_type not in SUPPORTED_PLUGIN_TYPES:
         supported = ", ".join(sorted(SUPPORTED_PLUGIN_TYPES))
         raise ValueError(f"plugin type must be one of: {supported}")
+    if plugin_type == "skill":
+        err = _validate_skill_slug(plugin_name, field="skill name")
+        if err:
+            raise ValueError(err)
 
     plugin_root = (base_path / plugin_name).resolve()
     if plugin_root.exists() and any(plugin_root.iterdir()) and not force:
         raise FileExistsError(f"{plugin_root} already exists and is not empty. Use --force to continue.")
+
+    if plugin_type == "skill":
+        return _init_plugin_skill(plugin_name, plugin_root)
 
     package_name = plugin_name.replace("-", "_")
     package_dir = plugin_root / "src" / package_name
@@ -108,18 +229,16 @@ def validate_plugin(plugin_path: Path) -> ValidationResult:
     if not root.exists():
         return ValidationResult(False, [f"plugin path not found: {root}"], warnings)
 
-    required_entries = [
-        "plugin.yaml",
-        "README.md",
-        "icon.png",
-        "src",
-    ]
     plugin_yaml_path = root / "plugin.yaml"
     plugin_data: dict[str, Any] | None = None
     if plugin_yaml_path.exists():
         plugin_data = _load_yaml(plugin_yaml_path, errors)
 
     runtime_type = _runtime_type(plugin_data)
+    required_entries = ["plugin.yaml", "README.md", "icon.png"]
+    if runtime_type != "skill":
+        required_entries.append("src")
+
     if runtime_type == "tools":
         required_entries.append("schemas/tools.json")
 
@@ -135,6 +254,27 @@ def validate_plugin(plugin_path: Path) -> ValidationResult:
 
     if plugin_data is not None:
         _validate_plugin_yaml(plugin_data, root, errors, warnings)
+
+    if runtime_type == "skill" and plugin_data is not None:
+        yaml_name = plugin_data.get("name")
+        if isinstance(yaml_name, str) and NAME_PATTERN.match(yaml_name):
+            if err := _validate_skill_slug(yaml_name, field="plugin.yaml name"):
+                errors.append(err)
+        skill_sub = _find_skill_subdirectory(root)
+        if skill_sub is None:
+            errors.append(
+                "skill plugin must have exactly one non-hidden child directory containing SKILL.md"
+            )
+        else:
+            if isinstance(yaml_name, str) and skill_sub.name != yaml_name:
+                errors.append(
+                    f"skill directory name {skill_sub.name!r} must equal plugin.yaml name {yaml_name!r}"
+                )
+            fm, fm_err = _parse_skill_frontmatter(skill_sub / "SKILL.md")
+            if fm_err:
+                errors.append(fm_err)
+            elif fm is not None and isinstance(yaml_name, str):
+                errors.extend(_validate_skill_frontmatter_fields(fm, skill_sub.name, yaml_name))
 
     if tools_data is not None and runtime_type == "tools":
         _validate_tools_json(tools_data, errors)
@@ -181,6 +321,8 @@ def pack_plugin(plugin_path: Path, output_dir: Path | None = None) -> Path:
 
     if runtime_type == "tools":
         _pack_plugin_tools(root, name, version, prefix, zip_path)
+    elif runtime_type == "skill":
+        _pack_plugin_skill(root, name, version, prefix, zip_path)
     else:
         _pack_plugin_directory(root, prefix, zip_path)
 
@@ -224,6 +366,36 @@ def _pack_plugin_tools(root: Path, name: str, version: str, prefix: str, zip_pat
                     zf.write(fpath, f"{prefix}/{rel}".replace("\\", "/"))
         for whl in whls:
             zf.write(whl, f"{prefix}/dist/{whl.name}".replace("\\", "/"))
+
+
+def _skill_optional_subdirs_non_empty(skill_dir: Path, sub: str) -> bool:
+    d = skill_dir / sub
+    if not d.is_dir():
+        return False
+    return any(d.rglob("*"))
+
+
+def _pack_plugin_skill(root: Path, name: str, version: str, prefix: str, zip_path: Path) -> None:
+    """skill：根三件套 + <name>/SKILL.md；空 scripts|references|assets 目录不入包。"""
+    skill_dir = root / name
+    skill_md = skill_dir / "SKILL.md"
+    if not skill_md.is_file():
+        raise ValueError(f"skill plugin requires {name}/SKILL.md")
+
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel in ("plugin.yaml", "README.md", "icon.png"):
+            p = root / rel
+            if p.is_file():
+                zf.write(p, f"{prefix}/{rel}".replace("\\", "/"))
+        zf.write(skill_md, f"{prefix}/{name}/SKILL.md".replace("\\", "/"))
+        for sub in ("scripts", "references", "assets"):
+            if not _skill_optional_subdirs_non_empty(skill_dir, sub):
+                continue
+            sub_root = skill_dir / sub
+            for fpath in sub_root.rglob("*"):
+                if fpath.is_file():
+                    rel = fpath.relative_to(root)
+                    zf.write(fpath, f"{prefix}/{rel.as_posix()}")
 
 
 def _pack_plugin_directory(root: Path, prefix: str, zip_path: Path) -> None:
@@ -340,18 +512,30 @@ def _find_plugin_root_in_extracted(extract_root: Path) -> Path:
     return found[0].parent
 
 
-def install_plugin_from_zip(zip_path: Path, *, pip_prefix: Path | None = None) -> Path:
+def install_plugin_from_zip(
+    zip_path: Path,
+    *,
+    extract_dir: Path | None = None,
+    pip_prefix: Path | None = None,
+    force: bool = False,
+) -> Path:
     """
-    解压市场下载的插件 zip，校验结构后按 ``runtime.type`` 执行 ``pip install``。
+    解压 zip，校验后对非 skill 类型将插件目录复制到 ``extract_dir`` 下再执行 pip。
 
-    - **tools**：仅安装 ``dist/*.whl``（发布包语义）；若缺失 wheel 直接失败。
-    - **mcp-stdio** / **restful-api**：在插件根目录执行 ``pip install .``。
+    - ``extract_dir``：解压/安装根目录；省略则为当前工作目录。
+    - **skill**：仅复制 ``<plugin.yaml.name>/`` 技能目录到 ``extract_dir``，不执行 pip；
+      ``pip_prefix`` 被忽略。
+    - **tools**：复制整包到 ``extract_dir /<归档内插件根目录名>/`` 后安装 ``dist/*.whl``。
+    - **mcp-stdio** / **restful-api**：同上目录执行 ``pip install .``。
 
-    返回解压后的插件根目录路径（位于临时目录内；调用方若需保留目录应在同进程内复制）。
+    返回安装产物路径：skill 为 ``extract_dir/<name>``，其余为 ``extract_dir/<归档内插件根目录名>``。
     """
     zpath = zip_path.resolve()
     if not zpath.is_file():
         raise ValueError(f"zip not found: {zpath}")
+
+    dest_parent = (extract_dir if extract_dir is not None else Path.cwd()).resolve()
+    dest_parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="openjiuwen_install_") as tmp:
         extract_root = Path(tmp)
@@ -370,6 +554,35 @@ def install_plugin_from_zip(zip_path: Path, *, pip_prefix: Path | None = None) -
         if not isinstance(data, dict):
             raise ValueError("plugin.yaml must be an object")
         runtime_type = _runtime_type(data)
+        yaml_name = data.get("name")
+        if not isinstance(yaml_name, str):
+            raise ValueError("plugin.yaml name must be a string")
+
+        if runtime_type == "skill":
+            skill_src = plugin_root / yaml_name
+            if not skill_src.is_dir() or not (skill_src / "SKILL.md").is_file():
+                raise ValueError(
+                    f"skill plugin requires directory {yaml_name}/ containing SKILL.md"
+                )
+            dest = dest_parent / yaml_name
+            if dest.exists():
+                if not force:
+                    raise FileExistsError(
+                        f"destination already exists: {dest} (use force=True or --force to overwrite)"
+                    )
+                shutil.rmtree(dest)
+            shutil.copytree(skill_src, dest)
+            logger.info("installed skill at %s (runtime.type=skill)", dest)
+            return dest
+
+        bundle_dest = dest_parent / plugin_root.name
+        if bundle_dest.exists():
+            if not force:
+                raise FileExistsError(
+                    f"destination already exists: {bundle_dest} (use force=True or --force to overwrite)"
+                )
+            shutil.rmtree(bundle_dest)
+        shutil.copytree(plugin_root, bundle_dest)
 
         pip_base = [sys.executable, "-m", "pip", "install"]
         if pip_prefix is not None:
@@ -377,7 +590,7 @@ def install_plugin_from_zip(zip_path: Path, *, pip_prefix: Path | None = None) -
 
         try:
             if runtime_type == "tools":
-                whls = sorted((plugin_root / "dist").glob("*.whl"))
+                whls = sorted((bundle_dest / "dist").glob("*.whl"))
                 if whls:
                     subprocess.run(
                         pip_base + [str(w) for w in whls],
@@ -386,27 +599,20 @@ def install_plugin_from_zip(zip_path: Path, *, pip_prefix: Path | None = None) -
                 else:
                     raise ValueError("tools plugin zip has no dist/*.whl")
             else:
-                if not (plugin_root / "pyproject.toml").is_file():
-                    raise ValueError(f"{runtime_type} plugin requires pyproject.toml in plugin root")
+                if not (bundle_dest / "pyproject.toml").is_file():
+                    raise ValueError(
+                        f"{runtime_type} plugin requires pyproject.toml in plugin root"
+                    )
                 subprocess.run(
                     pip_base + ["."],
-                    cwd=plugin_root,
+                    cwd=bundle_dest,
                     check=True,
                 )
         except subprocess.CalledProcessError as e:
             raise RuntimeError(f"pip install failed (exit {e.returncode})") from e
 
-        logger.info("installed plugin at %s (runtime.type=%s)", plugin_root, runtime_type)
-        # 返回路径在 TemporaryDirectory 销毁后会失效；将整棵插件树复制到持久临时目录
-        persist = Path(tempfile.mkdtemp(prefix="openjiuwen_plugin_installed_"))
-        _copy_tree(plugin_root, persist / plugin_root.name)
-        return persist / plugin_root.name
-
-
-def _copy_tree(src: Path, dest: Path) -> None:
-    """复制目录树（仅用于 install 后保留一份可读路径）。"""
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(src, dest, dirs_exist_ok=True)
+        logger.info("installed plugin at %s (runtime.type=%s)", bundle_dest, runtime_type)
+        return bundle_dest
 
 
 def _load_yaml(path: Path, errors: list[str]) -> dict[str, Any] | None:
@@ -440,9 +646,16 @@ def _runtime_type(plugin_data: dict[str, Any] | None) -> str:
     if not isinstance(runtime, dict):
         return "tools"
     runtime_type = runtime.get("type")
-    if isinstance(runtime_type, str) and runtime_type in SUPPORTED_PLUGIN_TYPES:
-        return runtime_type
-    return "tools"
+    if not isinstance(runtime_type, str):
+        return "tools"
+    rt = runtime_type.strip().lower()
+    canonical_map = {
+        "tools": "tools",
+        "mcp-stdio": "mcp-stdio",
+        "restful-api": "restful-api",
+        "skill": "skill",
+    }
+    return canonical_map.get(rt, "tools")
 
 
 def _find_package_dir(root: Path, plugin_name: str) -> Path | None:
@@ -471,7 +684,14 @@ def _validate_plugin_yaml(
     runtime_type = _runtime_type(plugin_data)
     expected_tools_path = TOOLS_SCHEMA_PATH
     name = plugin_data.get("name")
-    if not isinstance(name, str) or not NAME_PATTERN.match(name):
+    if runtime_type == "skill":
+        if not isinstance(name, str) or not name.strip():
+            errors.append("plugin.yaml name is required")
+        elif not NAME_PATTERN.match(name):
+            errors.append("plugin.yaml name must match ^[a-z][a-z0-9-]*$")
+        elif err := _validate_skill_slug(name, field="plugin.yaml name"):
+            errors.append(err)
+    elif not isinstance(name, str) or not NAME_PATTERN.match(name):
         errors.append("plugin.yaml name must match ^[a-z][a-z0-9-]*$")
 
     version = plugin_data.get("version")
@@ -491,7 +711,9 @@ def _validate_plugin_yaml(
         errors.append("plugin.yaml runtime must be object")
     else:
         declared_type = runtime.get("type")
-        if declared_type not in SUPPORTED_PLUGIN_TYPES:
+        if not isinstance(declared_type, str) or declared_type.strip().lower() not in {
+            t.lower() for t in SUPPORTED_PLUGIN_TYPES
+        }:
             supported = ", ".join(sorted(SUPPORTED_PLUGIN_TYPES))
             errors.append(f"runtime.type must be one of: {supported}")
 
@@ -552,6 +774,8 @@ def _validate_plugin_yaml(
             errors.append("plugin.yaml api must be object for restful-api type")
         elif not isinstance(api_data.get("base_url"), str) or not api_data.get("base_url", "").strip():
             errors.append("api.base_url must be non-empty string")
+    elif runtime_type == "skill":
+        pass
 
     # 不再根据 plugin.yaml 的 runtime/name 去强校验具体源码文件名；
     # 文件结构只要求存在 src 目录，避免实现入口文件名被写死。
@@ -654,6 +878,8 @@ def _default_plugin_yaml(plugin_name: str, plugin_type: str, package_name: str) 
             "transport": "stdio",
             "command": ["python", "-m", f"{package_name}.mcp_server"],
         }
+    elif plugin_type == "skill":
+        pass
     else:
         # restful-api
         base["api"] = {
@@ -758,7 +984,12 @@ include = ["{package_name}*"]
 
 
 def _render_readme(plugin_name: str, plugin_type: str) -> str:
-    if plugin_type == "mcp-stdio":
+    if plugin_type == "skill":
+        type_notes = (
+            f"- `{plugin_name}/SKILL.md`: skill instructions (Agent Skills layout)\n"
+            f"- `{plugin_name}/scripts|references|assets/`: optional payloads\n"
+        )
+    elif plugin_type == "mcp-stdio":
         type_notes = "- `src/<package>/mcp_server.py`: MCP stdio entrypoint\n"
     elif plugin_type == "restful-api":
         type_notes = "- `src/<package>/rest_api.py`: REST API entry\n"

@@ -141,6 +141,27 @@ def another_tool() -> dict:
             prefix = "skip-mcp-0.1.0"
             self.assertFalse(any(n.replace("\\", "/").startswith(f"{prefix}/out/") for n in names))
 
+    def test_init_skill_validate_pack_install_no_pip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_root = init_plugin("demo-skill", Path(tmp), plugin_type="skill")
+            self.assertTrue((plugin_root / "demo-skill" / "SKILL.md").is_file())
+            self.assertTrue((plugin_root / "demo-skill" / "scripts").is_dir())
+            self.assertFalse((plugin_root / "src").exists())
+            result = validate_plugin(plugin_root)
+            self.assertTrue(result.ok, msg=f"errors: {result.errors}")
+            out_dir = Path(tmp) / "out"
+            zip_path = pack_plugin(plugin_root, out_dir)
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                names = zf.namelist()
+            prefix = "demo-skill-0.1.0"
+            self.assertFalse(any(f"{prefix}/demo-skill/scripts/" in n.replace("\\", "/") for n in names))
+            inst = Path(tmp) / "install_root"
+            with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
+                skill_dir = install_plugin_from_zip(zip_path, extract_dir=inst)
+            m_run.assert_not_called()
+            self.assertTrue((skill_dir / "SKILL.md").is_file())
+            self.assertFalse((inst / "demo-skill-0.1.0").exists())
+
     def test_init_restful_api_success(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             plugin_root = init_plugin("demo-api", Path(tmp), plugin_type="restful-api")
@@ -155,11 +176,12 @@ def another_tool() -> dict:
             plugin_root = init_plugin("demo-mcp", Path(tmp), plugin_type="mcp-stdio")
             out_dir = Path(tmp) / "out"
             zip_path = pack_plugin(plugin_root, out_dir)
+            inst = Path(tmp) / "install_root"
 
             # 避免真实 pip 安装（网络/环境不稳定）；验证分支选择与命令参数
             with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
                 m_run.return_value = None
-                installed_root = install_plugin_from_zip(zip_path)
+                installed_root = install_plugin_from_zip(zip_path, extract_dir=inst)
 
             self.assertTrue((installed_root / "plugin.yaml").exists())
             self.assertEqual(m_run.call_count, 1)
@@ -173,10 +195,11 @@ def another_tool() -> dict:
             plugin_root = init_plugin("demo-api", Path(tmp), plugin_type="restful-api")
             out_dir = Path(tmp) / "out"
             zip_path = pack_plugin(plugin_root, out_dir)
+            inst = Path(tmp) / "install_root"
 
             with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
                 m_run.return_value = None
-                installed_root = install_plugin_from_zip(zip_path)
+                installed_root = install_plugin_from_zip(zip_path, extract_dir=inst)
 
             self.assertTrue((installed_root / "plugin.yaml").exists())
             self.assertEqual(m_run.call_count, 1)
@@ -191,10 +214,11 @@ def another_tool() -> dict:
             plugin_root = init_plugin("demo-wheel", Path(tmp), plugin_type="tools")
             out_dir = Path(tmp) / "out"
             zip_path = pack_plugin(plugin_root, out_dir)
+            inst = Path(tmp) / "install_root"
 
             with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
                 m_run.return_value = None
-                installed_root = install_plugin_from_zip(zip_path)
+                installed_root = install_plugin_from_zip(zip_path, extract_dir=inst)
 
             self.assertTrue((installed_root / "plugin.yaml").exists())
             self.assertEqual(m_run.call_count, 1)
