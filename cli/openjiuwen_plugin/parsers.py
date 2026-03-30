@@ -21,7 +21,7 @@ def _add_init_parser(plugin_subparsers) -> None:
         "--type",
         dest="plugin_type",
         default="tools",
-        choices=("tools", "mcp-stdio", "restful-api"),
+        choices=("tools", "mcp-stdio", "restful-api", "skill"),
         help="Plugin type, default is tools",
     )
 
@@ -111,7 +111,7 @@ def _add_search_parser(plugin_subparsers) -> None:
         dest="plugin_type",
         default=None,
         metavar="STR",
-        help="plugin_type（精确匹配 plugin.yaml runtime.type，如 tools / mcp-stdio / restful-api）",
+        help="plugin_type（精确匹配 plugin.yaml runtime.type，如 tools / mcp-stdio / restful-api / skill）",
     )
     search_parser.add_argument(
         "--author",
@@ -214,13 +214,25 @@ def _add_install_parser(plugin_subparsers) -> None:
     install_parser.add_argument(
         "--prefix",
         dest="pip_prefix",
-        help="传给 pip install --prefix（可选）",
+        help="传给 pip install --prefix（可选；skill 类型忽略）",
     )
     install_parser.add_argument(
         "--output",
         "-o",
-        dest="output_zip",
-        help="将下载的 zip 保存到此路径；省略则使用临时文件并在安装后删除",
+        default=None,
+        help="解压/安装目标根目录（默认当前工作目录）",
+    )
+    install_parser.add_argument(
+        "--save-zip",
+        dest="save_zip",
+        default=None,
+        metavar="PATH",
+        help="将下载的 zip 额外保存到此路径（可选）",
+    )
+    install_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="目标路径已存在同名目录时允许覆盖",
     )
 
 
