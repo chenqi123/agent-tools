@@ -9,6 +9,7 @@ from fastapi import (
     Header,
     HTTPException,
     Path,
+    Query,
     UploadFile,
     status,
 )
@@ -218,6 +219,7 @@ def list_plugins(
 )
 async def get_artifact_download(
     artifact_id: str = Path(..., alias="id"),
+    version: Optional[str] = Query(None, description="版本号（如 1.0.0），不指定则返回最新版本"),
     db: Session = Depends(get_db),
     storage=Depends(get_storage_client),
     authorization: Optional[str] = Header(None, description="Authorization: Bearer <token>"),
@@ -237,6 +239,7 @@ async def get_artifact_download(
     try:
         result = get_download_info(
             asset_id=artifact_id,
+            version=version,
             db=db,
             storage=storage,
             fetch_user_id=fetch_user_id,
