@@ -120,17 +120,17 @@ docker run --rm --name marketplace-store `
 
 前端镜像（华为云 SWR，请以仓库实际 **Web/前端** 镜像名为准）：
 
-`swr.cn-north-4.myhuaweicloud.com/openjiuwen/marketplace-tools-server-amd64:latest`
+`swr.cn-north-4.myhuaweicloud.com/openjiuwen/marketplace-tools-web-amd64:latest`
 
 拉取并启动示例（将宿主机 **8100** 上的后端作为 API 上游；与上一节中 `-p 8100:8100` 的后端对应）：
 
 ```powershell
-docker pull swr.cn-north-4.myhuaweicloud.com/openjiuwen/marketplace-tools-server-amd64:latest
+docker pull swr.cn-north-4.myhuaweicloud.com/openjiuwen/marketplace-tools-web-amd64:latest
 
 docker run -d --rm --name marketplace-web `
   -p 9002:80 `
   -e BACKEND_UPSTREAM=host.docker.internal:8100 `
-  swr.cn-north-4.myhuaweicloud.com/openjiuwen/marketplace-tools-server-amd64:latest
+  swr.cn-north-4.myhuaweicloud.com/openjiuwen/marketplace-tools-web-amd64:latest
 ```
 
 说明：
