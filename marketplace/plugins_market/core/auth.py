@@ -112,7 +112,7 @@ async def require_auth(
     if has_system:
         system_admin_token = _resolved_system_admin_token()
         if system_admin_token and x_system_token.strip() == system_admin_token:
-            return (True, None)
+            return (True, settings.system_admin_user)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid X-System-Token",

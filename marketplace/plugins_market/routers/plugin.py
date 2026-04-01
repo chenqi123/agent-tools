@@ -132,11 +132,6 @@ def get_publish_auth(
         None, description="Authorization: Bearer <token>"
     ),
     x_system_token: Optional[str] = Header(None, alias="X-System-Token"),
-    x_acting_user_id: Optional[str] = Header(
-        None,
-        alias="X-Acting-User-Id",
-        description="仅 X-System-Token 场景使用：指定要作为哪个 GitCode 用户发布/操作",
-    ),
 ) -> Tuple[Optional[str], bool, Optional[str]]:
     """
     返回 (token, is_system_token, acting_user_id)
@@ -158,13 +153,7 @@ def get_publish_auth(
     if has_system:
         system_admin_token = SecurityUtils.get_decrypt_secret("SYSTEM_ADMIN_TOKEN", default="") or ""
         if system_admin_token and x_system_token.strip() == system_admin_token:
-            acting = (x_acting_user_id or "").strip() or None
-            if not acting:
-                raise _auth_error(
-                    status.HTTP_400_BAD_REQUEST,
-                    "Missing X-Acting-User-Id for X-System-Token requests",
-                    error="missing_acting_user_id",
-                )
+            acting = settings.system_admin_user
             return (None, True, acting)
         raise _auth_error(status.HTTP_403_FORBIDDEN, "Invalid X-System-Token")
 
