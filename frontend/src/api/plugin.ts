@@ -13,6 +13,10 @@ export interface MarketplacePluginListRequest {
   page?: number
   page_size?: number
   search_keyword?: string
+  /** 与后端 `publisher_id` 一致：筛选指定发布者的插件 */
+  publisher_id?: string
+  /** 与后端 `asset_id` 一致 */
+  asset_id?: string
   /** 与后端 Query 一致：`plugin_type`（如 tools / mcp-stdio / restful-api） */
   plugin_type?: string
   order_by?: MarketplacePluginOrderBy
@@ -128,6 +132,8 @@ export async function getPlugins(
       page: request.page ?? 1,
       page_size: request.page_size ?? 20,
       search_keyword: request.search_keyword || undefined,
+      publisher_id: request.publisher_id || undefined,
+      asset_id: request.asset_id || undefined,
       plugin_type: request.plugin_type || undefined,
       order_by: request.order_by ?? 'install_count',
       desc: request.desc ?? true,
@@ -149,4 +155,71 @@ export async function getPlugins(
   }
 
   return data
+}
+
+/** GET /api/v1/plugins/{asset_id}/versions/{version} 响应 data */
+export interface PluginVersionDetailData {
+  asset_id: string
+  version: string
+  asset_type: string
+  plugin_type?: string | null
+  name: string
+  display_name: string
+  short_desc?: string | null
+  detail_desc?: string | null
+  publisher_id: string
+  publisher_name: string
+  tags?: string[] | null
+  certification?: string | null
+  changelog?: string | null
+  file_path?: string | null
+  icon_uri?: string | null
+}
+
+export interface PluginVersionDetailResponse {
+  code: number
+  message: string
+  data: PluginVersionDetailData
+}
+
+export async function getPluginVersionDetail(
+  assetId: string,
+  version: string,
+): Promise<PluginVersionDetailData> {
+  const client = getApiClient()
+  const { data } = await client.get<PluginVersionDetailResponse>(
+    API_ENDPOINTS.PLUGINS.versionDetail(assetId, version),
+  )
+  if (data.code !== 200 || !data.data?.asset_id) {
+    throw new MarketplaceApiError(data.message || '插件版本详情失败', data.code)
+  }
+  return data.data
+}
+
+export interface PluginVersionDeleteResult {
+  asset_id: string
+  version: string
+}
+
+export interface PluginVersionDeleteResponse {
+  code: number
+  message: string
+  data: PluginVersionDeleteResult
+}
+
+/** DELETE /api/v1/plugins/{asset_id}/versions/all — 需 Bearer，删除资产及全部版本 */
+export async function deletePluginAllVersions(assetId: string): Promise<PluginVersionDeleteResult> {
+  const client = getApiClient()
+  try {
+    const { data } = await client.delete<PluginVersionDeleteResponse>(
+      API_ENDPOINTS.PLUGINS.versionDetail(assetId, 'all'),
+    )
+    if (data.code !== 200 || !data.data?.asset_id) {
+      throw new MarketplaceApiError(data.message || '删除失败', data.code)
+    }
+    return data.data
+  } catch (e) {
+    if (e instanceof MarketplaceApiError) throw e
+    throw new Error(downloadErrorMessage(e, '删除失败'))
+  }
 }

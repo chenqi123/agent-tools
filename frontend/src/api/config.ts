@@ -16,6 +16,8 @@ export const setApiBaseUrl = (baseUrl: string) => {
 export const API_ENDPOINTS = {
   PLUGINS: {
     LIST: '/plugins',
+    versionDetail: (assetId: string, version: string) =>
+      `/plugins/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(version)}`,
   },
   ARTIFACTS: {
     /** GET /api/v1/artifacts/{asset_id} */
