@@ -98,6 +98,30 @@
       "tags": "Tags"
     }
   },
+  "profile": {
+    "title": "My profile",
+    "subtitle": "Plugins you published",
+    "toolbarLink": "My profile",
+    "backToMarket": "Back to marketplace",
+    "backToList": "Back to my plugins",
+    "redirecting": "Redirecting…",
+    "empty": "No published plugins yet, or this page is empty.",
+    "table": {
+      "name": "Plugin",
+      "action": "Actions"
+    },
+    "viewDetail": "View details",
+    "pageIndicator": "Page {{page}} / {{total}}",
+    "missingVersion": "Could not find the plugin or its latest version.",
+    "notOwner": "This plugin does not belong to the signed-in account.",
+    "changelog": "Changelog",
+    "deleteAll": "Delete plugin (all versions)",
+    "deleteConfirmTitle": "Delete this plugin?",
+    "deleteConfirmBody": "This removes all versions permanently.",
+    "deleteConfirmAction": "Delete",
+    "deleteFailed": "Delete failed. Please try again later.",
+    "noDetail": "Could not load plugin details."
+  },
   "auth": {
     "login": {
       "title": "Sign in",
