@@ -6,7 +6,14 @@ import tempfile
 from pathlib import Path
 
 from openjiuwen_plugin.logging_config import get_logger
-from openjiuwen_plugin.market import delete_plugin, download_artifact_zip, get_plugin_version_detail, search_plugins
+from openjiuwen_plugin.market import (
+    delete_plugin,
+    download_artifact_zip,
+    get_plugin_version_detail,
+    search_plugins,
+    skill_import_upload,
+)
+from openjiuwen_plugin.checksum import sha256_file_hex
 from openjiuwen_plugin.plugin import (
     PublishError,
     init_plugin,
@@ -316,6 +323,63 @@ def handle_install(args) -> int:
     return 0
 
 
+def handle_skill_import(args) -> int:
+    market_url = _resolve_market_url(
+        args.market_url,
+        err_msg="skill-import requires --market-url or OPENJIUWEN_MARKET_URL",
+    )
+    if not market_url:
+        return 1
+    system_token = args.system_token or os.getenv("OPENJIUWEN_SYSTEM_TOKEN")
+    if not system_token or not str(system_token).strip():
+        logger.error("skill-import requires --system-token or OPENJIUWEN_SYSTEM_TOKEN")
+        return 1
+
+    bundle = Path(args.bundle_zip).resolve()
+    if not bundle.is_file():
+        logger.error("bundle zip not found: %s", bundle)
+        return 1
+
+    checksum = sha256_file_hex(bundle)
+    try:
+        result = skill_import_upload(
+            market_url,
+            str(system_token).strip(),
+            zip_path=bundle,
+            checksum_sha256=checksum,
+            default_version=args.default_version,
+            default_author=args.default_author,
+            default_tags=args.default_tags,
+            force=bool(args.force),
+            fail_fast=bool(args.fail_fast),
+            version_desc=args.version_desc,
+        )
+    except PublishError as e:
+        logger.error("skill-import failed: %s", e.detail)
+        return 1
+
+    s = result.summary
+    logger.info("skill-import summary: total=%s ok=%s failed=%s", s.total, s.ok, s.failed)
+    for item in result.results:
+        if item.status == "ok":
+            logger.info(
+                "  ok entry=%s plugin_id=%s name=%s version=%s",
+                item.entry,
+                item.plugin_id,
+                item.name,
+                item.version,
+            )
+        else:
+            logger.error(
+                "  fail entry=%s error=%s message=%s",
+                item.entry,
+                item.error,
+                item.message,
+            )
+
+    return 1 if s.failed else 0
+
+
 COMMAND_HANDLERS = {
     "init": handle_init,
     "validate": handle_validate,
@@ -325,4 +389,5 @@ COMMAND_HANDLERS = {
     "search": handle_search,
     "delete": handle_delete,
     "install": handle_install,
+    "skill-import": handle_skill_import,
 }
