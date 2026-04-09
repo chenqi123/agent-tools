@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import posixpath
 import re
@@ -17,6 +16,7 @@ from typing import Any
 import yaml
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
+from openjiuwen_plugin.checksum import sha256_file_hex
 from openjiuwen_plugin.logging_config import get_logger
 from openjiuwen_plugin.market import PublishError
 from openjiuwen_plugin.market import upload_plugin as _market_upload_plugin
@@ -332,7 +332,7 @@ def pack_plugin(plugin_path: Path, output_dir: Path | None = None) -> Path:
     else:
         _pack_plugin_directory(root, prefix, zip_path)
 
-    digest = _file_sha256_hex(zip_path)
+    digest = sha256_file_hex(zip_path)
     sha256_path = zip_path.with_suffix(zip_path.suffix + ".sha256")
     sha256_path.write_text(f"{digest}  {zip_name}\n", encoding="utf-8")
     return zip_path
@@ -423,15 +423,6 @@ def _pack_plugin_directory(root: Path, prefix: str, zip_path: Path) -> None:
             zf.write(fpath, arcname)
 
 
-def _file_sha256_hex(path: Path) -> str:
-    """Calculate file SHA256, return hex string."""
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def publish_plugin(
     market_url: str,
     user_token: str | None,
@@ -443,7 +434,7 @@ def publish_plugin(
         z = publish_input.zip_path
         if not z.is_file():
             raise PublishError(400, f"zip file not found: {z}")
-        checksum_sha256 = _file_sha256_hex(z)
+        checksum_sha256 = sha256_file_hex(z)
         req = PublishRequest(
             zip_path=z,
             checksum_sha256=checksum_sha256,
@@ -464,7 +455,7 @@ def publish_plugin(
     with tempfile.TemporaryDirectory(prefix="openjiuwen_publish_") as tmp:
         out_dir = Path(tmp)
         z = pack_plugin(root, out_dir)
-        checksum_sha256 = _file_sha256_hex(z)
+        checksum_sha256 = sha256_file_hex(z)
         req = PublishRequest(
             zip_path=z,
             checksum_sha256=checksum_sha256,

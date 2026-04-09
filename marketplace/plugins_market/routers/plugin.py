@@ -1,3 +1,10 @@
+import asyncio
+import hashlib
+import os
+import tempfile
+import time
+from collections import deque
+from pathlib import Path as FsPath
 from typing import Any, Optional, Tuple
 from urllib.parse import urlparse
 
@@ -24,6 +31,8 @@ from plugins_market.repositories import (
     MarketAssetRepository,
     MarketAssetVersionRepository,
 )
+from plugins_market.validation.constants import MAX_FILE_SIZE, ZIP_STREAM_READ_CHUNK_BYTES
+from plugins_market.imports.skill_import_service import skill_import_from_bundle
 from plugins_market.schemas.common import ResponseModel
 from plugins_market.schemas.plugin import (
     PluginDownloadData,
@@ -34,6 +43,7 @@ from plugins_market.schemas.plugin import (
     PluginPublishResult,
     PluginVersionDeleteData,
     PluginVersionDetail,
+    SkillImportResponse,
 )
 from plugins_market.services import (
     PublishError,
@@ -46,6 +56,31 @@ from plugins_market.services import (
 
 plugin_router = APIRouter(prefix="/plugins", tags=["plugins"])
 artifact_router = APIRouter(prefix="/artifacts", tags=["plugins"])
+
+_skill_import_req_times: deque[float] = deque()
+_skill_import_rl_lock = asyncio.Lock()
+
+
+async def _enforce_skill_import_rate_limit() -> None:
+    limit = settings.skill_import_rate_limit_per_minute
+    if limit <= 0:
+        return
+    async with _skill_import_rl_lock:
+        now = time.monotonic()
+        window = 60.0
+        while _skill_import_req_times and _skill_import_req_times[0] < now - window:
+            _skill_import_req_times.popleft()
+        if len(_skill_import_req_times) >= limit:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={
+                    "code": status.HTTP_429_TOO_MANY_REQUESTS,
+                    "data": None,
+                    "error": "rate_limited",
+                    "message": "skill-import 请求过于频繁，请稍后再试",
+                },
+            ) from None
+        _skill_import_req_times.append(now)
 
 
 def _auth_error(status_code: int, message: str, *, error: str = "permission_denied") -> HTTPException:
@@ -198,6 +233,89 @@ async def publish_plugin(
         message="Publish plugin successfully",
         data=result,
     )
+
+
+@plugin_router.post(
+    "/skill-import",
+    response_model=ResponseModel[SkillImportResponse],
+)
+async def skill_import(
+    file: UploadFile = File(..., description="技能集合包（ZIP，顶层为多个 skill 目录）"),
+    checksum: str = Depends(valid_checksum),
+    db: Session = Depends(get_db),
+    storage=Depends(get_storage_client),
+    auth: Tuple[Optional[str], bool, Optional[str]] = Depends(get_publish_auth),
+    force: str = Form("false"),
+    fail_fast: str = Form("false"),
+):
+    """批量导入 skill：仅 X-System-Token；须 X-Checksum-SHA256。"""
+    await _enforce_skill_import_rate_limit()
+
+    _token, is_system_token, acting_user_id = auth
+    if not is_system_token:
+        raise _auth_error(
+            status.HTTP_403_FORBIDDEN,
+            "批量导入仅支持 X-System-Token（系统管理员）",
+            error="forbidden",
+        )
+
+    tmp_path: FsPath | None = None
+    try:
+        fd, tmp_name = tempfile.mkstemp(prefix="oj_skill_bundle_", suffix=".zip")
+        tmp_path = FsPath(tmp_name)
+        hasher = hashlib.sha256()
+        written = 0
+        with os.fdopen(fd, "wb") as out:
+            while True:
+                chunk = await file.read(ZIP_STREAM_READ_CHUNK_BYTES)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > MAX_FILE_SIZE:
+                    raise HTTPException(
+                        status_code=400,
+                        detail={
+                            "code": 400,
+                            "data": None,
+                            "error": "payload_too_large",
+                            "message": "技能集合包原始大小超过 512MB 上限",
+                        },
+                    ) from None
+                hasher.update(chunk)
+                out.write(chunk)
+
+        if hasher.hexdigest() != checksum:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": 400,
+                    "data": None,
+                    "error": "checksum_mismatch",
+                    "message": "技能集合包 X-Checksum-SHA256 与实际上传内容不一致",
+                },
+            ) from None
+
+        try:
+            data = skill_import_from_bundle(
+                bundle_path=tmp_path,
+                user_id=acting_user_id or "",
+                db=db,
+                storage=storage,
+                force=_parse_form_bool(force),
+                fail_fast=_parse_form_bool(fail_fast),
+            )
+        except PublishError as e:
+            raise HTTPException(status_code=e.status_code, detail=e.detail) from e
+
+        return ResponseModel(
+            code=status.HTTP_200_OK,
+            message="Import skills finished",
+            data=data,
+        )
+    finally:
+        # Uploaded bundle temp file: remove on success, HTTP error, or unexpected exception.
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
 
 @plugin_router.get(

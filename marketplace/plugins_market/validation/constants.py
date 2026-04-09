@@ -39,9 +39,14 @@ SUPPORTED_RUNTIME_TYPES = {RUNTIME_SKILL, RUNTIME_TOOLS, RUNTIME_MCP_STDIO, RUNT
 # ---------------------------------------------------------------------------
 
 MAX_FILE_SIZE = 512 * 1024 * 1024          # 512 MB – raw zip upload limit
-MAX_ZIP_ENTRIES = 1000                      # max number of entries in a zip
+MAX_ZIP_ENTRIES = 1000  # max zip central-directory entries; same cap for skill-import top-level dirs
 MAX_DECOMPRESSED_TOTAL = 512 * 1024 * 1024 # 512 MB – cumulative decompressed bytes
 MAX_COMPRESSION_RATIO = 50                  # pre-check only; real guard is byte counter
+
+ZIP_STREAM_READ_CHUNK_BYTES = 64 * 1024     # streaming zip reads, uploads, bundle I/O (64 KiB)
+
+# Zip entry path: Windows drive-letter prefix (validate_zip_safety + skill bundle extract)
+ZIP_ENTRY_WINDOWS_DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
 
 # ---------------------------------------------------------------------------
 # YAML parsing limits
@@ -56,7 +61,7 @@ YAML_MAX_SCALAR_LEN = 1 * 1024 * 1024 # 1 MB per scalar string
 # JSON parsing limits
 # ---------------------------------------------------------------------------
 
-MAX_JSON_BYTES = 1 * 1024 * 1024  # 1 MB for tools.json
+MAX_JSON_BYTES = 1 * 1024 * 1024  # 1 MB for tools.json; skill-import manifest.json read cap
 
 # ---------------------------------------------------------------------------
 # Field length limits
@@ -72,3 +77,9 @@ SKILL_DESC_MAX_LEN = 1024
 
 PNG_MAGIC = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a"  # 8-byte PNG signature
 ICON_MAX_BYTES = 5 * 1024 * 1024  # 5 MB
+
+# 1x1 transparent PNG for simple-package staging
+MINIMAL_PNG_BYTES = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+    "0000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082"
+)

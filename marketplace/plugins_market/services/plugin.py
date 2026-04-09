@@ -8,6 +8,7 @@ import logging
 import re
 import uuid
 from urllib.parse import urlparse
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -37,12 +38,6 @@ from plugins_market.validation.constants import MAX_FILE_SIZE, VERSION_PATTERN
 logger = logging.getLogger(__name__)
 
 
-
-
-
-
-
-
 def _normalize_version(version: str) -> str:
     """Normalize surrounding whitespace only; do not rewrite semantic content."""
     return version.strip()
@@ -54,10 +49,7 @@ def _validate_version(version: str) -> None:
         raise PublishError(
             code=422,
             error="manifest_validation_failed",
-            message=(
-                "版本号格式错误，必须为 <主版本号>.<次版本号>.<修订号>，"
-                "例如 1.0.0、1.0.1（不应有 v 前缀）"
-            ),
+            message=("版本号格式错误，必须为 <主版本号>.<次版本号>.<修订号>，" "例如 1.0.0、1.0.1（不应有 v 前缀）"),
         )
 
 
@@ -119,17 +111,13 @@ def _render_cumulative_changelog_file(versions: list[MarketAssetVersionDB]) -> s
 def _is_uk_publisher_name_error(exc: IntegrityError) -> bool:
     msg = str(getattr(exc, "orig", None) or exc)
     low = msg.lower()
-    return "uk_publisher_name" in low or (
-        "unique" in low and "publisher_id" in low and "name" in low
-    )
+    return "uk_publisher_name" in low or ("unique" in low and "publisher_id" in low and "name" in low)
 
 
 def _is_uk_asset_version_error(exc: IntegrityError) -> bool:
     msg = str(getattr(exc, "orig", None) or exc)
     low = msg.lower()
-    return "uk_asset_version" in low or (
-        "unique" in low and "asset_id" in low and "version" in low
-    )
+    return "uk_asset_version" in low or ("unique" in low and "asset_id" in low and "version" in low)
 
 
 def publish(
@@ -176,6 +164,7 @@ def publish(
         )
 
     meta = extract_plugin_metadata(content)
+    content_size = len(content)
     name = (meta["name"] or "").strip()
     display_name = (meta.get("display_name") or "").strip()
     manifest_version = (meta["version"] or "").strip()
@@ -288,7 +277,7 @@ def publish(
     upload_result = storage.upload_bytes(
         content,
         zip_key,
-        metadata={"sha256": zip_sha256, "size": str(len(content))},
+        metadata={"sha256": zip_sha256, "size": str(content_size)},
     )
     if not upload_result.get("success"):
         raise PublishError(
@@ -534,7 +523,7 @@ def _key_from_object_uri(storage: Any, uri_or_key: str | None) -> str | None:
         path = (p.path or "").lstrip("/")
         bucket = getattr(getattr(storage, "config", None), "bucket_name", None)
         if bucket and path.startswith(f"{bucket}/"):
-            return path[len(bucket) + 1:]
+            return path[len(bucket) + 1 :]
         return path
     except Exception:
         return None
