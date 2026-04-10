@@ -31,6 +31,13 @@
     "tabs": {
       "market": "Plugin Market"
     },
+    "marketTab": {
+      "plugin": "Plugins",
+      "skill": "Skills"
+    },
+    "segmentedTabsAria": "Switch between plugins and skills in the marketplace",
+    "noMatchingSkill": "No matching skills",
+    "noMatchingSkillDescription": "Try other keywords, or switch to the Plugins tab",
     "tableView": {
       "columns": {
         "plugin": "Plugin",
@@ -79,6 +86,7 @@
       "tools": "Tools",
       "mcpStdio": "MCP Stdio",
       "restfulApi": "RESTful API",
+      "skill": "Skill",
       "unknown": "Unknown plugin type: {{type}}"
     },
     "detail": {
@@ -106,11 +114,18 @@
   "profile": {
     "title": "My profile",
     "subtitle": "Plugins you published",
+    "tabPlugins": "My plugins",
+    "tabSkills": "My skills",
+    "segmentedTabsAria": "Switch between published plugins and skills",
+    "subtitlePlugins": "Entries where plugin_type is not \"skill\"",
+    "subtitleSkills": "Entries where plugin_type is \"skill\"",
     "toolbarLink": "My profile",
     "backToMarket": "Back to marketplace",
     "backToList": "Back to my plugins",
     "redirecting": "Redirecting…",
     "empty": "No published plugins yet, or this page is empty.",
+    "emptyPlugins": "No published plugins yet, or this page is empty.",
+    "emptySkills": "No published skills yet, or this page is empty.",
     "table": {
       "name": "Plugin",
       "action": "Actions"
@@ -135,25 +150,34 @@
     "deleteConfirmAction": "Delete",
     "deleteFailed": "Delete failed. Please try again later.",
     "noDetail": "Could not load plugin details.",
-    "publishEntry": "Publish plugin"
+    "publishEntry": "Publish plugin",
+    "publishPlugin": "Publish plugin",
+    "publishSkill": "Publish skill"
   },
   "publish": {
     "title": "Publish plugin",
+    "titleSkill": "Publish skill",
     "backToProfile": "Back to profile",
     "intro": "Fill in the template, zip it, then upload. The SHA-256 checksum is computed in the browser for the selected file—no manual entry.",
+    "introSkill": "Fill in the skill template, zip it, then upload. The checksum is computed automatically.",
     "downloadTemplate": "Download template",
+    "downloadTemplateSkill": "Download skill template",
     "templateFetching": "Getting download link…",
     "templateDownloadFailed": "Could not get the template download link. Try again or contact an admin.",
-    "templateHint": "Secure download from object storage; edit as needed, then zip and upload.",
+    "templateHint": "Download the template zip; edit as needed, then zip and upload.",
     "zipLabel": "Plugin package (.zip)",
+    "zipLabelSkill": "Skill package (.zip)",
     "checksumLabel": "SHA-256 checksum",
     "checksumHint": "Computed automatically after you pick a file (sent as X-Checksum-SHA256). Re-select the file if you change the zip.",
     "checksumPlaceholder": "64-char lowercase hex appears after you choose a zip",
     "hashing": "Computing checksum…",
     "hashFailed": "Could not compute checksum. Try another file or browser.",
     "fieldPluginId": "Link to existing plugin (optional)",
+    "fieldPluginIdSkill": "Link to existing skill (optional)",
     "fieldPluginIdHelp": "Choose “New plugin” for a first publish (plugin_id assigned by the server). Pick a listed plugin to publish a new version of it.",
+    "fieldPluginIdHelpSkill": "Choose “New skill” for a first publish. Pick a listed skill to publish a new version.",
     "pluginIdNewOption": "New plugin (first publish)",
+    "pluginIdNewOptionSkill": "New skill (first publish)",
     "pluginListLoading": "Loading your published plugins…",
     "fieldVersion": "Version (optional)",
     "fieldVersionHelp": "e.g. 1.0.0; if empty, the version from the package is used.",
