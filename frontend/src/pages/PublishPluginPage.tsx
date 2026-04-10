@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Download } from 'lucide-react'
 import {
   Button,
@@ -29,6 +29,8 @@ const SUCCESS_REDIRECT_MS = 2200
 export default function PublishPluginPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const isSkillPublish = searchParams.get('kind') === 'skill'
   const { user, isAuthenticated, logout } = useGitCodeAuth()
 
   const [file, setFile] = useState<File | null>(null)
@@ -48,13 +50,19 @@ export default function PublishPluginPage() {
 
   useEffect(() => {
     if (isAuthenticated) return
-    setPostLoginRedirect('/profile/publish')
+    setPostLoginRedirect(isSkillPublish ? '/profile/publish?kind=skill' : '/profile/publish')
     navigate('/login', { replace: true })
-  }, [isAuthenticated, navigate])
+  }, [isAuthenticated, isSkillPublish, navigate])
 
   const { data: myPluginsRes, isLoading: myPluginsLoading } = useQuery(
-    ['publish-my-plugins', user?.id],
-    () => getPlugins({ publisher_id: user!.id, page: 1, page_size: 100 }),
+    ['publish-my-plugins', user?.id, isSkillPublish],
+    () =>
+      getPlugins({
+        publisher_id: user!.id,
+        page: 1,
+        page_size: 100,
+        ...(isSkillPublish ? { plugin_type: 'skill' } : { plugin_type_exclude: 'skill' }),
+      }),
     { enabled: Boolean(isAuthenticated && user?.id) },
   )
 
@@ -153,7 +161,9 @@ export default function PublishPluginPage() {
     setTemplateError('')
     setTemplateBusy(true)
     try {
-      const { download_url: url } = await getPublishTemplatePresigned()
+      const { download_url: url } = await getPublishTemplatePresigned({
+        kind: isSkillPublish ? 'skill' : 'plugin',
+      })
       window.location.assign(url)
     } catch (err) {
       setTemplateError(err instanceof Error ? err.message : t('publish.templateDownloadFailed'))
@@ -176,7 +186,7 @@ export default function PublishPluginPage() {
               {t('publish.backToProfile')}
             </Link>
             <Typography variant="h6" className="truncate font-bold text-slate-900">
-              {t('publish.title')}
+              {isSkillPublish ? t('publish.titleSkill') : t('publish.title')}
             </Typography>
           </div>
           <UserAccountMenu
@@ -198,7 +208,7 @@ export default function PublishPluginPage() {
 
       <main className="relative z-10 mx-auto w-full max-w-3xl flex-1 px-4 py-6">
         <Typography variant="body2" className="mb-4 text-slate-600">
-          {t('publish.intro')}
+          {isSkillPublish ? t('publish.introSkill') : t('publish.intro')}
         </Typography>
 
         <div className="mb-6 flex flex-wrap items-center gap-3">
@@ -210,7 +220,11 @@ export default function PublishPluginPage() {
             startIcon={<Download className="h-4 w-4" />}
             sx={{ textTransform: 'none' }}
           >
-            {templateBusy ? t('publish.templateFetching') : t('publish.downloadTemplate')}
+            {templateBusy
+              ? t('publish.templateFetching')
+              : isSkillPublish
+                ? t('publish.downloadTemplateSkill')
+                : t('publish.downloadTemplate')}
           </Button>
           <Typography variant="caption" className="max-w-md text-slate-500">
             {t('publish.templateHint')}
@@ -234,7 +248,7 @@ export default function PublishPluginPage() {
         <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-slate-200/80 bg-white/95 p-6 shadow-sm">
           <div>
             <Typography variant="subtitle2" className="mb-1 font-semibold text-slate-900">
-              {t('publish.zipLabel')}
+              {isSkillPublish ? t('publish.zipLabelSkill') : t('publish.zipLabel')}
             </Typography>
             <input
               key={fileInputKey}
@@ -273,16 +287,18 @@ export default function PublishPluginPage() {
 
           <FormControl fullWidth size="small" variant="outlined">
             <InputLabel id="publish-plugin-id-label" shrink>
-              {t('publish.fieldPluginId')}
+              {isSkillPublish ? t('publish.fieldPluginIdSkill') : t('publish.fieldPluginId')}
             </InputLabel>
             <Select
               labelId="publish-plugin-id-label"
-              label={t('publish.fieldPluginId')}
+              label={isSkillPublish ? t('publish.fieldPluginIdSkill') : t('publish.fieldPluginId')}
               value={pluginId}
               onChange={e => setPluginId(String(e.target.value))}
               displayEmpty
               notched
-              inputProps={{ 'aria-label': t('publish.fieldPluginId') }}
+              inputProps={{
+                'aria-label': isSkillPublish ? t('publish.fieldPluginIdSkill') : t('publish.fieldPluginId'),
+              }}
               renderValue={selected => {
                 if (!selected) return t('publish.pluginIdNewOption')
                 const row = myPlugins.find(p => p.asset_id === selected)
@@ -293,7 +309,9 @@ export default function PublishPluginPage() {
                 return `${title} (${pkgName})`
               }}
             >
-              <MenuItem value="">{t('publish.pluginIdNewOption')}</MenuItem>
+              <MenuItem value="">
+                {isSkillPublish ? t('publish.pluginIdNewOptionSkill') : t('publish.pluginIdNewOption')}
+              </MenuItem>
               {myPlugins.map(p => {
                 const title = p.display_name || p.displayName || p.name
                 const pkgName = p.name?.trim() || '—'
@@ -310,7 +328,9 @@ export default function PublishPluginPage() {
                 {t('publish.pluginListLoading')}
               </FormHelperText>
             ) : (
-              <FormHelperText>{t('publish.fieldPluginIdHelp')}</FormHelperText>
+              <FormHelperText>
+                {isSkillPublish ? t('publish.fieldPluginIdHelpSkill') : t('publish.fieldPluginIdHelp')}
+              </FormHelperText>
             )}
           </FormControl>
           <TextField
