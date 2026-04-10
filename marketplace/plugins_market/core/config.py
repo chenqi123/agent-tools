@@ -63,6 +63,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("MARKET_GITCODE_OAUTH_TOKEN_URL", "GITCODE_OAUTH_TOKEN_URL"),
     )
 
+<<<<<<< HEAD
     # 发布页「下载模板」zip：桶内对象 Key（私有桶）；为空则 GET /plugins/publish-template 返回 503
     plugin_template_object_key: str = Field(
         default="",
@@ -79,6 +80,15 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices(
             "MARKET_PLUGIN_TEMPLATE_PRESIGNED_EXPIRES",
             "PLUGIN_TEMPLATE_PRESIGNED_EXPIRES",
+=======
+    # skill-import：单进程滑动窗口限流（每分钟请求数，0 关闭）；多 worker 时各进程独立计数
+    skill_import_rate_limit_per_minute: int = Field(
+        default=30,
+        ge=0,
+        validation_alias=AliasChoices(
+            "MARKET_SKILL_IMPORT_RATE_LIMIT_PER_MINUTE",
+            "SKILL_IMPORT_RATE_LIMIT_PER_MINUTE",
+>>>>>>> 226410f (feat: local import skills)
         ),
     )
 

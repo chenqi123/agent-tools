@@ -40,6 +40,7 @@ class AssetVersionCreate(BaseModel):
     changelog: Optional[str] = None
     status: str = "ACTIVE"
     file_path: Optional[str] = None
+    artifact_sha256: Optional[str] = None
 
 
 class PluginPublishResult(BaseModel):
@@ -51,6 +52,29 @@ class PluginPublishResult(BaseModel):
     status: str
     published_at: str
     storage_url: str
+
+
+class SkillImportItemResult(BaseModel):
+    """单条 skill 导入结果。"""
+
+    entry: str
+    status: Literal["ok", "error"]
+    plugin_id: Optional[str] = None
+    name: Optional[str] = None
+    version: Optional[str] = None
+    error: Optional[str] = None
+    message: Optional[str] = None
+
+
+class SkillImportSummary(BaseModel):
+    total: int
+    ok: int
+    failed: int
+
+
+class SkillImportResponse(BaseModel):
+    summary: SkillImportSummary
+    results: list[SkillImportItemResult]
 
 
 # ----- DELETE /api/v1/plugins/{asset_id}/versions/{version} -----
@@ -99,6 +123,7 @@ class PluginDownloadData(BaseModel):
     version: str
     file_size: int
     checksum_sha256: str
+
 
 PLUGIN_ORDER_BY_OPTIONS = ("install_count", "like_count", "create_time", "update_time", "review_count")
 
