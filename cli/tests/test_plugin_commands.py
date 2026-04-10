@@ -11,9 +11,11 @@ import yaml
 from openjiuwen_plugin.main import main
 from openjiuwen_plugin.market import (
     PublishError,
+    _upload_error_detail,
     download_artifact_zip,
     get_plugin_version_detail,
     search_plugins,
+    upload_plugin,
 )
 from openjiuwen_plugin.plugin import info_plugin, init_plugin, install_plugin_from_zip, pack_plugin, validate_plugin
 from openjiuwen_plugin.schemas import (
@@ -211,26 +213,21 @@ def another_tool() -> dict:
             result = validate_plugin(plugin_root)
             self.assertTrue(result.ok, msg=f"errors: {result.errors}")
 
-    def test_install_mcp_stdio_calls_pip_install_dot(self) -> None:
+    def test_install_mcp_stdio_skips_pip_copies_bundle_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             plugin_root = init_plugin("demo-mcp", Path(tmp), plugin_type="mcp-stdio")
             out_dir = Path(tmp) / "out"
             zip_path = pack_plugin(plugin_root, out_dir)
             inst = Path(tmp) / "install_root"
 
-            # 避免真实 pip 安装（网络/环境不稳定）；验证分支选择与命令参数
             with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
                 m_run.return_value = None
                 installed_root = install_plugin_from_zip(zip_path, extract_dir=inst)
 
             self.assertTrue((installed_root / "plugin.yaml").exists())
-            self.assertEqual(m_run.call_count, 1)
-            pip_cmd = m_run.call_args[0][0]
-            self.assertIn("-m", pip_cmd)
-            self.assertIn("pip", pip_cmd)
-            self.assertEqual(pip_cmd[-1], ".")
+            m_run.assert_not_called()
 
-    def test_install_restful_api_calls_pip_install_dot(self) -> None:
+    def test_install_restful_api_skips_pip_copies_bundle_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             plugin_root = init_plugin("demo-api", Path(tmp), plugin_type="restful-api")
             out_dir = Path(tmp) / "out"
@@ -242,14 +239,10 @@ def another_tool() -> dict:
                 installed_root = install_plugin_from_zip(zip_path, extract_dir=inst)
 
             self.assertTrue((installed_root / "plugin.yaml").exists())
-            self.assertEqual(m_run.call_count, 1)
-            pip_cmd = m_run.call_args[0][0]
-            self.assertIn("-m", pip_cmd)
-            self.assertIn("pip", pip_cmd)
-            self.assertEqual(pip_cmd[-1], ".")
+            m_run.assert_not_called()
 
     def test_install_tools_wheel_only_zip_calls_pip_install_whl(self) -> None:
-        """tools 发布包仅含 dist/*.whl 时，install 应直接安装 wheel。"""
+        """tools 发布包仅含 dist/*.whl 时，install 应对包目录使用 pip --prefix 安装 wheel。"""
         with tempfile.TemporaryDirectory() as tmp:
             plugin_root = init_plugin("demo-wheel", Path(tmp), plugin_type="tools")
             out_dir = Path(tmp) / "out"
@@ -265,6 +258,31 @@ def another_tool() -> dict:
             pip_cmd = m_run.call_args[0][0]
             self.assertIn("-m", pip_cmd)
             self.assertIn("pip", pip_cmd)
+            self.assertIn("--prefix", pip_cmd)
+            i = pip_cmd.index("--prefix")
+            self.assertEqual(Path(pip_cmd[i + 1]), installed_root.resolve())
+            self.assertTrue(any(str(x).endswith(".whl") for x in pip_cmd))
+
+    def test_install_tools_without_bundle_prefix_skips_pip_prefix_flag(self) -> None:
+        """tools + tools_wheels_use_bundle_prefix=False 时 pip 不带 --prefix，装进当前环境。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_root = init_plugin("demo-local", Path(tmp), plugin_type="tools")
+            out_dir = Path(tmp) / "out"
+            zip_path = pack_plugin(plugin_root, out_dir)
+            inst = Path(tmp) / "install_root"
+
+            with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
+                m_run.return_value = None
+                installed_root = install_plugin_from_zip(
+                    zip_path,
+                    extract_dir=inst,
+                    tools_wheels_use_bundle_prefix=False,
+                )
+
+            self.assertTrue((installed_root / "dist").exists())
+            self.assertEqual(m_run.call_count, 1)
+            pip_cmd = m_run.call_args[0][0]
+            self.assertNotIn("--prefix", pip_cmd)
             self.assertTrue(any(str(x).endswith(".whl") for x in pip_cmd))
 
     def test_info_reads_readme_local(self) -> None:
@@ -342,6 +360,25 @@ def another_tool() -> dict:
             self.assertEqual(detail.asset_id, "demo-id")
             self.assertEqual(detail.version, "1.0.0")
             self.assertEqual(detail.display_name, "")
+
+    def test_get_plugin_version_detail_404_uses_fastapi_detail(self) -> None:
+        with patch("openjiuwen_plugin.market.requests.get") as m:
+            m.return_value.status_code = 404
+            m.return_value.headers = {"content-type": "application/json"}
+            m.return_value.json.return_value = {"detail": "Asset not found"}
+            with self.assertRaises(FileNotFoundError) as ctx:
+                get_plugin_version_detail("http://127.0.0.1:8100", "demo-id", "1.0.0")
+            self.assertIn("Asset not found", str(ctx.exception))
+
+    def test_get_plugin_version_detail_404_non_api_body_is_runtime_error(self) -> None:
+        """错误端口上若有服务返回 HTML 404，不应误报成「版本不存在」。"""
+        with patch("openjiuwen_plugin.market.requests.get") as m:
+            m.return_value.status_code = 404
+            m.return_value.headers = {"content-type": "text/html"}
+            m.return_value.text = "<html>Not Found</html>"
+            with self.assertRaises(RuntimeError) as ctx:
+                get_plugin_version_detail("http://127.0.0.1:9999", "demo-id", "1.0.0")
+            self.assertIn("check --market-url", str(ctx.exception))
 
     def test_publish_with_system_token(self) -> None:
         """publish 使用 --system-token 时应走 X-System-Token 路径。"""
@@ -524,6 +561,35 @@ def another_tool() -> dict:
             self.assertTrue(info.verified)
             self.assertEqual(info.actual_checksum_sha256, digest)
             self.assertEqual(m_get.call_count, 2)
+
+    def test_download_artifact_zip_includes_version_query(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "plugin.zip"
+            zip_bytes = (
+                b"PK\x03\x04\x14\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            )
+            import hashlib
+
+            digest = hashlib.sha256(zip_bytes).hexdigest()
+            meta_resp = SimpleNamespace(
+                ok=True,
+                status_code=200,
+                headers={"content-type": "application/json"},
+                json=lambda: {"data": {"download_url": "http://download.local/plugin.zip", "checksum_sha256": digest}},
+                text="",
+            )
+            file_resp = SimpleNamespace(
+                ok=True,
+                status_code=200,
+                headers={"content-type": "application/zip"},
+                iter_content=lambda chunk_size=0: [zip_bytes],
+                text="",
+            )
+            with patch("openjiuwen_plugin.market.requests.get", side_effect=[meta_resp, file_resp]) as m_get:
+                download_artifact_zip("http://market.local", "asset-1", out, version="0.0.2")
+            first_url = m_get.call_args_list[0][0][0]
+            self.assertIn("version=0.0.2", first_url)
 
     def test_download_artifact_zip_checksum_mismatch_raises(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -863,6 +929,74 @@ def another_tool() -> dict:
                 )
                 m.assert_not_called()
         self.assertEqual(code, 1)
+
+    def test_upload_plugin_sends_version_desc_in_multipart(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as f:
+            f.write(b"PK\x03\x04" + b"\x00" * 26)
+            zpath = Path(f.name)
+        try:
+            req = PublishRequest(
+                zip_path=zpath,
+                checksum_sha256="a" * 64,
+                version_desc="my changelog line",
+                force=False,
+            )
+            with patch("openjiuwen_plugin.market.requests.post") as m:
+                m.return_value.status_code = 200
+                m.return_value.headers = {"content-type": "application/json"}
+                m.return_value.json.return_value = {
+                    "code": 200,
+                    "message": "ok",
+                    "data": {
+                        "plugin_id": "pid",
+                        "name": "n",
+                        "version": "0.0.1",
+                        "status": "PUBLISHED",
+                    },
+                }
+                upload_plugin("http://localhost:9000", "user-tok", None, req)
+            data = m.call_args[1]["data"]
+            self.assertEqual(data.get("version_desc"), "my changelog line")
+            self.assertEqual(data.get("force"), "false")
+        finally:
+            zpath.unlink(missing_ok=True)
+
+    def test_upload_error_detail_nested_publish_error_payload(self) -> None:
+        r = SimpleNamespace(
+            status_code=401,
+            headers={"content-type": "application/json"},
+            text="",
+        )
+
+        def _json() -> dict:
+            return {
+                "detail": {
+                    "code": 401,
+                    "data": None,
+                    "error": "permission_denied",
+                    "message": "Invalid X-System-Token",
+                }
+            }
+
+        r.json = _json
+        self.assertEqual(_upload_error_detail(r), "Invalid X-System-Token")
+
+    def test_validate_tools_missing_tools_json_single_message(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = init_plugin("one-schema-err", Path(tmp))
+            (root / "schemas" / "tools.json").unlink()
+            result = validate_plugin(root)
+            self.assertFalse(result.ok)
+            self.assertTrue(any("missing required entry: schemas/tools.json" in e for e in result.errors))
+            self.assertFalse(any("tools schema file not found" in e for e in result.errors))
+
+    def test_validate_tools_missing_pyproject(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = init_plugin("no-toml", Path(tmp))
+            (root / "pyproject.toml").unlink()
+            result = validate_plugin(root)
+            self.assertFalse(result.ok)
+            self.assertTrue(any("missing required entry: pyproject.toml" in e for e in result.errors))
 
 
 if __name__ == "__main__":

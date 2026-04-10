@@ -149,9 +149,12 @@ class PluginListQuery(BaseModel):
     page: int = Field(1, ge=1, description="页码")
     page_size: int = Field(20, ge=1, le=100, description="每页条数")
     asset_id: Optional[str] = Field(None, description="资产 ID")
-    asset_type: Optional[str] = Field(None, description="资产类型")
+    asset_type: Optional[str] = Field(
+        None,
+        description="资产类型（当前列表接口以 plugin 为主；后续可扩展如 workflow 等，以服务端为准）",
+    )
     publisher_id: Optional[str] = Field(None, description="发布者 ID")
-    publisher_name: Optional[str] = Field(None, description="发布者名称（模糊）")
+    publisher_name: Optional[str] = Field(None, description="发布者展示名（模糊匹配，ILIKE %关键词%，大小写不敏感）")
     plugin_type: Optional[str] = Field(None, description="插件类型（精确匹配）")
     search_keyword: Optional[str] = Field(
         None, description="关键词（对 name/display_name/short_desc/detail_desc 模糊）"

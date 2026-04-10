@@ -1,6 +1,7 @@
 """Market API client: search, delete, upload. Depends on market providing corresponding APIs."""
 from __future__ import annotations
 
+import json
 import logging
 import hashlib
 import time
@@ -36,36 +37,98 @@ class PublishError(Exception):
         super().__init__(f"{detail} (status={status_code})")
 
 
-def _upload_error_detail(resp: Response) -> str:
-    """Extract readable information from market error response."""
+def _fastapi_error_detail_from_response(resp: Response) -> str | None:
+    """
+    Parse FastAPI-style ``{"detail": "..."}`` or validation error list from JSON body.
+    Returns None if body is not JSON or has no usable detail (e.g. HTML 404 from wrong server).
+    """
+    ct = (resp.headers.get("content-type") or "").lower()
+    if "application/json" not in ct:
+        return None
     try:
         j = resp.json()
-        if not isinstance(j, dict):
-            return resp.text or f"HTTP {resp.status_code}"
-        for key in ("message", "detail"):
-            val = j.get(key)
-            if val is None:
-                continue
-            if isinstance(val, str) and val.strip():
-                return val
-            if isinstance(val, dict):
-                msg = val.get("message")
-                err = val.get("error")
-                msg_ok = isinstance(msg, str) and msg.strip()
-                err_ok = isinstance(err, str) and err.strip()
-                if msg_ok and err_ok:
-                    return f"{err}: {msg}"
-                if msg_ok:
-                    return msg
-                if err_ok:
-                    return err
-            if isinstance(val, list) and val:
-                return "; ".join(str(x) for x in val)
-        if j.get("error"):
-            return str(j["error"])
+    except Exception:
+        return None
+    if not isinstance(j, dict):
+        return None
+    d = j.get("detail")
+    if isinstance(d, str) and d.strip():
+        return d.strip()
+    if isinstance(d, list):
+        parts: list[str] = []
+        for item in d:
+            if isinstance(item, dict):
+                m = item.get("msg")
+                if isinstance(m, str) and m.strip():
+                    parts.append(m.strip())
+        if parts:
+            return "; ".join(parts)
+    return None
+
+
+def _humanize_market_error_payload(j: Any) -> str | None:
+    """Turn market JSON error body into one line for CLI (handles nested ``detail`` dict)."""
+    if isinstance(j, str) and j.strip():
+        s = j.strip()
+        if s.startswith("{") and '"message"' in s:
+            try:
+                return _humanize_market_error_payload(json.loads(s))
+            except Exception:
+                return s
+        return s
+    if not isinstance(j, dict):
+        return None
+    m = j.get("message")
+    if isinstance(m, str) and m.strip():
+        return m.strip()
+    d = j.get("detail")
+    if isinstance(d, str) and d.strip():
+        return _humanize_market_error_payload(d.strip())
+    if isinstance(d, list) and d:
+        parts: list[str] = []
+        for item in d:
+            if isinstance(item, dict) and isinstance(item.get("msg"), str):
+                parts.append(str(item["msg"]).strip())
+        if parts:
+            return "; ".join(parts)
+    if isinstance(d, dict):
+        msg = d.get("message")
+        err = d.get("error")
+        if isinstance(msg, str) and msg.strip():
+            return msg.strip()
+        if isinstance(err, str) and err.strip():
+            return err.strip()
+    e = j.get("error")
+    if isinstance(e, str) and e.strip():
+        return e.strip()
+    return None
+
+
+def _upload_error_detail(resp: Response) -> str:
+    """Extract readable information from market error response."""
+    status = resp.status_code
+    ct = (resp.headers.get("content-type") or "").lower()
+    if status == 404 and "application/json" not in ct:
+        prev = (resp.text or "")[:240].replace("\n", " ").strip()
+        return (
+            f"HTTP 404 from market URL (wrong host/port/path or not the marketplace API). "
+            f"Check --market-url / OPENJIUWEN_MARKET_URL. Preview: {prev!r}"
+        )
+    try:
+        j = resp.json()
     except Exception as exc:
-        return resp.text or f"HTTP {resp.status_code} (failed to parse error body: {exc})"
-    return resp.text or f"HTTP {resp.status_code}"
+        body = (resp.text or "").strip()
+        if body:
+            return body if len(body) < 800 else f"HTTP {status} (long non-JSON body)"
+        return f"HTTP {status} (failed to parse error body: {exc})"
+
+    if isinstance(j, dict):
+        human = _humanize_market_error_payload(j)
+        if human:
+            return human
+    if not isinstance(j, dict):
+        return (resp.text or "").strip() or f"HTTP {status}"
+    return (resp.text or "").strip() or f"HTTP {status}"
 
 
 def _parse_json_body(resp: Response, *, err_prefix: str = "response") -> dict[str, Any]:
@@ -201,20 +264,26 @@ def upload_plugin(
         headers["X-System-Token"] = system_token.strip()
     else:
         headers["Authorization"] = f"Bearer {user_token.strip()}"
-    data = {"force": "true" if req.force else "false"}
+    # 始终带上 version_desc 字段，避免部分网关/框架对「缺省 multipart 字段」处理与 FastAPI 不一致
+    data: dict[str, str] = {
+        "force": "true" if req.force else "false",
+        "version_desc": req.version_desc if req.version_desc is not None else "",
+    }
     if req.plugin_id is not None:
-        data["plugin_id"] = req.plugin_id
+        data["plugin_id"] = str(req.plugin_id)
     if req.plugin_version is not None:
-        data["plugin_version"] = req.plugin_version
-    if req.version_desc is not None:
-        data["version_desc"] = req.version_desc
+        data["plugin_version"] = str(req.plugin_version)
 
     with open(req.zip_path, "rb") as f:
         files = {"file": (req.zip_path.name, f, "application/zip")}
         try:
             resp = requests.post(url, data=data, files=files, headers=headers, timeout=60)
         except requests.RequestException as e:
-            raise PublishError(0, f"network error: {e}") from e
+            raise PublishError(
+                0,
+                f"market request failed for {base!r} (--market-url / OPENJIUWEN_MARKET_URL; "
+                f"check URL format, network, TLS, timeouts): {e}",
+            ) from e
 
     if not resp.ok:
         detail = _upload_error_detail(resp)
@@ -262,7 +331,11 @@ def skill_import_upload(
         try:
             resp = requests.post(url, data=data, files=files, headers=headers, timeout=timeout_sec)
         except requests.RequestException as e:
-            raise PublishError(0, f"network error: {e}") from e
+            raise PublishError(
+                0,
+                f"market request failed for {base!r} (--market-url / OPENJIUWEN_MARKET_URL; "
+                f"check URL format, network, TLS, timeouts): {e}",
+            ) from e
 
     if not resp.ok:
         detail = _upload_error_detail(resp)
@@ -288,9 +361,19 @@ def get_plugin_version_detail(
     try:
         resp = _request_with_retry(requests.get, url, timeout=30)
     except requests.RequestException as e:
-        raise RuntimeError(f"request failed: {e}") from e
+        raise RuntimeError(
+            f"market request failed for {base!r} (--market-url / OPENJIUWEN_MARKET_URL; "
+            f"check URL format, network, TLS, timeouts): {e}"
+        ) from e
     if resp.status_code == 404:
-        raise FileNotFoundError(f"plugin version not found: asset_id={asset_id!r} version={version!r}")
+        api_msg = _fastapi_error_detail_from_response(resp)
+        if api_msg:
+            raise FileNotFoundError(f"{api_msg} (asset_id={asset_id!r} version={version!r})")
+        preview = (resp.text or "")[:280].replace("\n", " ").strip()
+        raise RuntimeError(
+            "HTTP 404 from market URL, but the response is not a plugin marketplace JSON error "
+            f"(check --market-url: host, port, base path). Preview: {preview!r}"
+        )
     resp.raise_for_status()
     payload = _parse_json_body(resp)
     return _parse_data_as(payload, PluginVersionDetail)
@@ -355,7 +438,10 @@ def search_plugins(
     try:
         resp = _request_with_retry(requests.get, url, params=params, timeout=30)
     except requests.RequestException as e:
-        raise RuntimeError(f"request failed: {e}") from e
+        raise RuntimeError(
+            f"market request failed for {base!r} (--market-url / OPENJIUWEN_MARKET_URL; "
+            f"check URL format, network, TLS, timeouts): {e}"
+        ) from e
     if resp.status_code == 404:
         return PluginListResponse(page=q.page, page_size=q.page_size, total=0, items=[])
     resp.raise_for_status()
@@ -402,7 +488,10 @@ def delete_plugin(
     try:
         resp = requests.delete(url, headers=headers, timeout=60)
     except requests.RequestException as e:
-        raise RuntimeError(f"request failed: {e}") from e
+        raise RuntimeError(
+            f"market request failed for {base!r} (--market-url / OPENJIUWEN_MARKET_URL; "
+            f"check URL format, network, TLS, timeouts): {e}"
+        ) from e
     if not resp.ok:
         raise RuntimeError(_upload_error_detail(resp))
     logger.info("deleted: asset_id=%s version=%s", asset_id, ver_seg)
@@ -419,10 +508,13 @@ def download_artifact_zip(
     market_url: str,
     asset_id: str,
     dest_path: Path,
+    *,
+    version: str | None = None,
 ) -> DownloadArtifactResult:
     """
-    First call GET /api/v1/artifacts/{asset_id} to get download information (download_url/checksum),
-    then download zip to ``dest_path``, and perform integrity check when the server provides checksum_sha256.
+    First call GET /api/v1/artifacts/{asset_id} (optional ``?version=``) to get download information
+    (download_url/checksum), then download zip to ``dest_path``, and perform integrity check when the
+    server provides checksum_sha256. Omit ``version`` to use the server's default (typically latest).
 
     Return value example:
     {
@@ -435,6 +527,9 @@ def download_artifact_zip(
     base = market_url.rstrip("/")
     aid_seg = urllib.parse.quote(asset_id.strip(), safe="")
     metadata_url = f"{base}/api/v1/artifacts/{aid_seg}"
+    ver = (version or "").strip()
+    if ver:
+        metadata_url = f"{metadata_url}?{urllib.parse.urlencode({'version': ver})}"
 
     try:
         meta_resp = _request_with_retry(requests.get, metadata_url, timeout=30)

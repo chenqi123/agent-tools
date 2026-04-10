@@ -30,6 +30,12 @@ from openjiuwen_plugin.schemas import PublishPluginInput
 logger = get_logger(__name__)
 
 
+def _log_command_error(context: str, exc: BaseException) -> None:
+    """INFO 下只打一行错误；堆栈仅在 DEBUG 输出，避免用户被 traceback 干扰。"""
+    logger.error("%s: %s", context, exc)
+    logger.debug("%s traceback", context, exc_info=True)
+
+
 def _resolve_market_url(args_market_url: str | None, *, err_msg: str) -> str | None:
     market_url = args_market_url or os.getenv("OPENJIUWEN_MARKET_URL")
     if not market_url:
@@ -181,7 +187,7 @@ def handle_info(args) -> int:
         logger.error("%s", e)
         return 1
     except Exception as exc:
-        logger.error("info failed: %s", exc, exc_info=True)
+        _log_command_error("info failed", exc)
         return 1
 
     # 直接按 PluginVersionDetail 字段输出（按 schema 定义顺序）
@@ -236,7 +242,7 @@ def handle_search(args) -> int:
             ver = item.latest_version
             logger.info("  %s  %s  %s", aid, name, ver)
     except Exception as exc:
-        logger.error("search failed: %s", exc, exc_info=True)
+        _log_command_error("search failed", exc)
         return 1
     return 0
 
@@ -269,7 +275,7 @@ def handle_delete(args) -> int:
                 user_token=user_token,
             )
     except Exception as exc:
-        logger.error("delete failed: %s", exc, exc_info=True)
+        _log_command_error("delete failed", exc)
         return 1
     return 0
 
@@ -283,8 +289,7 @@ def handle_install(args) -> int:
         return 1
 
     asset_id = str(args.asset_id).strip()
-    if args.plugin_version:
-        logger.warning("install --version is ignored for artifacts endpoint")
+    plugin_version = (args.plugin_version or "").strip() or None
 
     fd, tmp_name = tempfile.mkstemp(suffix=".zip", prefix="openjiuwen_dl_")
     os.close(fd)
@@ -292,9 +297,13 @@ def handle_install(args) -> int:
     zip_path = own_tmp
 
     extract_root = Path(args.output).resolve() if args.output else Path.cwd().resolve()
-    pip_prefix = Path(args.pip_prefix).resolve() if args.pip_prefix else None
     try:
-        dl_info = download_artifact_zip(market_url, asset_id, zip_path)
+        dl_info = download_artifact_zip(
+            market_url,
+            asset_id,
+            zip_path,
+            version=plugin_version,
+        )
         if dl_info.verified:
             logger.info(
                 "download checksum verified: %s",
@@ -302,20 +311,19 @@ def handle_install(args) -> int:
             )
         else:
             logger.warning("download checksum not provided by server; skip verification")
-        if args.save_zip:
-            save_path = Path(args.save_zip).resolve()
-            save_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(zip_path, save_path)
-            logger.info("saved zip to: %s", save_path)
         installed_root = install_plugin_from_zip(
             zip_path,
             extract_dir=extract_root,
-            pip_prefix=pip_prefix,
             force=args.force,
+            tools_wheels_use_bundle_prefix=args.output is not None,
         )
-        logger.info("plugin installed under: %s", installed_root)
+        logger.info(
+            "install finished (parent dir=%s, bundle=%s)",
+            extract_root,
+            installed_root,
+        )
     except Exception as exc:
-        logger.error("install failed: %s", exc, exc_info=True)
+        _log_command_error("install failed", exc)
         return 1
     finally:
         try:
