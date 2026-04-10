@@ -259,10 +259,20 @@ def _template_filename_from_key(key: str) -> str:
 async def get_publish_template_presigned(
     auth: AuthContext = Depends(require_auth),
     storage=Depends(get_storage_client),
+    kind: Optional[str] = Query(
+        None,
+        description='模板种类：不传或 "plugin" 为插件模板；传 "skill" 为 Skill 模板',
+    ),
 ):
     """为发布页「下载模板」生成私有桶对象的预签名 GET URL（需 Bearer 或 X-System-Token）。"""
     _ = auth
-    key = (settings.plugin_template_object_key or "").strip()
+    use_skill = (kind or "").strip().lower() == "skill"
+    if use_skill:
+        key = (settings.skill_template_object_key or "").strip()
+        unset_msg = "未配置 Skill 发布模板对象路径（MARKET_SKILL_TEMPLATE_OBJECT_KEY）"
+    else:
+        key = (settings.plugin_template_object_key or "").strip()
+        unset_msg = "未配置发布模板对象路径（MARKET_PLUGIN_TEMPLATE_OBJECT_KEY）"
     if not key:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -270,17 +280,12 @@ async def get_publish_template_presigned(
                 "code": 503,
                 "data": None,
                 "error": "template_not_configured",
-                "message": "未配置发布模板对象路径（MARKET_PLUGIN_TEMPLATE_OBJECT_KEY）",
+                "message": unset_msg,
             },
         )
-    exp_arg = settings.plugin_template_presigned_expires
     try:
-        if exp_arg and exp_arg > 0:
-            url = storage.presigned_get_url(key, expires_in=exp_arg)
-            ttl = exp_arg
-        else:
-            url = storage.presigned_get_url(key)
-            ttl = storage.config.presigned_expires_seconds
+        url = storage.presigned_get_url(key)
+        ttl = storage.config.presigned_expires_seconds
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
