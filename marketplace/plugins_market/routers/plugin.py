@@ -155,7 +155,10 @@ class PublishFormOptional:
             description="已存在插件发新版本时必填；首次发布请勿填写，由系统生成 plugin_id",
         ),
         plugin_version: Optional[str] = Form(None),
-        version_desc: Optional[str] = Form(None),
+        version_desc: Optional[str] = Form(
+            None,
+            description="本版本 release notes（落库为 changelog）",
+        ),
         force: bool = Form(False),
     ):
         self.plugin_id = plugin_id.strip() if plugin_id else None

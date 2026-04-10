@@ -77,7 +77,7 @@ CLI **只**读取当前进程可见的环境变量（操作系统用户环境、
 | `OPENJIUWEN_MARKET_URL` | 市场服务**根地址**（不含 `/api/v1/...`），例如 `http://127.0.0.1:8100` |
 | `OPENJIUWEN_USER_TOKEN` | 用户 Bearer Token；用于 `publish` / `delete`（与 `--token` 二选一优先级：命令行优先） |
 | `OPENJIUWEN_SYSTEM_TOKEN` | 系统管理员 Token（请求头 `X-System-Token`）；与 `--system-token` 同理 |
-| `LOG_LEVEL` | 日志级别，默认 `INFO`；调试可设为 `DEBUG` |
+| `LOG_LEVEL` | 根日志级别，默认 `INFO` |
 
 **安全提示**：勿将 Token 写入仓库。`search`、`info`、`install`（下载 zip）对市场侧为**公开接口**，CLI **不会**附带用户鉴权头。
 
@@ -138,6 +138,8 @@ export OPENJIUWEN_USER_TOKEN="<你的 Token>"
 |------|------|------|
 | `path` | 是 | 插件**根目录**（内含 `plugin.yaml` 等） |
 
+**说明**：`validate` **不检查** `pyproject.toml`（**任意** `runtime.type` 均可无该文件而通过结构/契约校验）。**`pack`**：**`tools`** 仍会要求根目录有 `pyproject.toml`，以便执行 `pip wheel`；**`mcp-stdio` / `restful-api`** 为整目录打包，不强制根目录存在 `pyproject.toml`。**`install`**：`tools` 依赖 zip 内 `dist/*.whl`；**`mcp-stdio` / `restful-api`** 若包内无 `pyproject.toml`，仅拷贝落盘并打 **warning**，不会代跑 `pip`。
+
 ### 6.3 `pack` — 打包为 zip
 
 | 参数 | 必填 | 说明 |
@@ -156,9 +158,9 @@ export OPENJIUWEN_USER_TOKEN="<你的 Token>"
 | `--token` | 条件 | 普通用户：`Authorization: Bearer …`。与 `--system-token` **互斥**；可省略并从 `OPENJIUWEN_USER_TOKEN` 读取（命令行优先） |
 | `--system-token` | 条件 | 系统管理员：`X-System-Token`。与 `--token` **互斥**；可省略并从 `OPENJIUWEN_SYSTEM_TOKEN` 读取 |
 | `--market-url` | 条件 | 市场根 URL；未设则用 `OPENJIUWEN_MARKET_URL` |
-| `--plugin-id` | 否 | 插件 ID；首发可省略，后续发版建议带上 |
+| `--plugin-id` | 条件 | **首发勿传**（由市场分配）；**同一插件再次发版必须传**（与包内 `name` 对应的那条资产的 `plugin_id`） |
 | `--plugin-version` | 否 | 覆盖版本号（`x.y.z`，可选 `v` 前缀） |
-| `--version-desc` | 否 | 版本说明 |
+| `--version-desc` | 否 | **本版本的 release notes**（语义上）；市场侧落库/展示为**该版本的 changelog** 字段（与 `plugin.yaml` 的 `description`、插件卡片/详情里的**插件总描述**不是同一字段） |
 | `--force` | 否 | 允许覆盖市场侧已存在的同版本（以服务端策略为准） |
 
 `publish`、`delete` 的用户或系统鉴权须通过 `--token` 或 `OPENJIUWEN_USER_TOKEN`（或 `--system-token` / `OPENJIUWEN_SYSTEM_TOKEN`）；未提供则报错退出。
@@ -184,7 +186,7 @@ export OPENJIUWEN_USER_TOKEN="<你的 Token>"
 | `--type` | 否 | `plugin_type` 精确匹配：`tools` / `mcp-stdio` / `restful-api` / `skill` |
 | `--author` | 否 | 发布者展示名（模糊） |
 | `--asset-id` | 否 | 资产 ID |
-| `--asset-type` | 否 | 资产类型 |
+| `--asset-type` | 否 | 资产类型（**精确匹配**；当前列表以 **`plugin`** 为主，其它取值以后端为准，如后续扩展 `workflow` 等） |
 | `--publisher-id` | 否 | 发布者 ID |
 | `--page` | 否 | 页码，默认 `1` |
 | `--page-size` | 否 | 每页条数，默认 `20`，最大 `100` |
@@ -203,17 +205,33 @@ export OPENJIUWEN_USER_TOKEN="<你的 Token>"
 
 ### 6.8 `install` — 下载并安装
 
-不携带用户鉴权。按 zip 内 `runtime.type`：`skill` 仅复制技能目录，**不**执行 `pip`；其余类型会 `pip install`（`tools` 装 `dist/*.whl`，`mcp-stdio` / `restful-api` 为 `pip install .`）。**不会**自动启动 MCP/REST 服务。
+不携带用户鉴权。具体行为取决于制品 zip 内 **`plugin.yaml` 的 `runtime.type`**，详见下表之后说明。
 
 | 参数 | 必填 | 说明 |
 |------|------|------|
 | `asset_id` | 是 | 市场 `asset_id` |
 | `--market-url` | 条件 | 市场根 URL |
-| `--version` | 否 | 保留参数；当前按 `asset_id` 拉取制品，**可能被忽略**（以命令行提示为准） |
-| `--prefix` | 否 | 传给 `pip install --prefix`；**`skill` 类型忽略** |
-| `-o` / `--output` | 否 | 解压与安装根目录，默认**当前工作目录** |
-| `--save-zip` | 否 | 将下载的 zip **额外**保存到该路径 |
+| `--version` / `-v` | 否 | 语义化版本（如 `1.0.0`）；传给 **`GET /api/v1/artifacts/{asset_id}?version=`**；**省略**则由服务端决定（一般为最新版） |
+| `-o` / `--output` | 否 | 插件包**父目录**（默认当前工作目录）；对 **`tools`** 同时影响 pip 是否使用 `--prefix`，详见下文 |
 | `--force` | 否 | 目标目录已存在时允许覆盖 |
+
+**说明**
+
+**父目录** = **`-o`** 或省略时的**当前工作目录**。对 **`tools` / `mcp-stdio` / `restful-api`**，记 **`<父目录>/<归档根目录名>/`** 为**包目录**（zip 内含 `plugin.yaml` 的那层目录，整包落在此路径）。
+
+**`tools`**
+
+- 在包目录展开内容，用 **`dist/*.whl`** 安装；**`.whl` 通常仍留在 `dist/`**。
+- **未指定 `-o`**：装入**当前解释器**环境（无 `--prefix`），一般可直接 **`import`**。需对**当前工作目录**可写且环境允许安装包（系统 Python 常因权限失败，建议用虚拟环境）。
+- **指定 `-o`**：等价 **`pip install --prefix <包目录>`**，依赖在包内 **`lib/python*/site-packages`**（Windows：**`Lib\site-packages`**），**不**写入当前解释器默认 **site-packages**；其它进程 **`import`** 需将上述路径加入 **`PYTHONPATH`**（或等价配置）。
+
+**`mcp-stdio` / `restful-api`**
+
+仅拷贝至包目录，**不**执行 `pip`；依赖请在该目录自行 **`pip install .`**。不自动启动 MCP / REST 服务。
+
+**`skill`**
+
+复制到 **`<父目录>/<name>/`**，**不**执行 `pip`。`name` 须与技能子目录、`plugin.yaml`、`SKILL.md` frontmatter 一致。
 
 ### 6.9 `skill-import` — 管理员批量导入技能集合包
 
@@ -247,7 +265,10 @@ openjiuwen-plugin publish -f ./out/demo-weather-0.0.1.zip --token <TOKEN> --mark
 openjiuwen-plugin info <asset_id> -v 1.0.0 --market-url $BASE
 openjiuwen-plugin search weather --type tools --page-size 20 --order-by create_time --market-url $BASE
 openjiuwen-plugin install <asset_id> --market-url $BASE
-openjiuwen-plugin install <asset_id> -o ./plugins --save-zip ./cache/p.zip --market-url $BASE
+# 同上：无 -o 时包落在当前目录下子文件夹；tools 会 pip 装进当前 python 环境（建议 venv）
+openjiuwen-plugin install <asset_id> -v 1.0.0 --market-url $BASE
+openjiuwen-plugin install <asset_id> -o ./plugins --market-url $BASE
+# 有 -o：tools 使用 pip --prefix，包装在 ./plugins/<包目录>/ 下，与当前环境隔离
 openjiuwen-plugin delete <asset_id> --version all --token <TOKEN> --market-url $BASE
 ```
 
@@ -264,7 +285,7 @@ openjiuwen-plugin delete <asset_id> --version all --token <TOKEN> --market-url $
 | `main.py` | 入口：日志初始化、解析参数、分发子命令 |
 | `parsers.py` | 各子命令 `argparse` 定义 |
 | `handlers.py` | 子命令业务编排、日志输出、进程退出码 |
-| `plugin.py` | `init` / `validate` / `pack` / `publish` / `install` 等|
+| `plugin.py` | `init` / `validate` / `pack` / `publish` / `install` 落盘与 pip 等 |
 | `market.py` | 对市场 HTTP API 的调用与响应解析 |
 | `schemas/` | 与市场对齐的请求/响应模型（Pydantic） |
 | `logging_config.py` | 控制台日志与敏感信息脱敏 |
@@ -421,5 +442,8 @@ A：在 shell 中为路径加引号，例如 `openjiuwen-plugin validate "D:\My 
 **Q：只执行 `openjiuwen-plugin` 不带子命令会怎样？**  
 A：会打印总帮助并退出（退出码非 0）；查看子命令请用 `openjiuwen-plugin -h` 或 `openjiuwen-plugin <子命令> -h`。
 
-**Q：`LOG_LEVEL=DEBUG` 有什么用？**  
-A：日志更详细；部分底层步骤（如释放 HTTP 连接失败）仅在 DEBUG 下可见。
+**Q：`search` 里关键词含 `*`、`#`、`(` 等异常？**  
+A：多数由 **Shell 先解释** 导致：`*` 会展开为文件名、`#` 起注释、`(` 在 bash 中有语法含义。请对关键词**加引号**，例如 `openjiuwen-plugin search '*'`、`openjiuwen-plugin search '#'`（PowerShell 同理用引号包裹）。
+
+**Q：`publish` 失败时打印一大段 JSON？**  
+A：已改为尽量解析服务端 `message` 并输出**单行可读文案**（如 `Invalid X-System-Token`、版本冲突说明等）。若仍为长文本，请直接查看市场接口返回或本地复现请求排查。

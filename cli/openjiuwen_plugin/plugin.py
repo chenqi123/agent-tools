@@ -297,7 +297,6 @@ def init_plugin(plugin_name: str, base_path: Path, force: bool = False, plugin_t
         ),
         encoding="utf-8",
     )
-    # install_plugin_from_zip 对所有非 tools 类型也需要 pyproject.toml 来执行 `pip install .`
     (plugin_root / "pyproject.toml").write_text(
         _default_pyproject_toml(plugin_name, package_name, plugin_type),
         encoding="utf-8",
@@ -578,23 +577,110 @@ def _find_plugin_root_in_extracted(extract_root: Path) -> Path:
     return found[0].parent
 
 
+def _parse_plugin_yaml_for_install(plugin_root: Path) -> tuple[str, str]:
+    """读取并校验 ``plugin.yaml``，返回 ``(runtime_type, yaml_name)``。"""
+    plugin_yaml = plugin_root / "plugin.yaml"
+    data = yaml.safe_load(plugin_yaml.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("plugin.yaml must be an object")
+    runtime_type = _runtime_type(data)
+    if runtime_type is None:
+        raise ValueError("plugin.yaml runtime.type is missing or not supported")
+    yaml_name = data.get("name")
+    if not isinstance(yaml_name, str):
+        raise ValueError("plugin.yaml name must be a string")
+    return runtime_type, yaml_name
+
+
+def _install_skill_from_staging(
+    plugin_root: Path,
+    yaml_name: str,
+    dest_parent: Path,
+    *,
+    force: bool,
+) -> Path:
+    skill_src = plugin_root / yaml_name
+    if not skill_src.is_dir() or not (skill_src / "SKILL.md").is_file():
+        raise ValueError(f"skill plugin requires directory {yaml_name}/ containing SKILL.md")
+    dest = dest_parent / yaml_name
+    if dest.exists():
+        if not force:
+            raise FileExistsError(
+                f"destination already exists: {dest} (use force=True or --force to overwrite)"
+            )
+        shutil.rmtree(dest)
+    shutil.copytree(skill_src, dest)
+    logger.info("skill files copied to %s (runtime.type=skill; no pip)", dest)
+    return dest
+
+
+def _copy_bundle_to_output(plugin_root: Path, dest_parent: Path, *, force: bool) -> Path:
+    """将插件根目录拷到 ``dest_parent / <staging_root_name>``。"""
+    bundle_dest = dest_parent / plugin_root.name
+    if bundle_dest.exists():
+        if not force:
+            raise FileExistsError(
+                f"destination already exists: {bundle_dest} (use force=True or --force to overwrite)"
+            )
+        shutil.rmtree(bundle_dest)
+    shutil.copytree(plugin_root, bundle_dest)
+    return bundle_dest
+
+
+def _pip_install_tools_wheels(bundle_dest: Path, *, use_bundle_prefix: bool) -> None:
+    """``pip install`` on ``bundle_dest/dist/*.whl``; if ``use_bundle_prefix``, add ``--prefix bundle_dest``."""
+    bd = bundle_dest.resolve()
+    whls = sorted((bd / "dist").glob("*.whl"))
+    if not whls:
+        raise ValueError("tools plugin zip has no dist/*.whl")
+    for w in whls:
+        if w.name.startswith("-"):
+            raise ValueError(f"unsafe wheel filename (starts with '-'): {w.name!r}")
+    wheel_paths = [str(w) for w in whls]
+    cmd: list[str] = [sys.executable, "-m", "pip", "install"]
+    if use_bundle_prefix:
+        cmd.extend(["--prefix", str(bd), "--"])
+    else:
+        cmd.append("--")
+    cmd.extend(wheel_paths)
+    subprocess.run(cmd, check=True)
+
+
+def _log_mcp_restful_bundle_ready(bundle_dest: Path, runtime_type: str) -> None:
+    if (bundle_dest / "pyproject.toml").is_file():
+        logger.info(
+            "plugin bundle copied to %s (runtime.type=%s); pip install was not run — "
+            "run `pip install .` there (or your own workflow) if you need the package installed",
+            bundle_dest,
+            runtime_type,
+        )
+    else:
+        logger.warning(
+            "plugin bundle copied to %s (runtime.type=%s); no pyproject.toml in bundle — "
+            "CLI did not run pip; install dependencies yourself if needed",
+            bundle_dest,
+            runtime_type,
+        )
+
+
 def install_plugin_from_zip(
     zip_path: Path,
     *,
     extract_dir: Path | None = None,
-    pip_prefix: Path | None = None,
     force: bool = False,
+    tools_wheels_use_bundle_prefix: bool = True,
 ) -> Path:
     """
-    Extract zip, validate, and for non-skill types copy plugin directory to ``extract_dir`` and execute pip.
+    解压 zip、校验后按 ``runtime.type`` 落盘。
 
-    - ``extract_dir``: extraction/installation root directory; defaults to current working directory if omitted.
-    - **skill**: only copies ``<plugin.yaml.name>/`` skill directory to ``extract_dir``, does not execute pip;
-      ``pip_prefix`` is ignored.
-    - **tools**: copy entire package to ``extract_dir /<archive_plugin_root_name>/`` then install ``dist/*.whl``.
-    - **mcp-stdio** / **restful-api**: execute ``pip install .`` in the above directory.
+    - ``extract_dir``：插件包父目录，默认当前工作目录。
+    - **skill**：只复制 ``<plugin.yaml.name>/`` 到 ``extract_dir``，不执行 pip。
+    - **tools**：复制整包到 ``extract_dir/<归档根目录名>/``，再对 ``dist/*.whl`` 执行 pip。
+      ``tools_wheels_use_bundle_prefix=True`` 时使用 ``pip install --prefix <包目录>``；
+      ``False`` 时无 ``--prefix``，装入当前 ``sys.executable`` 对应环境（``.whl`` 仍在 ``dist/``）。
+    - **mcp-stdio** / **restful-api**：仅复制整包；不执行 pip，由用户自行 ``pip install .`` 等。
 
-    Returns installation path: skill as ``extract_dir/<name>``, others as ``extract_dir/<archive_plugin_root_name>``.
+    返回路径：skill 为 ``extract_dir/<name>``，其余为 ``extract_dir/<归档根目录名>``。
     """
     zpath = zip_path.resolve()
     if not zpath.is_file():
@@ -615,75 +701,36 @@ def install_plugin_from_zip(
         if result.errors:
             raise ValueError("plugin validation failed: " + "; ".join(result.errors))
 
-        plugin_yaml = plugin_root / "plugin.yaml"
-        data = yaml.safe_load(plugin_yaml.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            raise ValueError("plugin.yaml must be an object")
-        runtime_type = _runtime_type(data)
-        if runtime_type is None:
-            raise ValueError("plugin.yaml runtime.type is missing or not supported")
-        yaml_name = data.get("name")
-        if not isinstance(yaml_name, str):
-            raise ValueError("plugin.yaml name must be a string")
+        runtime_type, yaml_name = _parse_plugin_yaml_for_install(plugin_root)
 
         if runtime_type == "skill":
-            skill_src = plugin_root / yaml_name
-            if not skill_src.is_dir() or not (skill_src / "SKILL.md").is_file():
-                raise ValueError(
-                    f"skill plugin requires directory {yaml_name}/ containing SKILL.md"
-                )
-            dest = dest_parent / yaml_name
-            if dest.exists():
-                if not force:
-                    raise FileExistsError(
-                        f"destination already exists: {dest} (use force=True or --force to overwrite)"
-                    )
-                shutil.rmtree(dest)
-            shutil.copytree(skill_src, dest)
-            logger.info("installed skill at %s (runtime.type=skill)", dest)
-            return dest
+            return _install_skill_from_staging(plugin_root, yaml_name, dest_parent, force=force)
 
-        bundle_dest = dest_parent / plugin_root.name
-        if bundle_dest.exists():
-            if not force:
-                raise FileExistsError(
-                    f"destination already exists: {bundle_dest} (use force=True or --force to overwrite)"
-                )
-            shutil.rmtree(bundle_dest)
-        shutil.copytree(plugin_root, bundle_dest)
-
-        pip_base = [sys.executable, "-m", "pip", "install"]
-        if pip_prefix is not None:
-            pip_base.extend(["--prefix", str(pip_prefix.resolve())])
+        bundle_dest = _copy_bundle_to_output(plugin_root, dest_parent, force=force)
 
         try:
             if runtime_type == "tools":
-                whls = sorted((bundle_dest / "dist").glob("*.whl"))
-                if whls:
-                    # Defend against option-injection via filenames like `-r.whl`.
-                    for w in whls:
-                        if w.name.startswith("-"):
-                            raise ValueError(f"unsafe wheel filename (starts with '-'): {w.name!r}")
-                    subprocess.run(
-                        pip_base + ["--"] + [str(w) for w in whls],
-                        check=True,
+                _pip_install_tools_wheels(bundle_dest, use_bundle_prefix=tools_wheels_use_bundle_prefix)
+                if tools_wheels_use_bundle_prefix:
+                    logger.info(
+                        "tools: bundle at %s; wheels installed with pip --prefix that directory "
+                        "(see lib/.../site-packages under the bundle)",
+                        bundle_dest,
                     )
                 else:
-                    raise ValueError("tools plugin zip has no dist/*.whl")
-            else:
-                if not (bundle_dest / "pyproject.toml").is_file():
-                    raise ValueError(
-                        f"{runtime_type} plugin requires pyproject.toml in plugin root"
+                    logger.info(
+                        "tools: bundle at %s; wheels installed into current Python environment "
+                        "(.whl files remain under %s/dist)",
+                        bundle_dest,
+                        bundle_dest,
                     )
-                subprocess.run(
-                    pip_base + ["--", "."],
-                    cwd=bundle_dest,
-                    check=True,
-                )
+            elif runtime_type in ("mcp-stdio", "restful-api"):
+                _log_mcp_restful_bundle_ready(bundle_dest, runtime_type)
+            else:
+                raise ValueError(f"unexpected runtime type after bundle copy: {runtime_type}")
         except subprocess.CalledProcessError as e:
             raise RuntimeError(f"pip install failed (exit {e.returncode})") from e
 
-        logger.info("installed plugin at %s (runtime.type=%s)", bundle_dest, runtime_type)
         return bundle_dest
 
 
@@ -835,10 +882,6 @@ def _validate_plugin_yaml(
             warnings.append(f"plugin.yaml tools_schema missing, defaulting to {expected_tools_path}")
         elif not isinstance(tools_schema, str):
             errors.append("plugin.yaml tools_schema must be string path")
-        elif tools_schema != expected_tools_path:
-            errors.append(f"plugin.yaml tools_schema must be '{expected_tools_path}'")
-        elif not (root / tools_schema).exists():
-            errors.append(f"tools schema file not found: {tools_schema}")
     elif runtime_type == "mcp-stdio":
         mcp_data = plugin_data.get("mcp")
         if not isinstance(mcp_data, dict):
