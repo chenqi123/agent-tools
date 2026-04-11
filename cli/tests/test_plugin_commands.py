@@ -11,11 +11,19 @@ import yaml
 from openjiuwen_plugin.main import main
 from openjiuwen_plugin.market import (
     PublishError,
-    download_artifact_zip,
-    get_plugin_version_detail,
-    search_plugins,
+    _market_format_http_error,
+    plugin_info,
+    plugin_install_download,
+    plugin_search,
+    plugin_upload,
 )
-from openjiuwen_plugin.plugin import info_plugin, init_plugin, install_plugin_from_zip, pack_plugin, validate_plugin
+from openjiuwen_plugin.plugin import (
+    plugin_describe_local,
+    plugin_init,
+    plugin_install,
+    plugin_pack,
+    plugin_validate,
+)
 from openjiuwen_plugin.schemas import (
     PluginListQuery,
     PluginVersionDetail,
@@ -63,19 +71,19 @@ class PluginCommandsTest(unittest.TestCase):
 
     def test_init_and_validate_success(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("demo-plugin", Path(tmp))
+            plugin_root = plugin_init("demo-plugin", Path(tmp))
             self.assertTrue((plugin_root / "schemas" / "tools.json").exists())
             self.assertTrue((plugin_root / "src" / "demo_plugin" / "plugin.py").exists())
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertTrue(result.ok, msg=f"errors: {result.errors}")
 
     def test_init_and_validate_mcp_stdio_success(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("demo-mcp", Path(tmp), plugin_type="mcp-stdio")
+            plugin_root = plugin_init("demo-mcp", Path(tmp), plugin_type="mcp-stdio")
             self.assertTrue((plugin_root / "schemas" / "tools.json").exists())
             self.assertTrue((plugin_root / "src" / "demo_mcp" / "mcp_server.py").exists())
             self.assertTrue((plugin_root / "pyproject.toml").exists())
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertTrue(result.ok, msg=f"errors: {result.errors}")
 
     def test_validate_fails_with_missing_files(self) -> None:
@@ -83,13 +91,13 @@ class PluginCommandsTest(unittest.TestCase):
             root = Path(tmp) / "broken"
             root.mkdir(parents=True)
             (root / "plugin.yaml").write_text("name: broken-plugin\nversion: 0.1.0\n", encoding="utf-8")
-            result = validate_plugin(root)
+            result = plugin_validate(root)
             self.assertFalse(result.ok)
             self.assertGreater(len(result.errors), 0)
 
     def test_validate_detects_tool_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("mismatch-plugin", Path(tmp))
+            plugin_root = plugin_init("mismatch-plugin", Path(tmp))
             plugin_py = plugin_root / "src" / "mismatch_plugin" / "plugin.py"
             plugin_py.write_text(
                 """from openjiuwen.core.foundation.tool import tool
@@ -100,26 +108,26 @@ def another_tool() -> dict:
 """,
                 encoding="utf-8",
             )
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertFalse(result.ok)
             self.assertTrue(any("another-tool" in e for e in result.errors))
 
     def test_validate_fails_with_invalid_compatibility_specifiers(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("compat-plugin", Path(tmp))
+            plugin_root = plugin_init("compat-plugin", Path(tmp))
             plugin_yaml = plugin_root / "plugin.yaml"
             content = plugin_yaml.read_text(encoding="utf-8")
             content = content.replace(">=3.11, <3.14", "3.11")
             plugin_yaml.write_text(content, encoding="utf-8")
 
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertFalse(result.ok)
             self.assertTrue(any("compatibility.python" in e for e in result.errors))
 
     def test_validate_compatibility_extra_keys_not_validated(self) -> None:
         """仅校验 compatibility.python；其它键（如 openjiuwen）CLI 不校验格式。"""
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("compat-extra", Path(tmp))
+            plugin_root = plugin_init("compat-extra", Path(tmp))
             plugin_yaml = plugin_root / "plugin.yaml"
             data = yaml.safe_load(plugin_yaml.read_text(encoding="utf-8"))
             assert isinstance(data, dict) and isinstance(data.get("compatibility"), dict)
@@ -128,19 +136,19 @@ def another_tool() -> dict:
                 yaml.safe_dump(data, sort_keys=False, allow_unicode=True),
                 encoding="utf-8",
             )
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertTrue(result.ok, msg=f"errors: {result.errors}")
 
     def test_validate_rejects_prerelease_version(self) -> None:
         """与 marketplace 一致：version 仅允许 x.y.z 三位数字。"""
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("ver-demo", Path(tmp), plugin_type="mcp-stdio")
+            plugin_root = plugin_init("ver-demo", Path(tmp), plugin_type="mcp-stdio")
             p = plugin_root / "plugin.yaml"
             data = yaml.safe_load(p.read_text(encoding="utf-8"))
             assert isinstance(data, dict)
             data["version"] = "1.0.0-rc1"
             p.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertFalse(result.ok)
             self.assertTrue(any("x.y.z" in e for e in result.errors))
 
@@ -157,9 +165,9 @@ def another_tool() -> dict:
     def test_pack_success(self) -> None:
         """mcp-stdio 类型整目录打包，不依赖 wheel。"""
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("pack-demo", Path(tmp), plugin_type="mcp-stdio")
+            plugin_root = plugin_init("pack-demo", Path(tmp), plugin_type="mcp-stdio")
             out_dir = Path(tmp) / "out"
-            zip_path = pack_plugin(plugin_root, out_dir)
+            zip_path = plugin_pack(plugin_root, out_dir)
             self.assertTrue(zip_path.exists())
             self.assertEqual(zip_path.name, "pack-demo-0.0.1.zip")
             with zipfile.ZipFile(zip_path, "r") as zf:
@@ -170,10 +178,10 @@ def another_tool() -> dict:
     def test_pack_excludes_plugin_out_directory(self) -> None:
         """mcp/rest 整目录打包时不应包含插件根目录下的 out/（避免历史 zip 被打进新包）。"""
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("skip-mcp", Path(tmp), plugin_type="mcp-stdio")
+            plugin_root = plugin_init("skip-mcp", Path(tmp), plugin_type="mcp-stdio")
             (plugin_root / "out").mkdir(parents=True, exist_ok=True)
             (plugin_root / "out" / "stale.zip").write_bytes(b"dummy")
-            zip_path = pack_plugin(plugin_root, Path(tmp) / "publish-out")
+            zip_path = plugin_pack(plugin_root, Path(tmp) / "publish-out")
             with zipfile.ZipFile(zip_path, "r") as zf:
                 names = zf.namelist()
             prefix = "skip-mcp-0.0.1"
@@ -181,15 +189,15 @@ def another_tool() -> dict:
 
     def test_init_skill_validate_pack_install_no_pip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("demo-skill", Path(tmp), plugin_type="skill")
+            plugin_root = plugin_init("demo-skill", Path(tmp), plugin_type="skill")
             self.assertTrue((plugin_root / "demo-skill" / "SKILL.md").is_file())
             self.assertTrue((plugin_root / "demo-skill" / "scripts").is_dir())
             self.assertFalse((plugin_root / "src").exists())
             self.assertFalse((plugin_root / "README.md").exists())
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertTrue(result.ok, msg=f"errors: {result.errors}")
             out_dir = Path(tmp) / "out"
-            zip_path = pack_plugin(plugin_root, out_dir)
+            zip_path = plugin_pack(plugin_root, out_dir)
             with zipfile.ZipFile(zip_path, "r") as zf:
                 names = zf.namelist()
             prefix = "demo-skill-0.0.1"
@@ -197,81 +205,97 @@ def another_tool() -> dict:
             self.assertFalse(any(f"{prefix}/demo-skill/scripts/" in n.replace("\\", "/") for n in names))
             inst = Path(tmp) / "install_root"
             with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
-                skill_dir = install_plugin_from_zip(zip_path, extract_dir=inst)
+                skill_dir = plugin_install(zip_path, extract_dir=inst)
             m_run.assert_not_called()
             self.assertTrue((skill_dir / "SKILL.md").is_file())
             self.assertFalse((inst / "demo-skill-0.1.0").exists())
 
     def test_init_restful_api_success(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("demo-api", Path(tmp), plugin_type="restful-api")
+            plugin_root = plugin_init("demo-api", Path(tmp), plugin_type="restful-api")
             self.assertTrue((plugin_root / "schemas" / "tools.json").exists())
             self.assertTrue((plugin_root / "src" / "demo_api" / "rest_api.py").exists())
             self.assertTrue((plugin_root / "pyproject.toml").exists())
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertTrue(result.ok, msg=f"errors: {result.errors}")
 
-    def test_install_mcp_stdio_calls_pip_install_dot(self) -> None:
+    def test_install_mcp_stdio_skips_pip_copies_bundle_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("demo-mcp", Path(tmp), plugin_type="mcp-stdio")
+            plugin_root = plugin_init("demo-mcp", Path(tmp), plugin_type="mcp-stdio")
             out_dir = Path(tmp) / "out"
-            zip_path = pack_plugin(plugin_root, out_dir)
-            inst = Path(tmp) / "install_root"
-
-            # 避免真实 pip 安装（网络/环境不稳定）；验证分支选择与命令参数
-            with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
-                m_run.return_value = None
-                installed_root = install_plugin_from_zip(zip_path, extract_dir=inst)
-
-            self.assertTrue((installed_root / "plugin.yaml").exists())
-            self.assertEqual(m_run.call_count, 1)
-            pip_cmd = m_run.call_args[0][0]
-            self.assertIn("-m", pip_cmd)
-            self.assertIn("pip", pip_cmd)
-            self.assertEqual(pip_cmd[-1], ".")
-
-    def test_install_restful_api_calls_pip_install_dot(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("demo-api", Path(tmp), plugin_type="restful-api")
-            out_dir = Path(tmp) / "out"
-            zip_path = pack_plugin(plugin_root, out_dir)
+            zip_path = plugin_pack(plugin_root, out_dir)
             inst = Path(tmp) / "install_root"
 
             with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
                 m_run.return_value = None
-                installed_root = install_plugin_from_zip(zip_path, extract_dir=inst)
+                installed_root = plugin_install(zip_path, extract_dir=inst)
 
             self.assertTrue((installed_root / "plugin.yaml").exists())
-            self.assertEqual(m_run.call_count, 1)
-            pip_cmd = m_run.call_args[0][0]
-            self.assertIn("-m", pip_cmd)
-            self.assertIn("pip", pip_cmd)
-            self.assertEqual(pip_cmd[-1], ".")
+            m_run.assert_not_called()
+
+    def test_install_restful_api_skips_pip_copies_bundle_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_root = plugin_init("demo-api", Path(tmp), plugin_type="restful-api")
+            out_dir = Path(tmp) / "out"
+            zip_path = plugin_pack(plugin_root, out_dir)
+            inst = Path(tmp) / "install_root"
+
+            with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
+                m_run.return_value = None
+                installed_root = plugin_install(zip_path, extract_dir=inst)
+
+            self.assertTrue((installed_root / "plugin.yaml").exists())
+            m_run.assert_not_called()
 
     def test_install_tools_wheel_only_zip_calls_pip_install_whl(self) -> None:
-        """tools 发布包仅含 dist/*.whl 时，install 应直接安装 wheel。"""
+        """tools 发布包仅含 dist/*.whl 时，install 应对包目录使用 pip --prefix 安装 wheel。"""
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("demo-wheel", Path(tmp), plugin_type="tools")
+            plugin_root = plugin_init("demo-wheel", Path(tmp), plugin_type="tools")
             out_dir = Path(tmp) / "out"
-            zip_path = pack_plugin(plugin_root, out_dir)
+            zip_path = plugin_pack(plugin_root, out_dir)
             inst = Path(tmp) / "install_root"
 
             with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
                 m_run.return_value = None
-                installed_root = install_plugin_from_zip(zip_path, extract_dir=inst)
+                installed_root = plugin_install(zip_path, extract_dir=inst)
 
             self.assertTrue((installed_root / "plugin.yaml").exists())
             self.assertEqual(m_run.call_count, 1)
             pip_cmd = m_run.call_args[0][0]
             self.assertIn("-m", pip_cmd)
             self.assertIn("pip", pip_cmd)
+            self.assertIn("--prefix", pip_cmd)
+            i = pip_cmd.index("--prefix")
+            self.assertEqual(Path(pip_cmd[i + 1]), installed_root.resolve())
+            self.assertTrue(any(str(x).endswith(".whl") for x in pip_cmd))
+
+    def test_install_tools_without_bundle_prefix_skips_pip_prefix_flag(self) -> None:
+        """tools + tools_wheels_use_bundle_prefix=False 时 pip 不带 --prefix，装进当前环境。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_root = plugin_init("demo-local", Path(tmp), plugin_type="tools")
+            out_dir = Path(tmp) / "out"
+            zip_path = plugin_pack(plugin_root, out_dir)
+            inst = Path(tmp) / "install_root"
+
+            with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
+                m_run.return_value = None
+                installed_root = plugin_install(
+                    zip_path,
+                    extract_dir=inst,
+                    tools_wheels_use_bundle_prefix=False,
+                )
+
+            self.assertTrue((installed_root / "dist").exists())
+            self.assertEqual(m_run.call_count, 1)
+            pip_cmd = m_run.call_args[0][0]
+            self.assertNotIn("--prefix", pip_cmd)
             self.assertTrue(any(str(x).endswith(".whl") for x in pip_cmd))
 
     def test_info_reads_readme_local(self) -> None:
-        """本地插件目录读取（plugin.info_plugin），非 CLI 市场接口。"""
+        """本地插件目录读取（plugin_describe_local），非 CLI 市场接口。"""
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("info-demo", Path(tmp))
-            info = info_plugin(plugin_root)
+            plugin_root = plugin_init("info-demo", Path(tmp))
+            info = plugin_describe_local(plugin_root)
             self.assertEqual(info.get("name"), "info-demo")
             self.assertEqual(info.get("version"), "0.0.1")
             self.assertIsNotNone(info.get("readme"))
@@ -279,7 +303,7 @@ def another_tool() -> dict:
 
     def test_info_from_market(self) -> None:
         """plugin info 通过版本详情 API 拉取摘要字段。"""
-        with patch("openjiuwen_plugin.handlers.get_plugin_version_detail") as m:
+        with patch("openjiuwen_plugin.handlers.plugin_info") as m:
             m.return_value = PluginVersionDetail.model_validate(
                 {
                     "asset_id": "demo-id",
@@ -320,7 +344,7 @@ def another_tool() -> dict:
                     "publisher_name": "Alice",
                 },
             }
-            detail = get_plugin_version_detail("http://127.0.0.1:8100", "demo-id", "1.0.0")
+            detail = plugin_info("http://127.0.0.1:8100", "demo-id", "1.0.0")
             self.assertEqual(detail.asset_id, "demo-id")
             called_url = m.call_args[0][0]
             self.assertTrue(called_url.endswith("/api/v1/plugins/demo-id/versions/1.0.0"))
@@ -338,22 +362,53 @@ def another_tool() -> dict:
                     # display_name / publisher_name 等缺失
                 },
             }
-            detail = get_plugin_version_detail("http://127.0.0.1:8100", "demo-id", "1.0.0")
+            detail = plugin_info("http://127.0.0.1:8100", "demo-id", "1.0.0")
             self.assertEqual(detail.asset_id, "demo-id")
             self.assertEqual(detail.version, "1.0.0")
             self.assertEqual(detail.display_name, "")
 
+    def test_market_info_404_business_detail_message(self) -> None:
+        with patch("openjiuwen_plugin.market.requests.get") as m:
+            m.return_value.status_code = 404
+            m.return_value.ok = False
+            m.return_value.headers = {"content-type": "application/json"}
+            m.return_value.json.return_value = {"detail": "Asset not found"}
+            with self.assertRaises(RuntimeError) as ctx:
+                plugin_info("http://127.0.0.1:8100", "demo-id", "1.0.0")
+            self.assertIn("Asset not found", str(ctx.exception))
+
+    def test_get_plugin_version_detail_404_non_api_body_is_runtime_error(self) -> None:
+        """错误端口上若有服务返回 HTML 404，不应误报成「版本不存在」。"""
+        with patch("openjiuwen_plugin.market.requests.get") as m:
+            m.return_value.status_code = 404
+            m.return_value.ok = False
+            m.return_value.headers = {"content-type": "text/html"}
+            m.return_value.text = "<html>Not Found</html>"
+            with self.assertRaises(RuntimeError) as ctx:
+                plugin_info("http://127.0.0.1:9999", "demo-id", "1.0.0")
+            self.assertIn("--market-url", str(ctx.exception).lower())
+
+    def test_get_plugin_version_detail_404_json_not_found_is_runtime_error(self) -> None:
+        """JSON 404 + FastAPI 默认 detail=Not Found：原样透出，由测试文档约定多表示 URL/路径未命中市场 API。"""
+        with patch("openjiuwen_plugin.market.requests.get") as m:
+            m.return_value.status_code = 404
+            m.return_value.ok = False
+            m.return_value.headers = {"content-type": "application/json"}
+            m.return_value.json.return_value = {"detail": "Not Found"}
+            with self.assertRaises(RuntimeError) as ctx:
+                plugin_info("http://127.0.0.1:9999", "demo-id", "1.0.0")
+            self.assertIn("Not Found", str(ctx.exception))
+
     def test_publish_with_system_token(self) -> None:
         """publish 使用 --system-token 时应走 X-System-Token 路径。"""
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("publish-sys-demo", Path(tmp))
+            plugin_root = plugin_init("publish-sys-demo", Path(tmp))
             out_zip = Path(tmp) / "out"
-            zip_path = pack_plugin(plugin_root, out_zip)
+            zip_path = plugin_pack(plugin_root, out_zip)
 
-            # openjiuwen_plugin/plugin.py 在导入时把 upload_plugin 固化为 _market_upload_plugin，
-            # 因此测试需要 patch 这个别名，才能真正避免网络请求。
+            # patch ``plugin.plugin_upload``（即 market 的 multipart 上传），避免真实网络请求。
             with patch.dict(os.environ, {"OPENJIUWEN_USER_TOKEN": ""}, clear=False):
-                with patch("openjiuwen_plugin.plugin._market_upload_plugin") as m:
+                with patch("openjiuwen_plugin.plugin.plugin_upload") as m:
                     # 提供 --system-token；清空用户 token 环境以免与 system 双鉴权冲突
                     code = main(
                         [
@@ -369,8 +424,7 @@ def another_tool() -> dict:
                     self.assertEqual(code, 0)
 
                     self.assertEqual(m.call_count, 1)
-                    # upload_plugin signature:
-                    # (market_url, user_token, system_token, req: PublishRequest)
+                    # plugin_upload(...) 来自 market 模块，经 plugin 命名空间绑定
                     call_args = m.call_args
                     self.assertEqual(call_args[0][0], "http://localhost:8000")
                     self.assertIsNone(call_args[0][1])
@@ -379,7 +433,7 @@ def another_tool() -> dict:
 
     def test_delete_rejects_both_token_and_system_token(self) -> None:
         """delete 同时传 --token 与 --system-token 时应直接失败。"""
-        with patch("openjiuwen_plugin.market.delete_plugin") as m:
+        with patch("openjiuwen_plugin.market.plugin_delete") as m:
             code = main(
                 [
                     "delete",
@@ -398,25 +452,28 @@ def another_tool() -> dict:
             m.assert_not_called()
 
     def test_pack_tools_wheel_zip(self) -> None:
-        """tools 类型：先 build wheel，zip 内仅含 plugin.yaml、tools.json、README.md、dist/*.whl。"""
+        """tools 类型：先 build wheel，zip 含元数据 + dist/*.whl，不含 src/ 源码树。"""
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("wheel-demo", Path(tmp))
+            plugin_root = plugin_init("wheel-demo", Path(tmp))
             out_dir = Path(tmp) / "out"
-            zip_path = pack_plugin(plugin_root, out_dir)
+            zip_path = plugin_pack(plugin_root, out_dir)
             self.assertTrue(zip_path.exists())
             with zipfile.ZipFile(zip_path, "r") as zf:
                 names = zf.namelist()
             self.assertTrue(any("plugin.yaml" in n for n in names))
             self.assertTrue(any("schemas/tools.json" in n for n in names))
             self.assertTrue(any("README.md" in n for n in names))
+            self.assertTrue(any("icon.png" in n for n in names))
             self.assertTrue(any("dist/" in n and n.endswith(".whl") for n in names))
+            norm = [n.replace("\\", "/") for n in names]
+            self.assertFalse(any("/src/" in n for n in norm))
 
     def test_pack_fails_when_plugin_yaml_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "empty"
             root.mkdir(parents=True)
             with self.assertRaises(ValueError) as ctx:
-                pack_plugin(root)
+                plugin_pack(root)
             self.assertIn("plugin.yaml", str(ctx.exception))
 
     def test_pack_fails_when_validation_fails(self) -> None:
@@ -429,11 +486,11 @@ def another_tool() -> dict:
                 encoding="utf-8",
             )
             with self.assertRaises(ValueError) as ctx:
-                pack_plugin(root, Path(tmp) / "out")
+                plugin_pack(root, Path(tmp) / "out")
             self.assertIn("validation failed", str(ctx.exception))
 
     def test_search_plugins_maps_plugin_list_query_params(self) -> None:
-        """search_plugins 透传 PluginListQuery 相关 query 参数。"""
+        """plugin_search 透传 PluginListQuery 相关 query 参数。"""
         with patch("openjiuwen_plugin.market.requests.get") as m:
             m.return_value.status_code = 200
             m.return_value.headers = {"content-type": "application/json"}
@@ -442,7 +499,7 @@ def another_tool() -> dict:
                 "message": "ok",
                 "data": {"page": 3, "page_size": 15, "items": [], "total": 0},
             }
-            search_plugins(
+            plugin_search(
                 "http://127.0.0.1:9",
                 PluginListQuery(
                     search_keyword="keyword",
@@ -475,7 +532,7 @@ def another_tool() -> dict:
             m.return_value.status_code = 200
             m.return_value.headers = {"content-type": "application/json"}
             m.return_value.json.return_value = {"code": 200, "message": "ok", "data": {"items": [], "total": 0}}
-            search_plugins("http://127.0.0.1:9", PluginListQuery(order_by="install_count"))
+            plugin_search("http://127.0.0.1:9", PluginListQuery(order_by="install_count"))
             self.assertTrue(m.call_args[1]["params"]["desc"])
 
     def test_search_plugins_desc_true_when_flag_set(self) -> None:
@@ -483,7 +540,7 @@ def another_tool() -> dict:
             m.return_value.status_code = 200
             m.return_value.headers = {"content-type": "application/json"}
             m.return_value.json.return_value = {"code": 200, "message": "ok", "data": {"items": [], "total": 0}}
-            search_plugins("http://127.0.0.1:9", PluginListQuery(order_by="install_count", desc=True))
+            plugin_search("http://127.0.0.1:9", PluginListQuery(order_by="install_count", desc=True))
             self.assertTrue(m.call_args[1]["params"]["desc"])
 
     def test_search_plugins_desc_false_when_explicitly_set(self) -> None:
@@ -491,8 +548,19 @@ def another_tool() -> dict:
             m.return_value.status_code = 200
             m.return_value.headers = {"content-type": "application/json"}
             m.return_value.json.return_value = {"code": 200, "message": "ok", "data": {"items": [], "total": 0}}
-            search_plugins("http://127.0.0.1:9", PluginListQuery(order_by="install_count", desc=False))
+            plugin_search("http://127.0.0.1:9", PluginListQuery(order_by="install_count", desc=False))
             self.assertFalse(m.call_args[1]["params"]["desc"])
+
+    def test_search_plugins_404_json_not_found_raises(self) -> None:
+        """404 + JSON detail=Not Found 时不得静默当成空列表，应抛出带 Not Found 的 RuntimeError。"""
+        with patch("openjiuwen_plugin.market.requests.get") as m:
+            m.return_value.status_code = 404
+            m.return_value.ok = False
+            m.return_value.headers = {"content-type": "application/json"}
+            m.return_value.json.return_value = {"detail": "Not Found"}
+            with self.assertRaises(RuntimeError) as ctx:
+                plugin_search("http://127.0.0.1:9999", PluginListQuery())
+            self.assertIn("Not Found", str(ctx.exception))
 
     def test_download_artifact_zip_verifies_checksum(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -519,11 +587,40 @@ def another_tool() -> dict:
                 text="",
             )
             with patch("openjiuwen_plugin.market.requests.get", side_effect=[meta_resp, file_resp]) as m_get:
-                info = download_artifact_zip("http://market.local", "asset-1", out)
+                info = plugin_install_download("http://market.local", "asset-1", out)
             self.assertTrue(out.exists())
             self.assertTrue(info.verified)
             self.assertEqual(info.actual_checksum_sha256, digest)
             self.assertEqual(m_get.call_count, 2)
+
+    def test_download_artifact_zip_includes_version_query(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "plugin.zip"
+            zip_bytes = (
+                b"PK\x03\x04\x14\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            )
+            import hashlib
+
+            digest = hashlib.sha256(zip_bytes).hexdigest()
+            meta_resp = SimpleNamespace(
+                ok=True,
+                status_code=200,
+                headers={"content-type": "application/json"},
+                json=lambda: {"data": {"download_url": "http://download.local/plugin.zip", "checksum_sha256": digest}},
+                text="",
+            )
+            file_resp = SimpleNamespace(
+                ok=True,
+                status_code=200,
+                headers={"content-type": "application/zip"},
+                iter_content=lambda chunk_size=0: [zip_bytes],
+                text="",
+            )
+            with patch("openjiuwen_plugin.market.requests.get", side_effect=[meta_resp, file_resp]) as m_get:
+                plugin_install_download("http://market.local", "asset-1", out, version="0.0.2")
+            first_url = m_get.call_args_list[0][0][0]
+            self.assertIn("version=0.0.2", first_url)
 
     def test_download_artifact_zip_checksum_mismatch_raises(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -553,58 +650,58 @@ def another_tool() -> dict:
             )
             with patch("openjiuwen_plugin.market.requests.get", side_effect=[meta_resp, file_resp]):
                 with self.assertRaises(RuntimeError) as ctx:
-                    download_artifact_zip("http://market.local", "asset-1", out)
+                    plugin_install_download("http://market.local", "asset-1", out)
             self.assertIn("checksum mismatch", str(ctx.exception))
             self.assertFalse(out.exists())
 
     def test_validate_rejects_omitted_runtime_type(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("omit-rt", Path(tmp))
+            plugin_root = plugin_init("omit-rt", Path(tmp))
             py = plugin_root / "plugin.yaml"
             data = yaml.safe_load(py.read_text(encoding="utf-8"))
             assert isinstance(data, dict) and isinstance(data.get("runtime"), dict)
             del data["runtime"]["type"]
             py.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertFalse(result.ok)
             self.assertTrue(any("runtime.type" in e for e in result.errors))
 
     def test_validate_rejects_unknown_runtime_type(self) -> None:
         """显式填写未知 runtime.type 须报错；未默认成 tools。"""
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("rt-unknown", Path(tmp))
+            plugin_root = plugin_init("rt-unknown", Path(tmp))
             py = plugin_root / "plugin.yaml"
             data = yaml.safe_load(py.read_text(encoding="utf-8"))
             assert isinstance(data, dict) and isinstance(data.get("runtime"), dict)
             data["runtime"]["type"] = "custom-unknown"
             py.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertFalse(result.ok)
             self.assertTrue(any("runtime.type" in e for e in result.errors))
 
     def test_validate_skill_fails_invalid_frontmatter_name_slug(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("slug-skill", Path(tmp), plugin_type="skill")
+            plugin_root = plugin_init("slug-skill", Path(tmp), plugin_type="skill")
             skill_md = plugin_root / "slug-skill" / "SKILL.md"
             text = skill_md.read_text(encoding="utf-8").replace("name: slug-skill", "name: Bad_Name")
             skill_md.write_text(text, encoding="utf-8")
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertFalse(result.ok)
             self.assertTrue(any("SKILL.md" in e or "name" in e for e in result.errors))
 
     def test_validate_skill_fails_when_frontmatter_name_differs_from_plugin_yaml(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("same-skill", Path(tmp), plugin_type="skill")
+            plugin_root = plugin_init("same-skill", Path(tmp), plugin_type="skill")
             skill_md = plugin_root / "same-skill" / "SKILL.md"
             text = skill_md.read_text(encoding="utf-8").replace("name: same-skill", "name: other-skill")
             skill_md.write_text(text, encoding="utf-8")
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertFalse(result.ok)
             self.assertTrue(any("skill directory name" in e or "plugin.yaml name" in e for e in result.errors))
 
     def test_validate_skill_fails_empty_description(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("desc-skill", Path(tmp), plugin_type="skill")
+            plugin_root = plugin_init("desc-skill", Path(tmp), plugin_type="skill")
             skill_md = plugin_root / "desc-skill" / "SKILL.md"
             text = skill_md.read_text(encoding="utf-8")
             text = text.replace(
@@ -612,31 +709,31 @@ def another_tool() -> dict:
                 'description: "   "',
             )
             skill_md.write_text(text, encoding="utf-8")
-            result = validate_plugin(plugin_root)
+            result = plugin_validate(plugin_root)
             self.assertFalse(result.ok)
             self.assertTrue(any("description" in e.lower() for e in result.errors))
 
     def test_install_second_install_without_force_raises(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("twice-mcp", Path(tmp), plugin_type="mcp-stdio")
-            zip_path = pack_plugin(plugin_root, Path(tmp) / "out")
+            plugin_root = plugin_init("twice-mcp", Path(tmp), plugin_type="mcp-stdio")
+            zip_path = plugin_pack(plugin_root, Path(tmp) / "out")
             inst = Path(tmp) / "install_root"
             with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
                 m_run.return_value = None
-                install_plugin_from_zip(zip_path, extract_dir=inst)
+                plugin_install(zip_path, extract_dir=inst)
                 m_run.reset_mock()
                 with self.assertRaises(FileExistsError):
-                    install_plugin_from_zip(zip_path, extract_dir=inst, force=False)
+                    plugin_install(zip_path, extract_dir=inst, force=False)
 
     def test_install_second_install_with_force_succeeds(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plugin_root = init_plugin("force-mcp", Path(tmp), plugin_type="mcp-stdio")
-            zip_path = pack_plugin(plugin_root, Path(tmp) / "out")
+            plugin_root = plugin_init("force-mcp", Path(tmp), plugin_type="mcp-stdio")
+            zip_path = plugin_pack(plugin_root, Path(tmp) / "out")
             inst = Path(tmp) / "install_root"
             with patch("openjiuwen_plugin.plugin.subprocess.run") as m_run:
                 m_run.return_value = None
-                p1 = install_plugin_from_zip(zip_path, extract_dir=inst)
-                p2 = install_plugin_from_zip(zip_path, extract_dir=inst, force=True)
+                p1 = plugin_install(zip_path, extract_dir=inst)
+                p2 = plugin_install(zip_path, extract_dir=inst, force=True)
             self.assertEqual(p1, p2)
             self.assertTrue((p2 / "plugin.yaml").is_file())
 
@@ -650,7 +747,7 @@ def another_tool() -> dict:
     def test_init_rejects_unknown_plugin_type_from_api(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError) as ctx:
-                init_plugin("x", Path(tmp), plugin_type="not-a-supported-type")
+                plugin_init("x", Path(tmp), plugin_type="not-a-supported-type")
             self.assertIn("plugin type", str(ctx.exception).lower())
 
     def _skill_import_ok_response(self) -> SkillImportResponse:
@@ -673,7 +770,7 @@ def another_tool() -> dict:
             with zipfile.ZipFile(zip_path, "w") as zf:
                 zf.writestr("skill-a/SKILL.md", b"# x")
             with patch(
-                "openjiuwen_plugin.handlers.skill_import_upload",
+                "openjiuwen_plugin.handlers.skill_import",
                 return_value=self._skill_import_ok_response(),
             ) as m:
                 code = main(
@@ -699,7 +796,7 @@ def another_tool() -> dict:
             with zipfile.ZipFile(zip_path, "w") as zf:
                 zf.writestr("x.txt", b"y")
             with patch(
-                "openjiuwen_plugin.handlers.skill_import_upload",
+                "openjiuwen_plugin.handlers.skill_import",
                 return_value=self._skill_import_ok_response(),
             ) as m:
                 code = main(
@@ -731,7 +828,7 @@ def another_tool() -> dict:
                 seen_zip.append(Path(kwargs["zip_path"]))
                 return self._skill_import_ok_response()
 
-            with patch("openjiuwen_plugin.handlers.skill_import_upload", side_effect=_upload):
+            with patch("openjiuwen_plugin.handlers.skill_import", side_effect=_upload):
                 code = main(
                     [
                         "skill-import",
@@ -789,7 +886,7 @@ def another_tool() -> dict:
             with zipfile.ZipFile(zip_path, "w") as zf:
                 zf.writestr("x", b"y")
             with patch(
-                "openjiuwen_plugin.handlers.skill_import_upload",
+                "openjiuwen_plugin.handlers.skill_import",
                 side_effect=PublishError(403, "forbidden"),
             ):
                 code = main(
@@ -816,7 +913,7 @@ def another_tool() -> dict:
                     SkillImportItemResult(entry="b", status="error", error="x", message="m"),
                 ],
             )
-            with patch("openjiuwen_plugin.handlers.skill_import_upload", return_value=resp):
+            with patch("openjiuwen_plugin.handlers.skill_import", return_value=resp):
                 code = main(
                     [
                         "skill-import",
@@ -850,7 +947,7 @@ def another_tool() -> dict:
         with tempfile.TemporaryDirectory() as tmp:
             empty = Path(tmp) / "empty-bundle"
             empty.mkdir()
-            with patch("openjiuwen_plugin.handlers.skill_import_upload") as m:
+            with patch("openjiuwen_plugin.handlers.skill_import") as m:
                 code = main(
                     [
                         "skill-import",
@@ -863,6 +960,98 @@ def another_tool() -> dict:
                 )
                 m.assert_not_called()
         self.assertEqual(code, 1)
+
+    def test_upload_plugin_sends_version_desc_in_multipart(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as f:
+            f.write(b"PK\x03\x04" + b"\x00" * 26)
+            zpath = Path(f.name)
+        try:
+            req = PublishRequest(
+                zip_path=zpath,
+                checksum_sha256="a" * 64,
+                version_desc="my changelog line",
+                force=False,
+            )
+            with patch("openjiuwen_plugin.market.requests.post") as m:
+                m.return_value.status_code = 200
+                m.return_value.headers = {"content-type": "application/json"}
+                m.return_value.json.return_value = {
+                    "code": 200,
+                    "message": "ok",
+                    "data": {
+                        "plugin_id": "pid",
+                        "name": "n",
+                        "version": "0.0.1",
+                        "status": "PUBLISHED",
+                    },
+                }
+                plugin_upload("http://localhost:9000", "user-tok", None, req)
+            data = m.call_args[1]["data"]
+            self.assertEqual(data.get("version_desc"), "my changelog line")
+            self.assertEqual(data.get("force"), "false")
+        finally:
+            zpath.unlink(missing_ok=True)
+
+    def test_market_format_http_error_nested_publish_error_payload(self) -> None:
+        r = SimpleNamespace(
+            status_code=401,
+            headers={"content-type": "application/json"},
+            text="",
+        )
+
+        def _json() -> dict:
+            return {
+                "detail": {
+                    "code": 401,
+                    "data": None,
+                    "error": "permission_denied",
+                    "message": "Invalid X-System-Token",
+                }
+            }
+
+        r.json = _json
+        self.assertEqual(_market_format_http_error(r), "Invalid X-System-Token")
+
+    def test_market_format_http_error_404_json_not_found_body(self) -> None:
+        """FastAPI 默认 JSON 404：humanize 后为字面 Not Found，无额外拼接。"""
+        r = SimpleNamespace(
+            status_code=404,
+            headers={"content-type": "application/json"},
+            text="",
+        )
+
+        def _json() -> dict:
+            return {"detail": "Not Found"}
+
+        r.json = _json
+        self.assertEqual(_market_format_http_error(r), "Not Found")
+
+    def test_validate_tools_missing_tools_json_single_message(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = plugin_init("one-schema-err", Path(tmp))
+            (root / "schemas" / "tools.json").unlink()
+            result = plugin_validate(root)
+            self.assertFalse(result.ok)
+            self.assertTrue(any("missing required entry: schemas/tools.json" in e for e in result.errors))
+            self.assertFalse(any("tools schema file not found" in e for e in result.errors))
+
+    def test_validate_tools_without_pyproject_fails(self) -> None:
+        """tools 类型目录校验要求 pyproject.toml（pack 亦要求，见 _pack_plugin_tools）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = plugin_init("no-toml", Path(tmp))
+            (root / "pyproject.toml").unlink()
+            result = plugin_validate(root)
+            self.assertFalse(result.ok)
+            self.assertTrue(
+                any("missing required entry: pyproject.toml" in e for e in result.errors)
+            )
+
+    def test_validate_mcp_stdio_without_pyproject_succeeds(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = plugin_init("no-toml-mcp", Path(tmp), plugin_type="mcp-stdio")
+            (root / "pyproject.toml").unlink()
+            result = plugin_validate(root)
+            self.assertTrue(result.ok, msg=f"errors: {result.errors}")
 
 
 if __name__ == "__main__":
