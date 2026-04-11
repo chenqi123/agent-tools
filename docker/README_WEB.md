@@ -18,9 +18,21 @@ docker build -f docker/Dockerfile.web-tools \
   -t agent-tools-frontend:latest .
 ```
 
+若对外只通过 **子路径**（例如 `https://域名/hub`），构建时须传入 **`VITE_BASE`**（**必须以 `/` 结尾**，例如 `/hub/`），使 HTML/JS 引用 **`/hub/assets/...`** 与 **`/hub/api/v1`**：
+
+```bash
+docker build -f docker/Dockerfile.web-tools \
+  --build-arg VITE_BASE=/hub/ \
+  -t agent-tools-frontend:latest .
+```
+
+**说明（接口）**：构建带 **`VITE_BASE=/hub/`** 且未设置 **`VITE_API_BASE_URL`** 时，默认 API 基地址为 **`/hub/api/v1`**。若显式传了 **`VITE_API_BASE_URL`**，则以该值为准。
+
+**说明（路径前缀）**：**不要在 ELB 上把 URI 统一重写成 `/`**（会导致所有请求都命中 `index.html`、静态资源 MIME 报错）。ELB 对 **`/hub` 前缀匹配并原样转发**即可。`frontend/nginx/default.conf.template` 中的占位符 **`__SUBPATH__`** 在 **docker build 的 Nginx 阶段** 用与 Vite **相同的 `ARG VITE_BASE`** 替换（例如 `/hub/` → `hub`），与 HTML 里的前缀一致；根路径构建时替换为 **`__disabled__`**，子路径相关 `location` 不会命中。
+
 ## 运行
 
-模板文件：`frontend/nginx/default.conf.template` → 容器启动时生成 `conf.d/default.conf`。
+模板：`frontend/nginx/default.conf.template` → **构建镜像时** `sed` 替换 `__SUBPATH__` → 写入 `templates/default.conf.template` → **容器启动时** `envsubst` 替换 `${BACKEND_*}` → `conf.d/default.conf`。
 
 | 环境变量 | 说明 | 镜像内默认值 |
 |----------|------|----------------|
