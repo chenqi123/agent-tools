@@ -8,11 +8,15 @@ FROM node:20-alpine AS builder
 
 ARG VITE_API_BASE_URL=
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ARG VITE_BASE=/
+ENV VITE_BASE=${VITE_BASE}
 
 WORKDIR /app
 
 # Vite loadEnv 从 frontend 的上一级加载；构建时注入 VITE_* 到该文件
-RUN printf '%s\n' "VITE_API_BASE_URL=${VITE_API_BASE_URL}" > .env
+RUN printf '%s\n' \
+  "VITE_API_BASE_URL=${VITE_API_BASE_URL}" \
+  "VITE_BASE=${VITE_BASE}" > .env
 
 COPY frontend/package.json frontend/package-lock.json ./frontend/
 WORKDIR /app/frontend
@@ -25,17 +29,32 @@ RUN npm run build
 # -----------------------------------------------------------------------------
 # Stage 2：Nginx 托管静态资源；/api/ 反代由环境变量 BACKEND_URL + BACKEND_PORT 配置（与 agent-studio 一致）
 # 官方镜像会对 /etc/nginx/templates/*.template 做 envsubst
+# 与 Stage1 相同的 VITE_BASE：替换 __SUBPATH__ 后写入 /etc/nginx/tmpl/app.conf（非 *.template），避免官方 20-envsubst 碰整份配置
 # -----------------------------------------------------------------------------
 FROM nginx:alpine
 
-COPY --from=builder /app/frontend/dist /usr/share/nginx/html
+ARG VITE_BASE=/
 
 COPY frontend/nginx/nginx.conf /etc/nginx/nginx.conf
-COPY frontend/nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY frontend/nginx/default.conf.template /tmp/default.conf.template
+
+# 清空官方 *.template，使 20-envsubst-on-templates 不处理本应用配置；产物放 /etc/nginx/tmpl/app.conf
+# /hub/ → hub；/ 或空 → __disabled__
+RUN rm -rf /etc/nginx/templates && mkdir -p /etc/nginx/templates /etc/nginx/tmpl && \
+    printf '%s' "${VITE_BASE}" | sed 's|^/||;s|/$||' | tr -d '\n\r' > /tmp/.subpath_seg && \
+    if [ ! -s /tmp/.subpath_seg ]; then printf '%s' __disabled__ > /tmp/.subpath_seg; fi && \
+    sed "s|__SUBPATH__|$$(tr -d '\n\r' < /tmp/.subpath_seg)|g" /tmp/default.conf.template > /etc/nginx/tmpl/app.conf && \
+    rm -f /tmp/.subpath_seg /tmp/default.conf.template
+
+COPY --from=builder /app/frontend/dist /usr/share/nginx/html
 
 # 默认值：无后端时仍可启动；访问宿主机上的 API 请改为 host.docker.internal 等
 ENV BACKEND_URL=localhost
 ENV BACKEND_PORT=8100
+
+# 启动末段：从 /etc/nginx/tmpl/app.conf 生成 conf.d/default.conf（不经 20-envsubst）
+COPY frontend/nginx/docker-entrypoint-99-rendervars.sh /docker-entrypoint.d/99-rendervars.sh
+RUN chmod +x /docker-entrypoint.d/99-rendervars.sh
 
 RUN chown -R nginx:nginx /usr/share/nginx/html
 
