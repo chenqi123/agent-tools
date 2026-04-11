@@ -22,6 +22,20 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-XSS-Protection "1; mode=block" always;
 
+    # 子路径部署：若上游仍带 /hub 前缀，直接按 root 会找 html/hub/assets/…（不存在），try_files 落到 index.html →
+    # JS/CSS 返回 200 但 MIME 为 text/html。此处与「ELB 已剥离前缀」兼容：无 /hub 的请求不会进入下列 location。
+    location = /hub {
+        return 302 /hub/;
+    }
+
+    location ^~ /hub/api/ {
+        rewrite ^/hub/api/(.*)$ /api/$1 last;
+    }
+
+    location ^~ /hub/ {
+        rewrite ^/hub/(.*)$ /$1 last;
+    }
+
     location / {
         try_files $uri $uri/ /index.html;
     }

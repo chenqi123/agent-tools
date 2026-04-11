@@ -13,10 +13,13 @@ setApiBaseUrl(ENV_CONFIG.API_BASE_URL)
 
 const queryClient = new QueryClient()
 
+const routerBasename =
+  import.meta.env.BASE_URL === '/' ? undefined : import.meta.env.BASE_URL.replace(/\/$/, '')
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={routerBasename}>
         <GitCodeAuthProvider>
           <App />
         </GitCodeAuthProvider>

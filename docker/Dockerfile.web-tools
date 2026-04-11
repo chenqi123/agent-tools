@@ -8,11 +8,15 @@ FROM node:20-alpine AS builder
 
 ARG VITE_API_BASE_URL=
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ARG VITE_BASE=/
+ENV VITE_BASE=${VITE_BASE}
 
 WORKDIR /app
 
 # Vite loadEnv 从 frontend 的上一级加载；构建时注入 VITE_* 到该文件
-RUN printf '%s\n' "VITE_API_BASE_URL=${VITE_API_BASE_URL}" > .env
+RUN printf '%s\n' \
+  "VITE_API_BASE_URL=${VITE_API_BASE_URL}" \
+  "VITE_BASE=${VITE_BASE}" > .env
 
 COPY frontend/package.json frontend/package-lock.json ./frontend/
 WORKDIR /app/frontend

@@ -18,6 +18,16 @@ docker build -f docker/Dockerfile.web-tools \
   -t agent-tools-frontend:latest .
 ```
 
+若对外只通过 **子路径**（例如 ELB 仅将 `https://域名/hub` 转到本前端，且重写为容器内 `/`），静态资源必须带同一前缀，否则浏览器会去请求 `/assets/...` 而 404。请显式传入 **`VITE_BASE`**（**必须以 `/` 结尾**，例如 `/hub/`）：
+
+```bash
+docker build -f docker/Dockerfile.web-tools \
+  --build-arg VITE_BASE=/hub/ \
+  -t agent-tools-frontend:latest .
+```
+
+**说明（接口）**：构建带 **`VITE_BASE=/hub/`** 时，前端默认会把 API 基地址设为 **`/hub/api/v1`**（与 `import.meta.env.BASE_URL` 一致），浏览器请求仍走 **`/hub/...`**，由 ELB **去掉 `/hub` 前缀** 后变为 **`/api/v1/...`**，与容器内 Nginx 的 **`location /api/`** 一致。若你显式传了 **`VITE_API_BASE_URL`**，则以该值为准（例如仍想用根路径 **`/api/v1`**，则需在 ELB 上**单独**把 **`/api`** 指到同一 Nginx）。
+
 ## 运行
 
 模板文件：`frontend/nginx/default.conf.template` → 容器启动时生成 `conf.d/default.conf`。
