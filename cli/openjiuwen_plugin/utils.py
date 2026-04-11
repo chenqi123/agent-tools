@@ -1,5 +1,3 @@
-"""CLI utils for openjiuwen plugin"""
-
 from __future__ import annotations
 
 import hashlib

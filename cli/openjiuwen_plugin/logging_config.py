@@ -8,7 +8,6 @@ _DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 _initialized = False
 
 
-# Avoid a generic "\\btoken\\b" pattern: it false-positives on prose like "revoke token: see docs".
 _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)\b(authorization)\b\s*[:=]\s*([^\s]+)"),
     re.compile(r"(?i)\b(x-system-token)\b\s*[:=]\s*([^\s]+)"),
@@ -27,7 +26,6 @@ def _redact_secrets(text: str) -> str:
 
 class RedactingFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        # Only touch the rendered message; avoid mutating args structure in a surprising way.
         try:
             msg = record.getMessage()
         except Exception:
