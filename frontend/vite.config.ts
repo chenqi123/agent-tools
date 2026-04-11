@@ -22,6 +22,10 @@ export default defineConfig(({ mode }) => {
   const minioPrefix = (env.VITE_MINIO_DEV_PROXY_PREFIX || '/__minio').replace(/\/$/, '') || '/__minio'
   const minioTarget = (env.VITE_MINIO_PROXY_TARGET || env.VITE_MINIO_BROWSER_ORIGIN || '').trim()
 
+  /** 部署在子路径（如 ELB 仅转发 /hub）时设为 `/hub/`；默认 `/` */
+  const rawBase = (env.VITE_BASE || '/').trim() || '/'
+  const base = rawBase === '/' ? '/' : rawBase.endsWith('/') ? rawBase : `${rawBase}/`
+
   const proxy: Record<string, object> = { ...apiProxy }
   if (minioTarget) {
     proxy[minioPrefix] = {
@@ -32,6 +36,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    base,
     envDir,
     plugins: [react()],
     resolve: {

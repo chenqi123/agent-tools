@@ -22,6 +22,33 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-XSS-Protection "1; mode=block" always;
 
+    # 子路径 /hub：避免 /hub/assets 走 try_files 落到 index.html（200 但 MIME 为 text/html）。
+    # - /hub/assets/* 用 alias 直映射到 dist 的 assets/（不依赖 rewrite 后再命中正则 location）。
+    # - /assets/* 供 ELB 已剥 /hub 前缀时使用；^~ 优先于下方 location / 的 try_files。
+    location = /hub {
+        return 302 /hub/;
+    }
+
+    location ^~ /hub/api/ {
+        rewrite ^/hub/api/(.*)$ /api/$1 last;
+    }
+
+    location ^~ /hub/assets/ {
+        alias /usr/share/nginx/html/assets/;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    location ^~ /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    location ^~ /hub/ {
+        rewrite ^/hub/(.*)$ /$1 last;
+    }
+
     location / {
         try_files $uri $uri/ /index.html;
     }
