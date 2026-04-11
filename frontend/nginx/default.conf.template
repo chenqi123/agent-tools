@@ -1,7 +1,6 @@
-# 由官方 nginx 镜像 entrypoint 对 ${BACKEND_URL}、${BACKEND_PORT} 做 envsubst 后写入 conf.d
-# 运行时通过环境变量配置上游，例如：
-#   BACKEND_URL=marketplace-store  BACKEND_PORT=8100
-#   BACKEND_URL=host.docker.internal  BACKEND_PORT=8100
+# 运行时 envsubst 仅替换：${BACKEND_URL}、${BACKEND_PORT}
+# 其余 Nginx 变量须写 $$xxx，容器启动时 envsubst 会变成 $xxx（否则会与 K8s 注入的环境变量冲突）
+# 构建时 sed：__SUBPATH__ ← VITE_BASE。rewrite 中 $$1 → 运行后 $1
 
 upstream backend {
     server ${BACKEND_URL}:${BACKEND_PORT};
@@ -22,8 +21,32 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-XSS-Protection "1; mode=block" always;
 
+    location = /__SUBPATH__ {
+        return 302 /__SUBPATH__/;
+    }
+
+    location ^~ /__SUBPATH__/api/ {
+        rewrite ^/__SUBPATH__/api/(.*)$ /api/$$1 last;
+    }
+
+    location ^~ /__SUBPATH__/assets/ {
+        alias /usr/share/nginx/html/assets/;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    location ^~ /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $$uri =404;
+    }
+
+    location ^~ /__SUBPATH__/ {
+        rewrite ^/__SUBPATH__/(.*)$ /$$1 last;
+    }
+
     location / {
-        try_files $uri $uri/ /index.html;
+        try_files $$uri $$uri/ /index.html;
     }
 
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf)$ {
@@ -33,10 +56,10 @@ server {
 
     location /api/ {
         proxy_pass http://backend;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Host $$host;
+        proxy_set_header X-Real-IP $$remote_addr;
+        proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $$scheme;
     }
 
     location /health {
