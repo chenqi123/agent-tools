@@ -21,9 +21,9 @@ class Settings(BaseSettings):
     # 用户信息接口（默认 GitCode https://gitcode.com/api/v5/user，使用 query access_token）
     auth_user_api_url: str = Field(default="https://gitcode.com/api/v5/user", validation_alias="AUTH_USER_API_URL")
 
-    # OAuth 回调后浏览器重定向到此前缀下的 /login?oauth_session=...
+    # OAuth 回调后浏览器重定向到此前缀下的 /login?oauth_session=...（须与前端挂载路径一致，默认含 /hub）
     oauth_frontend_origin: str = Field(
-        default="http://localhost:9002",
+        default="http://localhost:9002/hub",
         validation_alias=AliasChoices("MARKET_OAUTH_FRONTEND_ORIGIN", "OAUTH_FRONTEND_ORIGIN"),
     )
 

@@ -22,8 +22,19 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-XSS-Protection "1; mode=block" always;
 
-    location / {
-        try_files $uri $uri/ /index.html;
+    # 前端 SPA 挂载在 /hub（无尾斜杠主页）；静态产物位于 root/hub/（见 docker/Dockerfile.web-tools）
+    location = / {
+        return 302 /hub;
+    }
+
+    location = /hub {
+        root /usr/share/nginx/html;
+        try_files /hub/index.html =404;
+    }
+
+    location /hub/ {
+        root /usr/share/nginx/html;
+        try_files $uri $uri/ /hub/index.html;
     }
 
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf)$ {
