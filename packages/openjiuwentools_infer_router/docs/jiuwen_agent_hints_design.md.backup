@@ -1,0 +1,103 @@
+# Jiuwen Agent Hints 功能设计方案
+
+## 1. 设计概述
+openJiuwen-router是一个推理引擎的路由服务，负责接收客户端请求，根据请求元数据进行路由决策，将请求转发到不同的推理节点。可以对接不同的推理引擎，如vLLm，SGLang等。
+Jiuwen Agent Hints 是路由服务中用于工作负载感知推理优化的核心机制，旨在通过agent客户端提供的请求元数据.
+
+### 1.1 设计目标
+Jiuwen Agent Hints 是系统中用于工作负载感知推理优化的核心机制，旨在通过agent客户端提供的请求元数据，实现：
+- **优先级调度**：根据请求重要性调整处理顺序
+- **KV缓存优化**：利用预期输出序列长度优化缓存管理
+- **推测性预填充**：预热KV缓存以提高后续请求性能
+- **负载均衡**：智能路由请求到最佳推理节点
+
+### 1.2 适用场景
+- 多租户环境下的优先级资源分配
+- 批量请求处理中的QoS保证
+- 对话式AI场景中的上下文管理
+- 高并发推理服务中的性能优化
+
+## 2. 架构设计
+
+### 2.1 系统架构
+
+```text
+┌────────────────┐     ┌─────────────────┐     ┌─────────────────┐
+│   客户端请求   │────▶│  API 服务层     │────▶│ 预处理层        │
+└────────────────┘     └─────────────────┘     └─────────────────┘
+                                                          │
+                                                          ▼
+┌────────────────┐     ┌─────────────────┐     ┌─────────────────┐
+│  KV 缓存系统   │◀────│  路由决策层     │◀────│ 调度系统        │
+└────────────────┘     └─────────────────┘     └─────────────────┘
+                                                          │
+                                                          ▼
+                                                  ┌─────────────────┐
+                                                  │  推理工作器     │
+                                                  └─────────────────┘
+```
+
+### 2.2 核心组件
+
+1. **API服务层**：接收客户端请求，解析`jwext.agent_hints`字段
+2. **预处理层**：将agent_hints转换为内部路由提示
+3. **路由决策层**：基于路由提示和KV缓存状态选择最佳推理服务节点
+4. **调度系统**：应用优先级策略，管理请求队列
+5. **KV缓存系统**：使用预期输出长度优化缓存块管理
+
+## 3. 数据模型
+
+### 3.1 客户端请求
+"jiuwenext": {
+       "agent_hints": {
+         "priority": 5,
+         "estimated_output_tokens": 256,
+         "next_turn_prefill": true
+       }
+}
+- **`priority`** controls scheduling across both the router and engine. Higher values mean "more important" at the Dynamo API level; Dynamo translates that into router queue ordering and backend-specific engine priority.
+- **`estimated_output_tokens`** (output sequence length) is the harness's estimate of how many tokens this request will generate. The router uses this to gauge how long a worker will be occupied, which improves load balancing. A harness can learn this over time by tracking average output lengths per tool call type.
+- **`next_turn_prefill`** signals the orchestrator to begin caching this request's prefix on a likely worker before the full request is ready. This is useful when the harness knows a tool call is about to return and wants to warm the cache ahead of time.
+
+jiuwenext字段放置在Restful请求体的最外层，作为一级field
+
+## 4. 核心功能实现
+
+### 4.1 请求处理流程
+
+1. **客户端请求发送**
+   ```json
+   {
+     "model": "model-name",
+     "messages": [{"role": "user", "content": "Hello"}],
+    "jiuwenext": {
+       "agent_hints": {
+         "priority": 5,
+         "estimated_output_tokens": 256,
+         "next_turn_prefill": true
+       }
+    }
+   }
+   ```
+
+2. **API层接收解析**
+   - 功能: 接收HTTP请求，解析`jiuwenext.agent_hints`字段
+
+3. **预处理转换**
+   - 功能: 将AgentHints转换为路由决策提示信息
+4. **路由决策**
+   - 功能: 使用路由提示信息寻找最佳推理服务节点
+
+5. **调度处理**
+   - 功能: 根据优先级策略调度请求
+
+### 4.2 优先级调度实现
+
+#### FCFS (First-Come-First-Served) 策略
+#### LCFS (Last-Come-First-Served) 策略
+#### WSPT (Weighted Shortest Processing Time) 策略
+### 4.3 KV缓存优化
+
+#### 输出块衰减因子
+
+### 4.4 推测性预填充
