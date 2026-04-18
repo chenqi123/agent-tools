@@ -124,6 +124,9 @@ class PluginYamlPublicFields:
     publisher_name: str
     tags: list[str]
     runtime_type: str
+    source: str = "community"
+    source_url: str = ""
+    license: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -200,6 +203,18 @@ def validate_plugin_yaml_public(data: dict[str, Any]) -> PluginYamlPublicFields:
 
     publisher_name = require_string_field(metadata.get("author"), "metadata.author")
 
+    # source - 技能来源（仅用于技能导入接口）
+    # 插件发布接口会直接根据用户身份设置 source 值
+    source = str(metadata.get("source", "")).strip()
+
+    # source_url - 技能源地址
+    source_url = str(metadata.get("source_url", "")).strip()
+    if source_url and len(source_url) > 512:
+        source_url = source_url[:512]
+
+    # license - 技能许可证
+    license = str(metadata.get("license", "")).strip()
+
     # tags – must be a list; elements must be non-empty strings
     raw_tags = metadata.get("tags")
     if raw_tags is None:
@@ -245,6 +260,9 @@ def validate_plugin_yaml_public(data: dict[str, Any]) -> PluginYamlPublicFields:
         publisher_name=publisher_name,
         tags=tags,
         runtime_type=runtime_type,
+        source=source,
+        source_url=source_url,
+        license=license,
     )
 
 

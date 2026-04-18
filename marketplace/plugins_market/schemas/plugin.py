@@ -29,6 +29,9 @@ class AssetCreate(BaseModel):
     publisher_name: str = ""
     plugin_type: Optional[str] = None
     latest_version: Optional[str] = None
+    source: Optional[str] = "community"
+    source_url: Optional[str] = ""
+    license: Optional[str] = ""
 
 
 class AssetVersionCreate(BaseModel):
@@ -121,6 +124,9 @@ class PluginVersionDetail(BaseModel):
     changelog: Optional[str] = None
     file_path: Optional[str] = None
     icon_uri: Optional[str] = None
+    source: Optional[str] = "community"
+    source_url: Optional[str] = ""
+    license: Optional[str] = ""
 
 
 # ----- GET /api/v1/plugins 列表 -----
@@ -207,6 +213,9 @@ class PluginListItem(BaseModel):
     average_rating: float = 8.0
     create_time: Optional[int] = None
     update_time: Optional[int] = None
+    source: Optional[str] = "community"
+    source_url: Optional[str] = ""
+    license: Optional[str] = ""
 
     model_config = {"from_attributes": True}
 

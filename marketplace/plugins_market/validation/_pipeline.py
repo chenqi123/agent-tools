@@ -197,4 +197,7 @@ def extract_plugin_metadata(content: bytes) -> dict[str, Any]:
         "publisher_name": public.publisher_name,
         "plugin_type": public.runtime_type,
         "icon_bytes": icon_bytes,
+        "source": public.source,
+        "source_url": public.source_url,
+        "license": public.license,
     }

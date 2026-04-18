@@ -37,6 +37,9 @@ class MarketAssetDB(Base):
     update_time = Column(BigInteger, nullable=True)
     review_count = Column(Integer, nullable=False, default=0)
     average_rating = Column(Numeric(3, 2), nullable=False, default=8.00)
+    source = Column(String(32), nullable=False, default="community")
+    source_url = Column(String(512), nullable=True, default="")
+    license = Column(String(32), nullable=True, default="")
 
     __table_args__ = (
         UniqueConstraint("publisher_id", "name", name="uk_publisher_name"),

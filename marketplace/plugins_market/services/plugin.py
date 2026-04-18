@@ -376,6 +376,27 @@ def publish(
     try:
         if not existing_asset:
             # 新建插件：插入主表 + 版本表（同一事务）
+            # 确定 source 值：
+            # - 技能导入接口（X-System-Token）：优先使用 plugin.yaml 中的 source
+            #   如果是官方技能使用 "official"，否则可以是第三方源名称如 "clawhub"
+            # - 插件发布接口：
+            #   - 管理员（system_user_id=settings.system_admin_user）→ "official"
+            #   - 普通用户（Bearer Token）→ "community"
+            
+            # 导入 settings，获取系统管理员用户标识
+            from plugins_market.core.config import settings
+            
+            if user_id == settings.system_admin_user:  # X-System-Token 鉴权用户（技能导入接口）
+                # 技能导入接口：
+                # - 如果 metadata.source 没有设置或为空，则默认为 "official"
+                # - 如果设置了值且不是 "official"，则使用自定义值（如 "clawhub"）
+                source_value = meta.get("source", "").strip()
+                if not source_value or source_value == "official":
+                    source_value = "official"
+            else:  # Bearer Token 鉴权用户（普通用户）
+                # 普通用户发布的插件统一为 community
+                source_value = "community"
+            
             asset_obj = MarketAssetDB(
                 asset_id=asset_id,
                 asset_type="plugin",
@@ -389,6 +410,9 @@ def publish(
                 status="PUBLISHED",
                 plugin_type=plugin_type,
                 latest_version=version,
+                source=source_value,
+                source_url=meta.get("source_url"),
+                license=meta.get("license"),
                 create_time=now_ms,
                 update_time=now_ms,
             )
@@ -420,6 +444,21 @@ def publish(
             existing_asset.tags = tags if tags else None
             existing_asset.publisher_name = publisher_name
             existing_asset.plugin_type = plugin_type
+            
+            # 导入 settings，获取系统管理员用户标识
+            from plugins_market.core.config import settings
+            
+            # 更新新字段
+            if user_id == settings.system_admin_user:  # X-System-Token 鉴权用户
+                source_value = meta.get("source", "official")
+                if source_value == "official" or not source_value:
+                    source_value = "official"
+            else:  # Bearer Token 鉴权用户（普通用户）
+                source_value = "community"
+            
+            existing_asset.source = source_value
+            existing_asset.source_url = meta.get("source_url")
+            existing_asset.license = meta.get("license")
 
             if existing_version and force:
                 existing_version.changelog = version_desc
