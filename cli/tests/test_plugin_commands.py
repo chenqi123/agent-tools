@@ -217,6 +217,14 @@ def another_tool() -> dict:
             result = plugin_validate(plugin_root)
             self.assertTrue(result.ok, msg=f"errors: {result.errors}")
 
+    def test_validate_restful_api_requires_tools_schema(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_root = plugin_init("demo-api", Path(tmp), plugin_type="restful-api")
+            (plugin_root / "schemas" / "tools.json").unlink()
+            result = plugin_validate(plugin_root)
+            self.assertFalse(result.ok)
+            self.assertTrue(any("schemas/tools.json" in e for e in result.errors))
+
     def test_install_mcp_stdio_skips_pip_copies_bundle_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             plugin_root = plugin_init("demo-mcp", Path(tmp), plugin_type="mcp-stdio")
