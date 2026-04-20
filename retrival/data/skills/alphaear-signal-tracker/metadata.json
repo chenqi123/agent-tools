@@ -1,0 +1,6 @@
+{
+  "name": "alphaear-signal-tracker",
+  "displayName": "投资信号追踪",
+  "description": "系统化评估新市场信息如何影响既有投资信号，动态追踪并判断信号的强化或衰退。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

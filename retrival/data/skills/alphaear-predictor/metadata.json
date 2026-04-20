@@ -1,0 +1,6 @@
+{
+  "name": "alphaear-predictor",
+  "displayName": "市场走势预测",
+  "description": "接入时间序列预测模型，进行金融市场走势预测，并结合新闻进行感知调整。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "xiaoyi-image-understanding",
+  "displayName": "图片理解",
+  "description": "对图片内容进行智能解析、识别与描述",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

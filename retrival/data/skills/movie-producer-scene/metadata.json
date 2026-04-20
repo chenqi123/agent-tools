@@ -1,0 +1,6 @@
+{
+  "name": "movie-producer-scene",
+  "displayName": "电影场景设计",
+  "description": "电影级场景设计和镜头规划工具。以电影制作人的视角生成场景提示，包括镜头语言、摄影机运动、光线设计、环境氛围、音乐和声音设计等。适用于影视创作、短视频制作或AI视频生成提示设计。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

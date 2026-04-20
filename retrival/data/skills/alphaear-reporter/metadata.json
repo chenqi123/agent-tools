@@ -1,0 +1,6 @@
+{
+  "name": "alphaear-reporter",
+  "displayName": "金融报告生成",
+  "description": "自动化专业报告撰写流水线，按照“计划→撰写→编辑→配图”生成专业级金融研究报告。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

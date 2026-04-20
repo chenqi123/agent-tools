@@ -1,0 +1,6 @@
+{
+  "name": "vercel-deploy",
+  "displayName": "网页部署工具",
+  "description": "网页部署工具",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

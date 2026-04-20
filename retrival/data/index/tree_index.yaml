@@ -1,0 +1,1252 @@
+tree_sketch: "Global Tree Sketch\n- Use this sketch only for global orientation across the whole tree.\n- When selecting a\
+  \ concrete node path, prefer the current local state over globally similar nodes.\n- Automation: Browser automation, workflows,\
+  \ and integrations. | descendant_leaves=7 | representative_leaves=AutonomousTasks, HabitFlow, HzProactiveAgent\n- DataProcessing:\
+  \ Data analysis, visualization, and transformation tools. | descendant_leaves=9 | representative_leaves=ArxivSearch, DeepResearch,\
+  \ ExcelAnalysis\n- DomainSpecific: Vertical domain tools for healthcare, finance, research, and other specialized fields.\
+  \ | descendant_leaves=12 | representative_leaves=AiWorkflowUserResearc, AlphaearDeepearLite, AlphaearNews\n- G1: Tools focused\
+  \ on the initial development lifecycle, from generating code and technical documentation (like PRDs) to establishing development\
+  \ specifications and foundational artifacts. | descendant_leaves=2 | child_branches=CodeGenerationAndDocumentation\n  -\
+  \ G1.CodeGenerationAndDocumentation: Tools focused on generating code, creating technical documentation like PRDs, and establishing\
+  \ development specifications. This group covers the initial stages of the development lifecycle, from requirement capture\
+  \ to generating foundational code and documentation artifacts. | descendant_leaves=2 | representative_leaves=CopilotPrd,\
+  \ SkillshubPrdDocWriter\n- G11: Tools focused on creating original written content such as articles, stories, marketing\
+  \ copy, and general text from scratch based on themes or requirements. | descendant_leaves=6 | child_branches=TextContentGeneration\n\
+  \  - G11.TextContentGeneration: 专注于各类书面文本的自动化或辅助创作，包括文章、故事、营销文案、新闻稿等。这些工具旨在根据主题、风格或特定要求生成连贯、高质量的文字内容，服务于从创意写作到商业文案的广泛场景。\
+  \ | descendant_leaves=6 | representative_leaves=ArticleWriter, ClaudeCodeArticleWriting, Copywriter\n- G12: Tools focused\
+  \ on creating original written content such as articles, stories, marketing copy, and general text from scratch based on\
+  \ themes or requirements. | descendant_leaves=4 | child_branches=SpecializedNicheContent\n  - G12.SpecializedNicheContent:\
+  \ 针对特定垂直领域或高度专业化内容需求的创作工具，如儿童故事、抒情寓言、产品说明文档、科研PPT等。这些工具深度结合了领域知识、特定格式或受众需求，提供定制化的内容解决方案。 | descendant_leaves=4 | representative_leaves=ChildrenStoryteller,\
+  \ LyricalFable, MetabaseMetabaseDocsWrite\n- G2: Tools designed to stimulate new ideas, explore creative boundaries, and\
+  \ provide innovative frameworks at the initial stage of content creation. | descendant_leaves=2 | child_branches=CreativeIdeationBrainstorming\n\
+  \  - G2.CreativeIdeationBrainstorming: 旨在激发新想法、探索创意边界或提供创新框架的工具。这些技能通过生成平行宇宙内容、扮演创意伙伴、提供脑洞创意或进行批判性思考，帮助用户在内容创作的初始阶段突破常规，发现新颖的角度和概念。\
+  \ | descendant_leaves=2 | representative_leaves=BrainholeFactory, CreativeThoughtPartner\n- G2-2: Tools for creating, designing,\
+  \ and implementing user interfaces and web applications, encompassing visual design, UI/UX principles, and frontend component\
+  \ construction. | descendant_leaves=3 | child_branches=FrontendDevelopmentAndDesign\n  - G2-2.FrontendDevelopmentAndDesign:\
+  \ Tools and guidelines for creating, designing, and implementing user interfaces and web applications. This group encompasses\
+  \ visual design principles, UI/UX best practices, and the practical construction of frontend components, ensuring both aesthetic\
+  \ appeal and functional effectiveness. | descendant_leaves=3 | representative_leaves=FrontendDesign, VercelReactBestPractices,\
+  \ WebDesignGuidelines\n- G3: Tools dedicated to verifying software functionality, generating test cases, and performing\
+  \ quality checks to ensure reliability and that requirements are met. | descendant_leaves=2 | child_branches=TestingAndQualityAssurance\n\
+  \  - G3.TestingAndQualityAssurance: Skills dedicated to verifying software functionality, generating test cases, and performing\
+  \ quality checks on web applications. This group supports the development process by ensuring reliability, identifying bugs,\
+  \ and validating that the software meets specified requirements through automated or guided testing. | descendant_leaves=2\
+  \ | representative_leaves=MarketplaceTestCaseGenerator, WebappTesting\n- G31: Tools for generating visual assets (images,\
+  \ posters, slides, diagrams) and scripting/producing dynamic multimedia content like videos, GIFs, and movie scenes. | descendant_leaves=9\
+  \ | child_branches=VisualContentCreation\n  - G31.VisualContentCreation: 涵盖图像、海报、品牌视觉、幻灯片及学术海报等视觉作品的生成与设计。这些工具通过生成提示词、提供模板或直接创作，帮助用户将概念转化为具体的视觉资产，适用于艺术创作、品牌设计、学术展示和营销材料制作。\
+  \ | descendant_leaves=9 | representative_leaves=AnthropicsSkillsCanvasDesign, CanvasDesign, ClawArt\n- G32: Tools for generating\
+  \ visual assets (images, posters, slides, diagrams) and scripting/producing dynamic multimedia content like videos, GIFs,\
+  \ and movie scenes. | descendant_leaves=3 | child_branches=MultimediaScriptingProduction\n  - G32.MultimediaScriptingProduction:\
+  \ 专注于视频、短剧、电影场景、GIF等动态或叙事性多媒体内容的策划与脚本生成。这些工具协助用户完成从故事构思、分镜设计到生成具体制作提示的完整流程，服务于短视频、影视制作及动态内容创作。 | descendant_leaves=3 | representative_leaves=AiDramaPromptFactory,\
+  \ MovieProducerScene, SkillsSlackGifCreator\n- G4: Tools focused on improving existing text quality, naturalness, personalizing\
+  \ style, and providing inspiration rather than generating original content from scratch. | descendant_leaves=3 | child_branches=WritingEnhancementStyle\n\
+  \  - G4.WritingEnhancementStyle: 专注于提升文本质量、自然度、风格模仿或激发创作灵感。这些工具通过去AI化、学习个人写作风格、提供灵感或进行风格迭代，使生成的内容更自然、个性化或更具文学性，而非简单的原始内容生成。\
+  \ | descendant_leaves=3 | representative_leaves=HumanizerZhMain, NiniWritingInspiration, WritingStyleIterator\n- G4-2: Tools\
+  \ that handle the final stages of the pipeline, specifically deploying and hosting web applications to make them live and\
+  \ accessible in a production environment. | descendant_leaves=1 | child_branches=DeploymentAndOperations\n  - G4-2.DeploymentAndOperations:\
+  \ Tools that handle the final stages of the development pipeline, specifically the deployment and hosting of web applications.\
+  \ This group focuses on making applications live, accessible, and performant in a production environment, often integrating\
+  \ with modern hosting platforms. | descendant_leaves=1 | representative_leaves=VercelDeploy\n- G5: Tools that gather, organize,\
+  \ and analyze information to produce structured insights, reports, or briefs on various topics and trends. | descendant_leaves=5\
+  \ | child_branches=ResearchAnalysisInsights\n  - G5.ResearchAnalysisInsights: 从信息收集、整理到生成结构化见解或简报的工具。这些技能通过抓取新闻、模拟专家视角、分析沟通模式或研究视频选题，帮助用户快速获取、消化信息并形成有价值的观点或报告。\
+  \ | descendant_leaves=5 | representative_leaves=BestMinds, CharismaResearchLoop, DailyTechBroadcast\n- G5-2: Tools that\
+  \ extend core functionality by connecting to and utilizing external APIs or services, such as maps, data, or other platform-specific\
+  \ features. | descendant_leaves=2 | child_branches=ApiAndExternalServiceIntegration\n  - G5-2.ApiAndExternalServiceIntegration:\
+  \ Skills that provide specialized capabilities by connecting to and utilizing external APIs or services. These tools extend\
+  \ the core functionality of an agent or application by integrating maps, data, or other platform-specific features that\
+  \ are not built internally. | descendant_leaves=2 | representative_leaves=AgentReach, AmapJsapiAPI\n- G61: Tools for designing\
+  \ agent architecture, personas, and behavior, as well as fostering creativity through experimental combinations and novel\
+  \ orchestration of functionalities. | descendant_leaves=4 | child_branches=PersonaAndAgentArchitecture\n  - G61.PersonaAndAgentArchitecture:\
+  \ Skills for designing, building, and managing the personality, behavior, and core architecture of AI agents or assistants.\
+  \ This includes creating character profiles, defining psychological frameworks, and structuring the agent's operational\
+  \ soul or identity for specific tasks or interactions. | descendant_leaves=4 | representative_leaves=AgentBuilder, MbtiForAgents,\
+  \ Personas\n- G62: Tools for designing agent architecture, personas, and behavior, as well as fostering creativity through\
+  \ experimental combinations and novel orchestration of functionalities. | descendant_leaves=1 | child_branches=CreativeAndExperimentalTools\n\
+  \  - G62.CreativeAndExperimentalTools: Tools that foster creativity, exploration, and unexpected combinations of existing\
+  \ functionalities. This group is for generating novel outputs, playful experiences, or unique solutions by remixing or orchestrating\
+  \ other available skills in innovative ways. | descendant_leaves=1 | representative_leaves=SurpriseMe"
+nodes:
+- cid: Automation
+  type: branch
+  description: Browser automation, workflows, and integrations.
+  keywords:
+  - automation
+  - browser
+  - workflows
+  - integrations
+  examples: []
+  category: automation
+  source_type: capability_group
+- cid: Automation.AutonomousTasks
+  type: leaf
+  worker_id: autonomous-tasks
+  description: 自驱动任务执行系统。AI在获得目标后可以自动规划任务路径、生成执行步骤并逐步完成任务。支持动态调整策略、记录任务历史和自动触发后续任务，使AI能够独立完成一系列连续工作流程，例如信息收集、任务执行和结果反馈。
+  keywords:
+  - autonomous
+  - tasks
+  examples: []
+- cid: Automation.ShipLearnNext
+  type: leaf
+  worker_id: davila7-claude-code-templates-ship-learn-next
+  description: Ship-Learn-Next 行动计划，将学习内容转化为可执行的行动计划
+  keywords:
+  - davila7
+  - claude
+  - code
+  - templates
+  - ship
+  - learn
+  - next
+  examples: []
+- cid: Automation.HabitFlow
+  type: leaf
+  worker_id: habit-flow-skill
+  description: 用于记录学习点、错误与纠正，从而支持持续改进。
+  keywords:
+  - habit
+  - flow
+  - skill
+  examples: []
+- cid: Automation.HzProactiveAgent
+  type: leaf
+  worker_id: hz-proactive-agent
+  description: 具备需求预测能力的主动式AI代理系统。通过分析对话上下文、历史行为和用户目标，预测潜在需求并提前准备解决方案或建议。可以在用户未明确提出请求时主动提醒、提供信息或触发自动化流程，从而提升效率和用户体验。
+  keywords:
+  - proactive
+  - agent
+  examples: []
+- cid: Automation.NaturalLanguagePlanner
+  type: leaf
+  worker_id: natural-language-planner
+  description: 自然语言任务规划工具。能够将用户用自然语言描述的目标或需求解析为结构化项目计划，包括任务拆解、步骤排序、优先级设置和时间安排。还可以进行任务进度跟踪和状态更新，使AI具备基础的项目管理能力。
+  keywords:
+  - natural
+  - language
+  - planner
+  examples: []
+- cid: Automation.OpenclawSkillsAssistant
+  type: leaf
+  worker_id: openclaw-skills-assistant
+  description: 主动式效率工具，它集中管理任务、沟通和日程安排，帮助个人和团队保持高效有序的工作状态。其主要功能包括任务创建和优先级排序、情境提醒和重复任务、收件箱分类和消息撰写、创建日历事件并解决冲突，以及自动跟进提示。应用场景包括日常计划、会议准备（议程生成和笔记记录）、任务委派跟踪以及为利益相关者自动更新状态。它与电子邮件、日历和任务平台集成，支持双向同步和跨设备无缝衔接。其核心优势在于：通过自动化节省时间，通过智能优先级排序和摘要降低认知负荷，并通过主动提醒和跟进提高可靠性。Assistant
+    非常适合专业人士、项目负责人以及任何寻求结构化、自动化协调的人士。
+  keywords:
+  - openclaw
+  - skills
+  - assistant
+  examples: []
+- cid: Automation.ProactiveTasks
+  type: leaf
+  worker_id: proactive-tasks
+  description: 目标与任务管理技能。允许AI根据用户设定的长期目标自动生成任务列表，并将复杂目标拆解为多个可执行步骤，同时跟踪任务进度、更新状态并提醒用户。系统可以持续评估目标完成情况并动态调整任务计划，使AI成为主动推进项目的协作助手。
+  keywords:
+  - proactive
+  - tasks
+  examples: []
+- cid: DataProcessing
+  type: branch
+  description: Data analysis, visualization, and transformation tools.
+  keywords:
+  - data
+  - processing
+  - analysis
+  - visualization
+  - transformation
+  examples: []
+  category: data-processing
+  source_type: capability_group
+- cid: DataProcessing.ArxivSearch
+  type: leaf
+  worker_id: arxiv-search
+  description: 在 arXiv 预印本仓库中搜索物理、数学、计算机科学、定量生物学及相关领域的论文。提供使用 Python 脚本与 shell 工具搜索 arXiv 论文的操作说明。
+  keywords:
+  - arxiv
+  - search
+  - python
+  - shell
+  examples: []
+- cid: DataProcessing.DeepResearch
+  type: leaf
+  worker_id: deep-research
+  description: 深度调研（Deep Research）是一种高效的多Agent编排工作流，旨在将复杂的调研目标拆解为可并行执行的子目标，通过Claude Code非交互模式（claude -p）独立运行子进程。该技能优先利用已安装的skills进行数据采集和分析，最终输出结构化的Markdown报告。适用于系统性网页和资料调研、竞争对手及行业分析、批量链接和数据集分片检索等场景。通过脚本聚合子任务结果并进行逐章精修，确保交付高质量的成品报告文件及关键结论摘要。此技能的核心价值在于提供系统化的研究流程，确保信息的结构化与洞察深度，同时遵循严格的执行标准和质量检查。
+  keywords:
+  - deep
+  - research
+  - agent
+  - claude
+  - code
+  - skills
+  - markdown
+  examples: []
+- cid: DataProcessing.SearchAndInsightSynthesize
+  type: leaf
+  worker_id: deep-search-and-insight-synthesize
+  description: 本技能提供深度搜索调研能力，专门进行多层级的网络搜索和综合分析，提供类似 Perplexity 的深度研究功能。核心功能是通过系统性的深度搜索，收集、验证和分析多个信息源，最终提供经过深度思考的综合性见解。
+  keywords:
+  - deep
+  - search
+  - insight
+  - synthesize
+  - perplexity
+  examples: []
+- cid: DataProcessing.ExcelAnalysis
+  type: leaf
+  worker_id: excel-analysis
+  description: 创建透视表、生成图表、数据可视化
+  keywords:
+  - excel
+  - analysis
+  examples: []
+- cid: DataProcessing.MultiSearchEngine
+  type: leaf
+  worker_id: multi-search-engine
+  description: 多搜索引擎集成，支持17个引擎（8个中国引擎+9个全球引擎）。支持高级搜索操作符、时间筛选、站内搜索、隐私引擎和WolframAlpha知识查询。无需API密钥。
+  keywords:
+  - multi
+  - search
+  - engine
+  - wolframalpha
+  - api
+  examples: []
+- cid: DataProcessing.NewsExtractor
+  type: leaf
+  worker_id: news-extractor
+  description: 新闻站点内容提取。支持 12 个平台：微信公众号、今日头条、网易新闻、搜狐新闻、腾讯新闻、BBC News、CNN News、Twitter/X、Lenny's Newsletter、Naver Blog、Detik
+    News、Quora。当用户需要提取新闻内容、抓取公众号文章、爬取新闻、或获取新闻JSON/Markdown时激活。
+  keywords:
+  - news
+  - extractor
+  - bbc
+  - cnn
+  - twitter
+  - lenny
+  - newsletter
+  - naver
+  examples: []
+- cid: DataProcessing.ReadArxivPaper
+  type: leaf
+  worker_id: read-arxiv-paper
+  description: 当被要求根据某个 arXiv 的 URL 来阅读一篇 arXiv 论文时，使用此技能。
+  keywords:
+  - read
+  - arxiv
+  - paper
+  - url
+  examples: []
+- cid: DataProcessing.Weather
+  type: leaf
+  worker_id: weather
+  description: 获取当前天气和预报（无需API密钥）
+  keywords:
+  - weather
+  - api
+  examples: []
+- cid: DataProcessing.XiaoyiImageUnderstanding
+  type: leaf
+  worker_id: xiaoyi-image-understanding
+  description: 对图片内容进行智能解析、识别与描述
+  keywords:
+  - xiaoyi
+  - image
+  - understanding
+  examples: []
+- cid: DomainSpecific
+  type: branch
+  description: Vertical domain tools for healthcare, finance, research, and other specialized fields.
+  keywords:
+  - domain
+  - specific
+  - vertical
+  - healthcare
+  - finance
+  - research
+  - other
+  - specialized
+  examples: []
+  category: domain-specific
+  source_type: capability_group
+- cid: DomainSpecific.AlphaearDeepearLite
+  type: leaf
+  worker_id: alphaear-deepear-lite
+  description: 提供深度市场洞察，分析新闻/事件引发的金融信号及其在不同资产间的传输链。
+  keywords:
+  - alphaear
+  - deepear
+  - lite
+  examples: []
+- cid: DomainSpecific.AlphaearNews
+  type: leaf
+  worker_id: alphaear-news
+  description: 抓取实时金融新闻、提取热点趋势并获取预测市场数据，为投资提供信息源头。
+  keywords:
+  - alphaear
+  - news
+  examples: []
+- cid: DomainSpecific.AlphaearPredictor
+  type: leaf
+  worker_id: alphaear-predictor
+  description: 接入时间序列预测模型，进行金融市场走势预测，并结合新闻进行感知调整。
+  keywords:
+  - alphaear
+  - predictor
+  examples: []
+- cid: DomainSpecific.AlphaearReporter
+  type: leaf
+  worker_id: alphaear-reporter
+  description: 自动化专业报告撰写流水线，按照“计划→撰写→编辑→配图”生成专业级金融研究报告。
+  keywords:
+  - alphaear
+  - reporter
+  examples: []
+- cid: DomainSpecific.AlphaearSentiment
+  type: leaf
+  worker_id: alphaear-sentiment
+  description: 基于 FinBERT 等管道，对金融文本（新闻、财报、研报）进行领域特定的情感分析（正/负/中）。
+  keywords:
+  - alphaear
+  - sentiment
+  - finbert
+  examples: []
+- cid: DomainSpecific.AlphaearSignalTracker
+  type: leaf
+  worker_id: alphaear-signal-tracker
+  description: 系统化评估新市场信息如何影响既有投资信号，动态追踪并判断信号的强化或衰退。
+  keywords:
+  - alphaear
+  - signal
+  - tracker
+  examples: []
+- cid: DomainSpecific.AlphaearStock
+  type: leaf
+  worker_id: alphaear-stock
+  description: 支持搜索 A股、港股、美股等全球多市场股票代码，获取历史价格走势及基本面。
+  keywords:
+  - alphaear
+  - stock
+  examples: []
+- cid: DomainSpecific.EtfAssistant
+  type: leaf
+  worker_id: etf-assistant
+  description: 专门针对 ETF 投资的助理，提供行情查询、相似 ETF 筛选对比以及定投收益计算。
+  keywords:
+  - etf
+  - assistant
+  examples: []
+- cid: DomainSpecific.FastingTracker
+  type: leaf
+  worker_id: fasting-tracker
+  description: 跟踪间歇性禁食窗口、延长禁食以及自噬里程碑
+  keywords:
+  - fasting
+  - tracker
+  examples: []
+- cid: DomainSpecific.FitnessCoach
+  type: leaf
+  worker_id: fitness-coach
+  description: 制定健身计划，给出饮食建议，根据锻炼进展调整计划，定时发消息提醒锻炼及餐饮建议
+  keywords:
+  - fitness
+  - coach
+  examples: []
+- cid: DomainSpecific.N2ndBrain
+  type: leaf
+  worker_id: 2nd-brain
+  description: 习惯打卡追踪器，内置 7 种教练人格（Zen 禅师、Coach Blaze 热血教练、Luna 温柔治疗师等），自然语言交互，连续打卡追踪、可视化图表。Node.js，无需外部 API Key。
+  keywords:
+  - 2nd
+  - brain
+  - zen
+  - coach
+  - blaze
+  - luna
+  - node
+  - api
+  examples: []
+- cid: DomainSpecific.AiWorkflowUserResearc
+  type: leaf
+  worker_id: nicepkg-ai-workflow-user-researc
+  description: 用户研究技能是一个结构化的工具包，用于规划、执行和综合定性与定量研究，以为产品发现和用户体验决策提供依据
+  keywords:
+  - nicepkg
+  - workflow
+  - user
+  - researc
+  examples: []
+- cid: G1
+  type: branch
+  description: Tools focused on the initial development lifecycle, from generating code and technical documentation (like
+    PRDs) to establishing development specifications and foundational artifacts.
+  keywords:
+  - code
+  - documentation
+  - generation
+  - focused
+  - initial
+  - development
+  - lifecycle
+  - generating
+  examples: []
+  category: g1
+  source_type: capability_group
+- cid: G1.CodeGenerationAndDocumentation
+  type: branch
+  description: Tools focused on generating code, creating technical documentation like PRDs, and establishing development
+    specifications. This group covers the initial stages of the development lifecycle, from requirement capture to generating
+    foundational code and documentation artifacts.
+  keywords:
+  - code
+  - generation
+  - documentation
+  - focused
+  - generating
+  - creating
+  - technical
+  - like
+  examples: []
+  category: g1
+  source_type: capability_group
+- cid: G1.CodeGenerationAndDocumentation.CopilotPrd
+  type: leaf
+  worker_id: github-awesome-copilot-prd
+  description: 写PRD文档
+  keywords:
+  - github
+  - awesome
+  - copilot
+  - prd
+  examples: []
+- cid: G1.CodeGenerationAndDocumentation.SkillshubPrdDocWriter
+  type: leaf
+  worker_id: yunshu0909-yunshu_skillshub-prd-doc-writer
+  description: 该 Skill 是一个以开发者为中心的 PRD/需求文档协作工具，扮演“伙伴(Partner/搭子)”角色，采用故事驱动的写作方式，帮助团队以用户故事为单元构建完整可执行的需求。核心功能包括：分阶段引导梳理用户旅程并强制确认、逐个用户故事采集业务逻辑/边界/验收标准、使用
+    ASCII 线框图对齐 UI 布局，以及用 Mermaid 绘制流程图/状态机/时序图以减少歧义。交互模型强调“一问一答一确认”、显式暴露假设与风险并禁止擅自填补信息空白。适用于梳理、撰写或完善 PRD、用户故事、验收标准和视觉草图，能显著提高需求准确性、降低实现歧义并保障多方对齐。
+  keywords:
+  - yunshu0909
+  - yunshu
+  - skillshub
+  - prd
+  - doc
+  - writer
+  - skill
+  - partner
+  examples: []
+- cid: G11
+  type: branch
+  description: Tools focused on creating original written content such as articles, stories, marketing copy, and general text
+    from scratch based on themes or requirements.
+  keywords:
+  - text
+  - content
+  - generation
+  - focused
+  - creating
+  - original
+  - written
+  - such
+  examples: []
+  category: g1-1
+  source_type: capability_group
+- cid: G11.TextContentGeneration
+  type: branch
+  description: 专注于各类书面文本的自动化或辅助创作，包括文章、故事、营销文案、新闻稿等。这些工具旨在根据主题、风格或特定要求生成连贯、高质量的文字内容，服务于从创意写作到商业文案的广泛场景。
+  keywords:
+  - text
+  - content
+  - generation
+  examples: []
+  category: g1-1
+  source_type: capability_group
+- cid: G11.TextContentGeneration.ClaudeCodeArticleWriting
+  type: leaf
+  worker_id: affaan-m-everything-claude-code-article-writing
+  description: 撰写听起来像真人或真实品牌的长篇内容，而非通用的 AI 输出。
+  keywords:
+  - affaan
+  - everything
+  - claude
+  - code
+  - article
+  - writing
+  examples: []
+- cid: G11.TextContentGeneration.ArticleWriter
+  type: leaf
+  worker_id: article-writer
+  description: 文章写作助手，根据选题生成高质量文章。
+  keywords:
+  - article
+  - writer
+  examples: []
+- cid: G11.TextContentGeneration.Copywriter
+  type: leaf
+  worker_id: copywriter
+  description: 撰写引人入胜的UX文案、营销内容和产品信息。适用于着陆页、电子邮件、行动号召等面向用户的文本。
+  keywords:
+  - copywriter
+  examples: []
+- cid: G11.TextContentGeneration.GeneralWriting
+  type: leaf
+  worker_id: general-writing
+  description: 通用型写作技能，适用于研究报告、长篇文章、分析性论文或专业文档生成。支持引用资料、构建逻辑结构、分章节组织内容，并在关键论点处结合参考资料进行论证，适合学术写作、行业报告或深度内容创作。
+  keywords:
+  - general
+  - writing
+  examples: []
+- cid: G11.TextContentGeneration.Marketingskills
+  type: leaf
+  worker_id: marketingskills
+  description: 一套专注于营销任务的Skills合集。包括copywriting、marketing-ideas、pricing-strategy等skills。专为提升转化率优化、文案撰写、SEO、数据分析及增长工程能力的技术型营销人员和创业者而打造。
+  keywords:
+  - marketingskills
+  - skills
+  - copywriting
+  - marketing
+  - ideas
+  - pricing
+  - strategy
+  - seo
+  examples: []
+- cid: G11.TextContentGeneration.NewsWriting
+  type: leaf
+  worker_id: news-writing
+  description: 新闻写作完整工作流工具，可从素材收集、信息整理到最终新闻稿生成。支持生成新闻快讯、企业新闻稿、活动报道和深度报道，同时提供标题优化、导语重写、事实核查、结构优化以及发布前排版校对功能，适合媒体编辑或企业内容团队使用。
+  keywords:
+  - news
+  - writing
+  examples: []
+- cid: G12
+  type: branch
+  description: Tools focused on creating original written content such as articles, stories, marketing copy, and general text
+    from scratch based on themes or requirements.
+  keywords:
+  - text
+  - content
+  - generation
+  - focused
+  - creating
+  - original
+  - written
+  - such
+  examples: []
+  category: g1-2
+  source_type: capability_group
+- cid: G12.SpecializedNicheContent
+  type: branch
+  description: 针对特定垂直领域或高度专业化内容需求的创作工具，如儿童故事、抒情寓言、产品说明文档、科研PPT等。这些工具深度结合了领域知识、特定格式或受众需求，提供定制化的内容解决方案。
+  keywords:
+  - specialized
+  - niche
+  - content
+  - ppt
+  examples: []
+  category: g1-2
+  source_type: capability_group
+- cid: G12.SpecializedNicheContent.ChildrenStoryteller
+  type: leaf
+  worker_id: children-storyteller
+  description: 儿童故事连载生成。该技能是一个个性化的儿童故事陪读助手，主要用于为孩子生成量身定制的连载故事。它能够根据孩子性别、年龄和爱好，将自创作或把经典名著自适应地改编为难度与篇幅适宜的内容。此外，该技能会自动记录已讲过的故事，并能在阅读过程中与孩子探讨故事内容与问题，提供互动式的陪伴体验。
+  keywords:
+  - children
+  - storyteller
+  examples: []
+- cid: G12.SpecializedNicheContent.LyricalFable
+  type: leaf
+  worker_id: lyrical-fable
+  description: 创作文学性较强的短篇抒情寓言故事。通常采用第一人称叙事，通过哲学隐喻、象征和诗性语言表达思想主题。故事结构紧凑、富含思辨意味，适合用于文学创作、哲学故事、品牌叙事或文化内容创作。
+  keywords:
+  - lyrical
+  - fable
+  examples: []
+- cid: G12.SpecializedNicheContent.MetabaseMetabaseDocsWrite
+  type: leaf
+  worker_id: metabase-metabase-docs-write
+  description: 以Metabase 特有的对话式、清晰且以用户为中心的风格来创建、重构或扩展指南、教程、API 参考、发行说明、故障排除步骤和应用内帮助。它能够生成结构良好的标题、简洁的段落、分步说明、示例、代码块、前置元数据、标注（提示/警告）以及描述性的图像替代文本，同时保持文件格式和标记的完整性。
+  keywords:
+  - metabase
+  - docs
+  - write
+  - api
+  examples: []
+- cid: G12.SpecializedNicheContent.ScientificSlides
+  type: leaf
+  worker_id: scientific-slides
+  description: 科研幻灯片制作工具，提供学术汇报 PPT 模板、图表嵌入、排版优化、参考文献自动生成能力
+  keywords:
+  - scientific
+  - slides
+  - ppt
+  examples: []
+- cid: G2
+  type: branch
+  description: Tools designed to stimulate new ideas, explore creative boundaries, and provide innovative frameworks at the
+    initial stage of content creation.
+  keywords:
+  - creative
+  - ideation
+  - brainstorming
+  - designed
+  - stimulate
+  - new
+  - ideas
+  - explore
+  examples: []
+  category: g2
+  source_type: capability_group
+- cid: G2.CreativeIdeationBrainstorming
+  type: branch
+  description: 旨在激发新想法、探索创意边界或提供创新框架的工具。这些技能通过生成平行宇宙内容、扮演创意伙伴、提供脑洞创意或进行批判性思考，帮助用户在内容创作的初始阶段突破常规，发现新颖的角度和概念。
+  keywords:
+  - creative
+  - ideation
+  - brainstorming
+  examples: []
+  category: g2
+  source_type: capability_group
+- cid: G2.CreativeIdeationBrainstorming.BrainholeFactory
+  type: leaf
+  worker_id: brainhole-factory
+  description: 脑洞工厂：生成平行宇宙内容，包括新闻头条、荒诞后果、人生建议、图片提示词、meme金句。
+  keywords:
+  - brainhole
+  - factory
+  - meme
+  examples: []
+- cid: G2.CreativeIdeationBrainstorming.CreativeThoughtPartner
+  type: leaf
+  worker_id: creative-thought-partner
+  description: 创意思想伙伴，通过批判性观察和悖论探寻揭示想法中隐藏的才华，开发原创框架。
+  keywords:
+  - creative
+  - thought
+  - partner
+  examples: []
+- cid: G2-2
+  type: branch
+  description: Tools for creating, designing, and implementing user interfaces and web applications, encompassing visual design,
+    UI/UX principles, and frontend component construction.
+  keywords:
+  - frontend
+  - development
+  - creating
+  - designing
+  - implementing
+  - user
+  - interfaces
+  - web
+  examples: []
+  category: g2
+  source_type: capability_group
+- cid: G2-2.FrontendDevelopmentAndDesign
+  type: branch
+  description: Tools and guidelines for creating, designing, and implementing user interfaces and web applications. This group
+    encompasses visual design principles, UI/UX best practices, and the practical construction of frontend components, ensuring
+    both aesthetic appeal and functional effectiveness.
+  keywords:
+  - frontend
+  - development
+  - design
+  - guidelines
+  - creating
+  - designing
+  - implementing
+  - user
+  examples: []
+  category: g2
+  source_type: capability_group
+- cid: G2-2.FrontendDevelopmentAndDesign.FrontendDesign
+  type: leaf
+  worker_id: frontend-design
+  description: 创建独特、美观、生产级的前端界面
+  keywords:
+  - frontend
+  - design
+  examples: []
+- cid: G2-2.FrontendDevelopmentAndDesign.VercelReactBestPractices
+  type: leaf
+  worker_id: vercel-react-best-practices
+  description: React 和 Next.js 性能
+  keywords:
+  - vercel
+  - react
+  - best
+  - practices
+  - next
+  examples: []
+- cid: G2-2.FrontendDevelopmentAndDesign.WebDesignGuidelines
+  type: leaf
+  worker_id: web-design-guidelines
+  description: web-design-guidelines
+  keywords:
+  - web
+  - design
+  - guidelines
+  examples: []
+- cid: G3
+  type: branch
+  description: Tools dedicated to verifying software functionality, generating test cases, and performing quality checks to
+    ensure reliability and that requirements are met.
+  keywords:
+  - testing
+  - quality
+  - assurance
+  - dedicated
+  - verifying
+  - software
+  - functionality
+  - generating
+  examples: []
+  category: g3
+  source_type: capability_group
+- cid: G3.TestingAndQualityAssurance
+  type: branch
+  description: Skills dedicated to verifying software functionality, generating test cases, and performing quality checks
+    on web applications. This group supports the development process by ensuring reliability, identifying bugs, and validating
+    that the software meets specified requirements through automated or guided testing.
+  keywords:
+  - testing
+  - quality
+  - assurance
+  - skills
+  - dedicated
+  - verifying
+  - software
+  - functionality
+  examples: []
+  category: g3
+  source_type: capability_group
+- cid: G3.TestingAndQualityAssurance.MarketplaceTestCaseGenerator
+  type: leaf
+  worker_id: aiskillstore-marketplace-test-case-generator
+  description: 根据PRD生成测试用例
+  keywords:
+  - aiskillstore
+  - marketplace
+  - test
+  - case
+  - generator
+  - prd
+  examples: []
+- cid: G3.TestingAndQualityAssurance.WebappTesting
+  type: leaf
+  worker_id: webapp-testing
+  description: 用于与本地 Web 应用交互和测试的工具包
+  keywords:
+  - webapp
+  - testing
+  - web
+  examples: []
+- cid: G31
+  type: branch
+  description: Tools for generating visual assets (images, posters, slides, diagrams) and scripting/producing dynamic multimedia
+    content like videos, GIFs, and movie scenes.
+  keywords:
+  - visual
+  - multimedia
+  - content
+  - creation
+  - generating
+  - assets
+  - images
+  - posters
+  examples: []
+  category: g3-1
+  source_type: capability_group
+- cid: G31.VisualContentCreation
+  type: branch
+  description: 涵盖图像、海报、品牌视觉、幻灯片及学术海报等视觉作品的生成与设计。这些工具通过生成提示词、提供模板或直接创作，帮助用户将概念转化为具体的视觉资产，适用于艺术创作、品牌设计、学术展示和营销材料制作。
+  keywords:
+  - visual
+  - content
+  - creation
+  examples: []
+  category: g3-1
+  source_type: capability_group
+- cid: G31.VisualContentCreation.AnthropicsSkillsCanvasDesign
+  type: leaf
+  worker_id: anthropics-skills-canvas-design
+  description: 创作博物馆级别的视觉艺术作品
+  keywords:
+  - anthropics
+  - skills
+  - canvas
+  - design
+  examples: []
+- cid: G31.VisualContentCreation.ObsidianVisualExcalidrawDiagram
+  type: leaf
+  worker_id: axton-obsidian-visual-skills-excalidraw-diagram
+  description: 流程图
+  keywords:
+  - axton
+  - obsidian
+  - visual
+  - skills
+  - excalidraw
+  - diagram
+  examples: []
+- cid: G31.VisualContentCreation.CanvasDesign
+  type: leaf
+  worker_id: canvas-design
+  description: 当用户要求创作海报、艺术作品、设计或其他静态作品时，您应该运用这项技能
+  keywords:
+  - canvas
+  - design
+  examples: []
+- cid: G31.VisualContentCreation.ClawArt
+  type: leaf
+  worker_id: claw-art
+  description: 专业级 AI 艺术创作提示词生成工具，能够根据主题自动生成超细节、艺术风格明确的图像生成提示词。支持多种视觉风格（写实、概念艺术、插画、幻想、赛博朋克等），适用于数字艺术创作、游戏概念设计和视觉灵感探索。
+  keywords:
+  - claw
+  - art
+  examples: []
+- cid: G31.VisualContentCreation.Limtdesign
+  type: leaf
+  worker_id: limtdesign
+  description: AI视觉设计提示词生成工具，用于生成高质量图像生成提示词（prompt）。支持海报设计、社交媒体封面、广告横幅、品牌视觉、产品宣传图、概念艺术等多种视觉创作场景，并自动补充构图、光影、色彩风格和设计元素描述，提高AI绘图效果。
+  keywords:
+  - limtdesign
+  - prompt
+  examples: []
+- cid: G31.VisualContentCreation.Opengfx
+  type: leaf
+  worker_id: opengfx
+  description: 自动生成品牌视觉系统的工具，可根据品牌名称和风格描述生成完整的 Logo 设计方案。输出内容包括图标设计、文字标志（logotype）、组合标志以及可用于生产的 SVG 矢量文件，适用于品牌视觉识别系统（VI）设计。
+  keywords:
+  - opengfx
+  - logo
+  - logotype
+  - svg
+  examples: []
+- cid: G31.VisualContentCreation.PptxPosters
+  type: leaf
+  worker_id: pptx-posters
+  description: PPT 格式学术海报制作工具，提供可视化海报模板、拖拽式排版、科研图表适配与快速生成能力
+  keywords:
+  - pptx
+  - posters
+  - ppt
+  examples: []
+- cid: G31.VisualContentCreation.SlidevjsSlidevSlidev
+  type: leaf
+  worker_id: slidevjs-slidev-slidev
+  description: 面向开发人员的演示幻灯片，基于 Vite、Vue 和 Markdown 构建的网页版幻灯片制作工具。
+  keywords:
+  - slidevjs
+  - slidev
+  - vite
+  - vue
+  - markdown
+  examples: []
+- cid: G31.VisualContentCreation.XiaoyiImageGen
+  type: leaf
+  worker_id: xiaoyi-image-gen
+  description: 小艺文生图Skill，集成从文本到图像的生成能力。用于处理 AI 绘图、文字转图片及按需创作图片的任务。
+  keywords:
+  - xiaoyi
+  - image
+  - gen
+  - skill
+  examples: []
+- cid: G32
+  type: branch
+  description: Tools for generating visual assets (images, posters, slides, diagrams) and scripting/producing dynamic multimedia
+    content like videos, GIFs, and movie scenes.
+  keywords:
+  - visual
+  - multimedia
+  - content
+  - creation
+  - generating
+  - assets
+  - images
+  - posters
+  examples: []
+  category: g3-2
+  source_type: capability_group
+- cid: G32.MultimediaScriptingProduction
+  type: branch
+  description: 专注于视频、短剧、电影场景、GIF等动态或叙事性多媒体内容的策划与脚本生成。这些工具协助用户完成从故事构思、分镜设计到生成具体制作提示的完整流程，服务于短视频、影视制作及动态内容创作。
+  keywords:
+  - multimedia
+  - scripting
+  - production
+  - gif
+  examples: []
+  category: g3-2
+  source_type: capability_group
+- cid: G32.MultimediaScriptingProduction.AiDramaPromptFactory
+  type: leaf
+  worker_id: ai-drama-prompt-factory
+  description: AI短剧制作流水线工具，可将小说或创意自动转化为完整的短剧制作提示词。流程包括故事策划、角色设定、场景设计、分镜脚本、图像提示词、视频生成提示词以及音频提示词，最终输出结构化 prompt 包，用于AI短视频或AI影视制作。
+  keywords:
+  - drama
+  - prompt
+  - factory
+  examples: []
+- cid: G32.MultimediaScriptingProduction.SkillsSlackGifCreator
+  type: leaf
+  worker_id: anthropics-skills-slack-gif-creator
+  description: 根据用户传入的图片或者描述生成GIF图
+  keywords:
+  - anthropics
+  - skills
+  - slack
+  - gif
+  - creator
+  examples: []
+- cid: G32.MultimediaScriptingProduction.MovieProducerScene
+  type: leaf
+  worker_id: movie-producer-scene
+  description: 电影级场景设计和镜头规划工具。以电影制作人的视角生成场景提示，包括镜头语言、摄影机运动、光线设计、环境氛围、音乐和声音设计等。适用于影视创作、短视频制作或AI视频生成提示设计。
+  keywords:
+  - movie
+  - producer
+  - scene
+  examples: []
+- cid: G4
+  type: branch
+  description: Tools focused on improving existing text quality, naturalness, personalizing style, and providing inspiration
+    rather than generating original content from scratch.
+  keywords:
+  - writing
+  - enhancement
+  - style
+  - refinement
+  - focused
+  - improving
+  - existing
+  - text
+  examples: []
+  category: g4
+  source_type: capability_group
+- cid: G4.WritingEnhancementStyle
+  type: branch
+  description: 专注于提升文本质量、自然度、风格模仿或激发创作灵感。这些工具通过去AI化、学习个人写作风格、提供灵感或进行风格迭代，使生成的内容更自然、个性化或更具文学性，而非简单的原始内容生成。
+  keywords:
+  - writing
+  - enhancement
+  - style
+  examples: []
+  category: g4
+  source_type: capability_group
+- cid: G4.WritingEnhancementStyle.HumanizerZhMain
+  type: leaf
+  worker_id: Humanizer-zh-main
+  description: Humanizer-zh 是一个用于去除文本中 AI 生成痕迹的工具，帮助你将 AI 生成的内容改写得更自然、更像人类书写的文本。
+  keywords:
+  - humanizer
+  - main
+  examples: []
+- cid: G4.WritingEnhancementStyle.NiniWritingInspiration
+  type: leaf
+  worker_id: nini-writing-inspiration
+  description: 写作灵感激发，帮助用户开始或继续写作。触发词包括'不知道写什么'、'帮我构思'、'写游记'等。
+  keywords:
+  - nini
+  - writing
+  - inspiration
+  examples: []
+- cid: G4.WritingEnhancementStyle.WritingStyleIterator
+  type: leaf
+  worker_id: writing-style-iterator
+  description: 写作风格学习与迭代生成工具。AI会分析用户历史文本中的语气、句式、用词习惯和结构特点，并逐步学习这些风格特征。在生成新内容时能够模仿用户个人写作风格，实现更个性化的文章、邮件或文案生成。
+  keywords:
+  - writing
+  - style
+  - iterator
+  examples: []
+- cid: G4-2
+  type: branch
+  description: Tools that handle the final stages of the pipeline, specifically deploying and hosting web applications to
+    make them live and accessible in a production environment.
+  keywords:
+  - deployment
+  - hosting
+  - handle
+  - final
+  - stages
+  - pipeline
+  - specifically
+  - deploying
+  examples: []
+  category: g4
+  source_type: capability_group
+- cid: G4-2.DeploymentAndOperations
+  type: branch
+  description: Tools that handle the final stages of the development pipeline, specifically the deployment and hosting of
+    web applications. This group focuses on making applications live, accessible, and performant in a production environment,
+    often integrating with modern hosting platforms.
+  keywords:
+  - deployment
+  - operations
+  - handle
+  - final
+  - stages
+  - development
+  - pipeline
+  - specifically
+  examples: []
+  category: g4
+  source_type: capability_group
+- cid: G4-2.DeploymentAndOperations.VercelDeploy
+  type: leaf
+  worker_id: vercel-deploy
+  description: 网页部署工具
+  keywords:
+  - vercel
+  - deploy
+  examples: []
+- cid: G5
+  type: branch
+  description: Tools that gather, organize, and analyze information to produce structured insights, reports, or briefs on
+    various topics and trends.
+  keywords:
+  - research
+  - analysis
+  - insight
+  - generation
+  - gather
+  - organize
+  - analyze
+  - information
+  examples: []
+  category: g5
+  source_type: capability_group
+- cid: G5.ResearchAnalysisInsights
+  type: branch
+  description: 从信息收集、整理到生成结构化见解或简报的工具。这些技能通过抓取新闻、模拟专家视角、分析沟通模式或研究视频选题，帮助用户快速获取、消化信息并形成有价值的观点或报告。
+  keywords:
+  - research
+  - analysis
+  - insights
+  examples: []
+  category: g5
+  source_type: capability_group
+- cid: G5.ResearchAnalysisInsights.BestMinds
+  type: leaf
+  worker_id: best-minds
+  description: “best-minds” 是一个以“模拟器思维”为核心的认知增强技能：不是直接问“你怎么看”，而是触发“谁最懂这个？TA 会怎么说？”。功能包括按世界级专家或顶级学者的视角生成答案、列出多位权威的不同观点、给出专家式论证与证据链、并提供可比较的建议优先级。适用场景：战略决策、学术写作、产品设计评审、技术路线论证、采访准备与辩论演练等。核心优势是快速获得高质量、结构化和反事实的专家见解，减少个人偏见、提升论证深度。使用方法：通过触发词（最强大脑、顶级专家、世界级、best
+    minds、谁最懂这个）指定领域/专家类型，要求给出理由、证据与不同专家间的对比。
+  keywords:
+  - best
+  - minds
+  examples: []
+- cid: G5.ResearchAnalysisInsights.CharismaResearchLoop
+  type: leaf
+  worker_id: charisma-research-loop
+  description: 定期生成关于沟通、心理学、影响力等领域的研究洞察。
+  keywords:
+  - charisma
+  - research
+  - loop
+  examples: []
+- cid: G5.ResearchAnalysisInsights.DailyTechBroadcast
+  type: leaf
+  worker_id: daily-tech-broadcast
+  description: 从科技媒体抓取每日科技新闻并生成简报。
+  keywords:
+  - daily
+  - tech
+  - broadcast
+  examples: []
+- cid: G5.ResearchAnalysisInsights.XiaohongshuSearchSummarizer
+  type: leaf
+  worker_id: xiaohongshu-search-summarizer
+  description: 动态资讯检索 + 创意生成
+  keywords:
+  - xiaohongshu
+  - search
+  - summarizer
+  examples: []
+- cid: G5.ResearchAnalysisInsights.YoutubeResearchVideoTopic
+  type: leaf
+  worker_id: youtube-research-video-topic
+  description: Performs targeted research to surface high-opportunity YouTube video topics through competitor analysis, content-gap
+    mapping, and strategic insight documentation.
+  keywords:
+  - youtube
+  - research
+  - video
+  - topic
+  - performs
+  - targeted
+  - surface
+  - high
+  examples: []
+- cid: G5-2
+  type: branch
+  description: Tools that extend core functionality by connecting to and utilizing external APIs or services, such as maps,
+    data, or other platform-specific features.
+  keywords:
+  - api
+  - external
+  - service
+  - integration
+  - extend
+  - core
+  - functionality
+  - connecting
+  examples: []
+  category: g5
+  source_type: capability_group
+- cid: G5-2.ApiAndExternalServiceIntegration
+  type: branch
+  description: Skills that provide specialized capabilities by connecting to and utilizing external APIs or services. These
+    tools extend the core functionality of an agent or application by integrating maps, data, or other platform-specific features
+    that are not built internally.
+  keywords:
+  - api
+  - external
+  - service
+  - integration
+  - skills
+  - provide
+  - specialized
+  - capabilities
+  examples: []
+  category: g5
+  source_type: capability_group
+- cid: G5-2.ApiAndExternalServiceIntegration.AmapJsapiAPI
+  type: leaf
+  worker_id: amap-jsapi-skills（地图基础 API 技能）
+  description: 面向 高德地图 JavaScript API 的前端地图可视化与交互能力。主要用于在 Web 页面中创建和控制地图实例，实现地图渲染、交互以及地图元素管理。功能包括：① 地图初始化与视图控制：创建地图实例、设置中心点与缩放级别、切换
+    2D/3D 视图模式、地图倾角与旋转控制、地图主题样式（深色、浅色、自定义 style）。② 图层管理：加载与管理不同类型的地图图层，例如标准矢量地图、卫星影像图、实时路况图、3D 建筑图层；支持自定义图层（CanvasLayer、TileLayer、WMS
+    等）以叠加业务数据。③ 覆盖物管理：在地图上绘制和管理各种空间对象，如 Marker 标记点、LabelMarker 海量点标记（适合大规模 POI 展示）、Polyline 折线、Polygon 多边形、Circle 圆形、InfoWindow
+    信息窗体等。④ 地图交互与事件系统：支持地图点击、双击、拖拽、缩放、移动等事件监听，可为覆盖物或地图绑定交互事件，实现动态信息展示或业务逻辑触发。⑤ 可视化辅助能力：支持右键菜单、鼠标工具、绘图工具等 UI 交互组件，用于增强地图操作体验。该
+    Skill 主要解决 地图展示、地图交互、空间要素可视化等前端 GIS 场景。
+  keywords:
+  - amap
+  - jsapi
+  - skills
+  - api
+  - javascript
+  - web
+  - style
+  - canvaslayer
+  examples: []
+- cid: G5-2.ApiAndExternalServiceIntegration.AgentReach
+  type: leaf
+  worker_id: Agent-Reach
+  description: 互联网全能访问技能包，为 AI Agent 提供无需复杂配置的互联网访问与多平台内容抓取能力。该技能主要用于扩展 AI 在真实互联网环境中的信息获取能力，使 Agent 能够像用户一样浏览网页、读取平台内容和检索信息。功能包括：① 网页与内容读取：支持通过
+    Jina Reader 对任意网页进行沉浸式解析与正文提取，并可解析 RSS 订阅源；同时可抓取 YouTube 和 B站视频字幕内容，用于信息总结、视频理解和知识提取。② 社交媒体与社区平台访问：支持搜索和读取 Twitter/X 内容、小红书帖子、Reddit
+    帖子及评论，并可解析抖音视频信息及无水印视频链接，帮助 Agent 获取实时社交媒体信息。③ 开发者生态平台访问：支持 GitHub 仓库搜索、Issue 读取和项目信息分析，便于 AI Agent 进行代码研究、技术情报收集和开源项目分析。④ 职场与信息平台抓取：支持解析
+    LinkedIn 页面、搜索 Boss直聘职位信息以及微信公众号文章全文检索，帮助 Agent 获取招聘、职业和行业内容。该技能主打零配置和免费使用，大部分功能不需要付费 API Key，通过 MCP 接入的搜索能力（如 Exa）即可使用。部分平台（如
+    Twitter、小红书）需要提
+  keywords:
+  - agent
+  - reach
+  - jina
+  - reader
+  - rss
+  - youtube
+  - twitter
+  - reddit
+  examples: []
+- cid: G61
+  type: branch
+  description: Tools for designing agent architecture, personas, and behavior, as well as fostering creativity through experimental
+    combinations and novel orchestration of functionalities.
+  keywords:
+  - agent
+  - design
+  - creative
+  - orchestration
+  - designing
+  - architecture
+  - personas
+  - behavior
+  examples: []
+  category: g6-1
+  source_type: capability_group
+- cid: G61.PersonaAndAgentArchitecture
+  type: branch
+  description: Skills for designing, building, and managing the personality, behavior, and core architecture of AI agents
+    or assistants. This includes creating character profiles, defining psychological frameworks, and structuring the agent's
+    operational soul or identity for specific tasks or interactions.
+  keywords:
+  - persona
+  - agent
+  - architecture
+  - skills
+  - designing
+  - building
+  - managing
+  - personality
+  examples: []
+  category: g6-1
+  source_type: capability_group
+- cid: G61.PersonaAndAgentArchitecture.AgentBuilder
+  type: leaf
+  worker_id: agent-builder
+  description: 从头构建一个人设
+  keywords:
+  - agent
+  - builder
+  examples: []
+- cid: G61.PersonaAndAgentArchitecture.MbtiForAgents
+  type: leaf
+  worker_id: amazing129-skills-mbti-for-agents
+  description: 该技能执行标准化的情景式自评（Q1–Q16在内部回答），以生成面向代理的MBTI（E/I、S/N、T/F、J/P），并提供各维度得分、置信度数值和解释。仅在用户明确请求对当前助手进行MBTI式人格评估时使用（或在安装/引导说明要求执行评估时）。主要特性：问卷答案仅限内部处理，明确的激活守则以避免非预期运行，清晰映射代理语义（例如：E
+    = 外部协调，I = 内部整合），对每一字母给出简明理由，以及用于调整提示、交接和交互风格的可执行协作建议。核心价值是为开发者和用户提供快速、可复现的代理自省，以优化工作流程、对齐期望，并根据代理的运行风格调整提示或集成。
+  keywords:
+  - amazing129
+  - skills
+  - mbti
+  - agents
+  - q16
+  examples: []
+- cid: G61.PersonaAndAgentArchitecture.Personas
+  type: leaf
+  worker_id: personas
+  description: 使用 20 个内置角色之一来获得专业帮助（编码、写作、健身、医学教育、法律指导等）
+  keywords:
+  - personas
+  examples: []
+- cid: G61.PersonaAndAgentArchitecture.Soulcraft
+  type: leaf
+  worker_id: soulcraft
+  description: 这是一个灵魂架构师 skill，帮助你为 OpenClaw 代理打造有意义的 SOUL.md 人格文件。它结合了人格心理学家的智慧、系统设计师的实用主义和哲学家的思考。
+  keywords:
+  - soulcraft
+  - skill
+  - openclaw
+  - soul
+  examples: []
+- cid: G62
+  type: branch
+  description: Tools for designing agent architecture, personas, and behavior, as well as fostering creativity through experimental
+    combinations and novel orchestration of functionalities.
+  keywords:
+  - agent
+  - design
+  - creative
+  - orchestration
+  - designing
+  - architecture
+  - personas
+  - behavior
+  examples: []
+  category: g6-2
+  source_type: capability_group
+- cid: G62.CreativeAndExperimentalTools
+  type: branch
+  description: Tools that foster creativity, exploration, and unexpected combinations of existing functionalities. This group
+    is for generating novel outputs, playful experiences, or unique solutions by remixing or orchestrating other available
+    skills in innovative ways.
+  keywords:
+  - creative
+  - experimental
+  - foster
+  - creativity
+  - exploration
+  - unexpected
+  - combinations
+  - existing
+  examples: []
+  category: g6-2
+  source_type: capability_group
+- cid: G62.CreativeAndExperimentalTools.SurpriseMe
+  type: leaf
+  worker_id: surprise-me
+  description: 惊喜制造机器。基于用于已经安装的skills，自动组合并生成惊喜网页、工具、小游戏
+  keywords:
+  - surprise
+  - skills
+  examples: []

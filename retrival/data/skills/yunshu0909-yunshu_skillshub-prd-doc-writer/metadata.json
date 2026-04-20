@@ -1,0 +1,6 @@
+{
+  "name": "yunshu0909-yunshu_skillshub-prd-doc-writer",
+  "displayName": "PRD 文档编写工具",
+  "description": "该 Skill 是一个以开发者为中心的 PRD/需求文档协作工具，扮演“伙伴(Partner/搭子)”角色，采用故事驱动的写作方式，帮助团队以用户故事为单元构建完整可执行的需求。核心功能包括：分阶段引导梳理用户旅程并强制确认、逐个用户故事采集业务逻辑/边界/验收标准、使用 ASCII 线框图对齐 UI 布局，以及用 Mermaid 绘制流程图/状态机/时序图以减少歧义。交互模型强调“一问一答一确认”、显式暴露假设与风险并禁止擅自填补信息空白。适用于梳理、撰写或完善 PRD、用户故事、验收标准和视觉草图，能显著提高需求准确性、降低实现歧义并保障多方对齐。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

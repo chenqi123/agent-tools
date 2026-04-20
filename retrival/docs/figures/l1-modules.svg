@@ -1,0 +1,81 @@
+<svg width="1600" height="920" viewBox="0 0 1600 920" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10V0Z" fill="#475569"/>
+    </marker>
+    <style>
+      .title { font: 700 34px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #111827; }
+      .subtitle { font: 500 16px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #4B5563; }
+      .sys { font: 700 28px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #111827; }
+      .group { font: 700 24px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #1F2937; }
+      .groupSub { font: 500 13px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #6B7280; }
+      .cardTitle { font: 700 20px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #111827; }
+      .cardText { font: 500 15px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #4B5563; }
+      .small { font: 600 13px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #6B7280; letter-spacing: 0.04em; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="920" fill="#FAFAF9"/>
+
+  <text x="84" y="78" class="title">L1 模块架构图</text>
+  <text x="84" y="108" class="subtitle">系统被分解为两大一级能力域：离线的能力树构建，以及在线的层次化分发</text>
+
+  <rect x="470" y="150" width="660" height="96" rx="14" fill="#FFFFFF" stroke="#9CA3AF" stroke-width="2"/>
+  <text x="504" y="188" class="small">SYSTEM</text>
+  <text x="504" y="224" class="sys">能力树驱动的生成式分发系统</text>
+
+  <rect x="72" y="334" width="688" height="460" rx="18" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="2"/>
+  <rect x="72" y="334" width="688" height="58" rx="18" fill="#E7F4EE"/>
+  <text x="106" y="372" class="group">能力树构建</text>
+  <text x="106" y="418" class="groupSub">离线组织技能集合，产出可计算的能力空间</text>
+
+  <rect x="120" y="474" width="180" height="220" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="146" y="510" class="small">SUBMODULE 01</text>
+  <text x="146" y="545" class="cardTitle">技能分类</text>
+  <text x="146" y="580" class="cardText">扫描技能</text>
+  <text x="146" y="610" class="cardText">提取信息</text>
+  <text x="146" y="640" class="cardText">建立分组</text>
+
+  <rect x="326" y="474" width="180" height="220" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="352" y="510" class="small">SUBMODULE 02</text>
+  <text x="352" y="545" class="cardTitle">节点扩张</text>
+  <text x="352" y="580" class="cardText">根节点骨架</text>
+  <text x="352" y="610" class="cardText">递归拆分</text>
+  <text x="352" y="640" class="cardText">生成 preset</text>
+
+  <rect x="532" y="474" width="180" height="220" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="558" y="510" class="small">SUBMODULE 03</text>
+  <text x="558" y="545" class="cardTitle">动态平衡</text>
+  <text x="558" y="580" class="cardText">错分修正</text>
+  <text x="558" y="610" class="cardText">小组修复</text>
+  <text x="558" y="640" class="cardText">审计清理</text>
+
+  <line x1="300" y1="584" x2="326" y2="584" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="506" y1="584" x2="532" y2="584" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <rect x="840" y="334" width="688" height="460" rx="18" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="2"/>
+  <rect x="840" y="334" width="688" height="58" rx="18" fill="#F8EEDC"/>
+  <text x="874" y="372" class="group">层次化分发</text>
+  <text x="874" y="418" class="groupSub">在线沿树决策与执行，在结构约束下生成合法路径</text>
+
+  <rect x="910" y="474" width="260" height="220" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="938" y="510" class="small">SUBMODULE 01</text>
+  <text x="938" y="545" class="cardTitle">Trie 树约束的路径生成</text>
+  <text x="938" y="580" class="cardText">候选节点空间</text>
+  <text x="938" y="610" class="cardText">约束结构</text>
+  <text x="938" y="640" class="cardText">合法路径输出</text>
+
+  <rect x="1200" y="474" width="260" height="220" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="1228" y="510" class="small">SUBMODULE 02</text>
+  <text x="1228" y="545" class="cardTitle">投机解码加速</text>
+  <text x="1228" y="580" class="cardText">Draft 候选</text>
+  <text x="1228" y="610" class="cardText">Top-K 扩展</text>
+  <text x="1228" y="640" class="cardText">Validator 确认</text>
+
+  <line x1="1170" y1="584" x2="1200" y2="584" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <line x1="800" y1="198" x2="416" y2="334" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="800" y1="198" x2="1184" y2="334" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <path d="M760 720 C820 720, 860 720, 910 720" stroke="#6B7280" stroke-width="2.5" stroke-dasharray="8 8" fill="none" marker-end="url(#arrow)"/>
+  <text x="776" y="688" class="small">构建结果作为运行时输入</text>
+</svg>

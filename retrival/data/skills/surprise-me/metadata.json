@@ -1,0 +1,6 @@
+{
+  "name": "surprise-me",
+  "displayName": "惊喜技能组合",
+  "description": "惊喜制造机器。基于用于已经安装的skills，自动组合并生成惊喜网页、工具、小游戏",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

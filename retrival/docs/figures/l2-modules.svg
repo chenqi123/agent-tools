@@ -1,0 +1,129 @@
+<svg width="1800" height="1220" viewBox="0 0 1800 1220" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10V0Z" fill="#475569"/>
+    </marker>
+    <style>
+      .title { font: 700 34px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #111827; }
+      .subtitle { font: 500 16px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #4B5563; }
+      .sys { font: 700 28px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #111827; }
+      .section { font: 700 24px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #1F2937; }
+      .sectionSub { font: 500 13px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #6B7280; }
+      .cap { font: 600 12px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #6B7280; letter-spacing: 0.05em; }
+      .module { font: 700 19px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #111827; }
+      .submodule { font: 600 15px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #374151; }
+      .subdesc { font: 500 11px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #6B7280; }
+      .note { font: 500 14px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #4B5563; }
+    </style>
+  </defs>
+
+  <rect width="1800" height="1220" fill="#FAFAF9"/>
+
+  <text x="84" y="80" class="title">L2 模块架构图</text>
+  <text x="84" y="110" class="subtitle">在 L1 的基础上继续下钻，用更细粒度的模块视图说明当前代码框架的内部组织</text>
+
+  <rect x="610" y="150" width="580" height="104" rx="14" fill="#FFFFFF" stroke="#9CA3AF" stroke-width="2"/>
+  <text x="644" y="188" class="cap">SYSTEM</text>
+  <text x="644" y="226" class="sys">能力树驱动的生成式分发系统</text>
+
+  <rect x="64" y="300" width="796" height="860" rx="18" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="2"/>
+  <rect x="64" y="300" width="796" height="58" rx="18" fill="#E7F4EE"/>
+  <text x="100" y="338" class="section">能力树构建</text>
+  <text x="100" y="384" class="sectionSub">
+    <tspan x="100" dy="0">离线阶段：把离散技能集合组织成能力树，</tspan>
+    <tspan x="100" dy="18">并输出运行时 preset。</tspan>
+  </text>
+
+  <rect x="100" y="430" width="724" height="200" rx="14" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="132" y="466" class="cap">L2-A1</text>
+  <text x="132" y="500" class="module">技能分类</text>
+  <rect x="132" y="530" width="176" height="72" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="158" y="560" class="submodule">SkillScanner</text>
+  <text x="146" y="584" class="subdesc">扫描 SKILL.md 并提取结构字段</text>
+  <rect x="324" y="530" width="176" height="72" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="350" y="560" class="submodule">Group Discovery</text>
+  <text x="338" y="584" class="subdesc">为当前节点提出候选能力组</text>
+  <rect x="516" y="530" width="176" height="72" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="542" y="560" class="submodule">Skill Assignment</text>
+  <text x="530" y="584" class="subdesc">将技能映射到最合适的组</text>
+  <text x="132" y="612" class="note">负责扫描技能、发现能力组，并完成初始归类。</text>
+
+  <rect x="100" y="670" width="724" height="200" rx="14" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="132" y="706" class="cap">L2-A2</text>
+  <text x="132" y="740" class="module">节点扩张</text>
+  <rect x="132" y="770" width="176" height="72" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="154" y="800" class="submodule">Root Categories</text>
+  <text x="146" y="824" class="subdesc">提供一级节点骨架与约束</text>
+  <rect x="324" y="770" width="176" height="72" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="366" y="800" class="submodule">Recursive Split</text>
+  <text x="338" y="824" class="subdesc">对大节点继续向下拆分</text>
+  <rect x="516" y="770" width="176" height="72" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="544" y="800" class="submodule">Preset Output</text>
+  <text x="530" y="824" class="subdesc">产出 tree_sketch 与 nodes</text>
+  <text x="132" y="852" class="note">负责把分类结果展开成多层能力树与运行时 preset。</text>
+
+  <rect x="100" y="910" width="724" height="200" rx="14" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="132" y="946" class="cap">L2-A3</text>
+  <text x="132" y="980" class="module">动态平衡</text>
+  <rect x="132" y="1010" width="176" height="72" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="160" y="1040" class="submodule">Sibling Rebalance</text>
+  <text x="146" y="1064" class="subdesc">在兄弟子树间纠正错分</text>
+  <rect x="324" y="1010" width="176" height="72" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="360" y="1040" class="submodule">Small Group Repair</text>
+  <text x="338" y="1064" class="subdesc">回收过小且不稳定的叶子组</text>
+  <rect x="516" y="1010" width="176" height="72" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="574" y="1040" class="submodule">Audit</text>
+  <text x="530" y="1064" class="subdesc">检查缺失技能与空节点</text>
+  <text x="132" y="1092" class="note">负责局部修正错分、清理不稳定节点，并保证最终一致性。</text>
+
+  <line x1="462" y1="630" x2="462" y2="670" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="462" y1="870" x2="462" y2="910" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <rect x="940" y="300" width="796" height="860" rx="18" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="2"/>
+  <rect x="940" y="300" width="796" height="58" rx="18" fill="#F8EEDC"/>
+  <text x="976" y="338" class="section">层次化分发</text>
+  <text x="976" y="384" class="sectionSub">
+    <tspan x="976" dy="0">在线阶段：围绕能力树维护会话状态，</tspan>
+    <tspan x="976" dy="18">协调多层模型做路由决策并驱动节点执行。</tspan>
+  </text>
+
+  <rect x="976" y="430" width="724" height="290" rx="14" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="1008" y="466" class="cap">L2-B1</text>
+  <text x="1008" y="500" class="module">运行时核心对象</text>
+  <rect x="1008" y="530" width="300" height="84" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="1102" y="560" class="submodule">CID Tree</text>
+  <text x="1034" y="586" class="subdesc">提供节点查询、子树展开与合法路径空间。</text>
+  <rect x="1364" y="530" width="300" height="84" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="1440" y="560" class="submodule">Conversation State</text>
+  <text x="1390" y="586" class="subdesc">记录用户输入、节点结果与公开上下文。</text>
+  <rect x="1008" y="626" width="300" height="84" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="1084" y="656" class="submodule">Routing Engine</text>
+  <text x="1034" y="682" class="subdesc">组织 prompt、约束解码与 top-k 路由流程。</text>
+  <rect x="1364" y="626" width="300" height="84" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="1458" y="656" class="submodule">Node Runtime</text>
+  <text x="1390" y="682" class="subdesc">执行 branch disclosure 与 leaf worker 调用。</text>
+  <text x="1008" y="698" class="note">这一层负责维护运行时树空间、会话状态与节点执行入口。</text>
+
+  <rect x="976" y="760" width="724" height="320" rx="14" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="1008" y="796" class="cap">L2-B2</text>
+  <text x="1008" y="830" class="module">模型协同决策</text>
+  <rect x="1008" y="860" width="300" height="84" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="1092" y="890" class="submodule">Draft Model</text>
+  <text x="1034" y="916" class="subdesc">用小模型先做快筛，产出草案候选。</text>
+  <rect x="1364" y="860" width="300" height="84" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="1450" y="890" class="submodule">Router Model</text>
+  <text x="1390" y="916" class="subdesc">用标准路由模型给出正式节点决策。</text>
+  <rect x="1008" y="956" width="300" height="84" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="1086" y="986" class="submodule">Validator Model</text>
+  <text x="1034" y="1012" class="subdesc">检查草案是否可接受，并在必要时修正。</text>
+  <rect x="1364" y="956" width="300" height="84" rx="10" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1.5"/>
+  <text x="1452" y="986" class="submodule">Trie Constraints</text>
+  <text x="1390" y="1012" class="subdesc">限制模型只输出合法叶子或合法路径。</text>
+  <text x="1008" y="1058" class="note">这一层负责在快筛、正式路由与验证之间形成稳定闭环。</text>
+
+  <line x1="1338" y1="720" x2="1338" y2="760" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="900" y1="202" x2="462" y2="300" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="900" y1="202" x2="1338" y2="300" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <path d="M860 1020 C940 1020, 940 1020, 976 1020" stroke="#6B7280" stroke-width="2.5" stroke-dasharray="8 8" fill="none" marker-end="url(#arrow)"/>
+  <text x="874" y="988" class="cap">能力树输出作为层次化分发的候选空间</text>
+</svg>

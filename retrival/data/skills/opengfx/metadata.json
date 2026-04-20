@@ -1,0 +1,6 @@
+{
+  "name": "opengfx",
+  "displayName": "品牌视觉生成",
+  "description": "自动生成品牌视觉系统的工具，可根据品牌名称和风格描述生成完整的 Logo 设计方案。输出内容包括图标设计、文字标志（logotype）、组合标志以及可用于生产的 SVG 矢量文件，适用于品牌视觉识别系统（VI）设计。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

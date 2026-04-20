@@ -1,0 +1,6 @@
+{
+  "name": "agent-builder",
+  "displayName": "智能人设构建",
+  "description": "从头构建一个人设",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

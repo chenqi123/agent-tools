@@ -1,0 +1,1849 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Finder Live Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --surface-primary: #FFFFFF;
+      --surface-secondary: #F8FAFC;
+      --surface-tertiary: #F1F5F9;
+      --border-default: #E2E8F0;
+      --border-muted: #F1F5F9;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --text-muted: #64748B;
+      --accent: #8b5cf6;
+      --accent-2: #06b6d4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text-primary);
+      background: var(--surface-primary);
+      font-family: 'Fira Sans', system-ui, sans-serif;
+    }
+    pre, code, .font-mono, textarea, select, .final-answer, .logline, .step-body { font-family: 'Fira Code', monospace; }
+    main { width: 100%; max-width: none; margin: 0; padding: 18px 20px 42px; }
+    h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
+    p { color: var(--text-secondary); margin: 8px 0 0; }
+    .app-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-start;
+      margin-bottom: 18px;
+    }
+    .header-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .app-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+    .col-3 { grid-column: span 3 / span 3; }
+    .col-4 { grid-column: span 4 / span 4; }
+    .col-5 { grid-column: span 5 / span 5; }
+    .col-6 { grid-column: span 6 / span 6; }
+    .col-7 { grid-column: span 7 / span 7; }
+    .col-8 { grid-column: span 8 / span 8; }
+    .col-9 { grid-column: span 9 / span 9; }
+    .col-12 { grid-column: span 12 / span 12; }
+    .bento-card {
+      background: var(--surface-secondary);
+      border: 1px solid var(--border-default);
+      border-radius: 1rem;
+      padding: 1.25rem;
+      transition: all 0.2s ease;
+    }
+    .bento-card:hover {
+      border-color: rgba(139, 92, 246, 0.4);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.08), 0 0 0 1px rgba(139, 92, 246, 0.08);
+    }
+    .sticky-card { position: static; top: auto; }
+    .btn {
+      border: 0;
+      border-radius: 0.75rem;
+      padding: 10px 14px;
+      cursor: pointer;
+      background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+      color: white;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .btn.secondary {
+      background: var(--surface-tertiary);
+      color: var(--text-primary);
+      border: 1px solid var(--border-default);
+    }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .label {
+      display: block;
+      margin-top: 18px;
+      margin-bottom: 8px;
+      font-size: 11px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    select, textarea {
+      width: 100%;
+      border: 1px solid var(--border-default);
+      border-radius: 0.75rem;
+      background: var(--surface-primary);
+      color: var(--text-primary);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    select { padding: 12px 14px; }
+    textarea { min-height: 120px; resize: vertical; padding: 14px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--surface-tertiary);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      border: 1px solid var(--border-default);
+    }
+    .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .list { display: grid; gap: 10px; margin-top: 14px; }
+    .item {
+      border: 1px solid var(--border-default);
+      border-radius: 0.75rem;
+      padding: 13px 14px;
+      background: var(--surface-primary);
+    }
+    .item h4 { font-size: 15px; margin-bottom: 7px; }
+    .item p { margin: 0; font-size: 13px; line-height: 1.55; }
+    .hero { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .left-stack, .right-stack { display: grid; gap: 16px; }
+    .stats { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; margin-top: 14px; }
+    .stat { border: 1px solid var(--border-default); border-radius: 0.875rem; padding: 14px; background: var(--surface-primary); }
+    .stat-value { font-size: 28px; font-weight: 700; color: var(--text-primary); }
+    .stat-label { margin-top: 6px; color: var(--text-muted); font-size: 13px; }
+    .section-grid { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 18px; }
+    .tree-browser { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    .tree-pane, .detail-pane, .timeline-pane, .answer-pane {
+      border: 1px solid var(--border-default);
+      border-radius: 0.875rem;
+      background: var(--surface-primary);
+      min-height: 320px;
+    }
+    .tree-pane { min-width: 0; }
+    .detail-pane { min-width: 0; min-height: 260px; }
+    .tree-pane, .detail-pane, .timeline-pane, .answer-pane { overflow: auto; padding: 14px; }
+    .timeline-pane { min-height: 620px; max-height: calc(100vh - 280px); }
+    .tree-browser-shell { display: grid; gap: 12px; height: 100%; }
+    .tree-browser-search {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 0.75rem;
+      border: 1px solid var(--border-default);
+      background: var(--surface-primary);
+      color: var(--text-primary);
+      font: 500 13px/1.5 "SFMono-Regular", Consolas, monospace;
+    }
+    #tree-browser {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      background: var(--surface-primary);
+      border-radius: 0.75rem;
+      min-height: 0;
+      border: 1px solid var(--border-default);
+    }
+    .tree-node { cursor: pointer; }
+    .tree-node circle { transition: all 0.3s ease; }
+    .tree-node--category circle { fill: #0288d1; stroke: #0288d1; }
+    .tree-node--skill circle { fill: #f57c00; stroke: #f57c00; }
+    .tree-node--exploring circle { fill: #d97706; stroke: #d97706; stroke-width: 3px; animation: pulse 1.5s infinite; }
+    .tree-node--selected circle { fill: #16a34a; stroke: #16a34a; stroke-width: 2px; }
+    .tree-node--rejected circle { fill: #6b7280; stroke: #6b7280; opacity: 0.4; }
+    .tree-link { fill: none; stroke: rgba(0,0,0,0.35); stroke-width: 1.5px; }
+    .tree-node text { fill: #1f2937; }
+    .tree-node--final circle {
+      fill: #16a34a !important;
+      stroke: #15803d !important;
+      stroke-width: 4px !important;
+      filter: drop-shadow(0 0 10px rgba(22, 163, 74, 0.7));
+      animation: glow 2s ease-in-out infinite;
+    }
+    .tree-node--skill-selected circle {
+      fill: #16a34a;
+      stroke: #16a34a;
+      stroke-width: 2px;
+    }
+    .tree-node--skill-rejected circle {
+      fill: #6b7280;
+      stroke: #6b7280;
+      opacity: 0.25;
+      transition: opacity 0.5s ease;
+    }
+    .tree-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+    .detail-section { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-default); }
+    .detail-section:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
+    .skill-md-pane {
+      border: 1px solid var(--border-default);
+      border-radius: 0.75rem;
+      background: var(--surface-secondary);
+      padding: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 12px;
+      line-height: 1.6;
+      max-height: 420px;
+      overflow: auto;
+      font-family: "SFMono-Regular", Consolas, monospace;
+    }
+    .step-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      font-weight: 700;
+    }
+    .step-cid { color: #7c3aed; font-size: 16px; font-weight: 700; text-transform: none; letter-spacing: 0; }
+    .step-meta-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 8px 0 10px;
+    }
+    .step-body, .final-answer, .logline {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 13px;
+      line-height: 1.6;
+      font-family: "SFMono-Regular", Consolas, monospace;
+    }
+    .answer-pane { min-height: 160px; }
+    .examples, .children-list { display: grid; gap: 8px; margin-top: 10px; }
+    .mini-card {
+      border: 1px solid var(--border-default);
+      border-radius: 0.75rem;
+      background: var(--surface-tertiary);
+      padding: 10px 12px;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .muted-empty { color: var(--text-muted); font-size: 14px; margin-top: 10px; }
+    .composer { margin-top: 18px; }
+    .status-line { color: var(--text-muted); font-size: 14px; margin-top: 10px; }
+    .runtime-card, .tree-card, .detail-card { display: grid; gap: 12px; }
+    .tree-card .tree-pane {
+      min-height: 0;
+      height: calc(100vh - 300px);
+      max-height: calc(100vh - 300px);
+    }
+    .detail-card .detail-pane { min-height: 280px; }
+    .chat-shell {
+      display: grid;
+      gap: 14px;
+      min-height: calc(100vh - 170px);
+    }
+    .chat-toolbar {
+      display: grid;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-default);
+    }
+    .chat-toolbar-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .chat-toolbar-row > * {
+      min-width: 0;
+    }
+    .chat-toolbar-row select {
+      max-width: 240px;
+    }
+    .quick-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .quick-row .btn {
+      padding: 8px 12px;
+    }
+    .chat-pane {
+      min-height: 540px;
+      max-height: calc(100vh - 420px);
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-right: 4px;
+    }
+    .turn-card {
+      border: 1px solid var(--border-default);
+      border-radius: 0.95rem;
+      background: var(--surface-primary);
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+      align-self: stretch;
+    }
+    .turn-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+    }
+    .turn-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: var(--surface-tertiary);
+      border: 1px solid var(--border-default);
+      color: var(--text-secondary);
+      font-size: 11px;
+    }
+    .bubble-list {
+      display: grid;
+      gap: 10px;
+    }
+    .bubble-row {
+      display: flex;
+    }
+    .bubble-row.user {
+      justify-content: flex-end;
+    }
+    .bubble-row.assistant,
+    .bubble-row.system {
+      justify-content: flex-start;
+    }
+    .bubble {
+      max-width: 88%;
+      border-radius: 1rem;
+      padding: 12px 14px;
+      border: 1px solid var(--border-default);
+      background: var(--surface-tertiary);
+      color: var(--text-primary);
+      font-size: 13px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .bubble.user {
+      background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+      color: white;
+      border-color: transparent;
+    }
+    .bubble.assistant {
+      background: var(--surface-primary);
+    }
+    .bubble.streaming::after {
+      content: "▌";
+      display: inline-block;
+      margin-left: 4px;
+      animation: pulse 1s infinite;
+    }
+    .turn-trace {
+      display: grid;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border-default);
+    }
+    .trace-title {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 700;
+    }
+    .trace-item {
+      border: 1px solid var(--border-default);
+      border-radius: 0.75rem;
+      background: var(--surface-secondary);
+      padding: 10px 12px;
+      display: grid;
+      gap: 8px;
+    }
+    .trace-item.worker {
+      border-color: rgba(6, 182, 212, 0.22);
+      background: rgba(6, 182, 212, 0.05);
+    }
+    .trace-item-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+    }
+    .trace-item-body {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 12px;
+      line-height: 1.55;
+      font-family: "SFMono-Regular", Consolas, monospace;
+    }
+    .timeline-list {
+      display: grid;
+      gap: 10px;
+    }
+    .timeline-card {
+      border: 1px solid var(--border-default);
+      border-radius: 0.85rem;
+      background: var(--surface-secondary);
+      padding: 12px 14px;
+      display: grid;
+      gap: 8px;
+    }
+    .timeline-card.user {
+      display: inline-grid;
+      justify-self: end;
+      max-width: min(420px, 72%);
+      background: rgba(139, 92, 246, 0.10);
+      color: var(--text-primary);
+      border-color: rgba(139, 92, 246, 0.16);
+      padding: 8px 12px;
+      gap: 4px;
+    }
+    .timeline-card.dispatch {
+      background: rgba(139, 92, 246, 0.06);
+      border-color: rgba(139, 92, 246, 0.18);
+    }
+    .timeline-card.instruction {
+      background: rgba(14, 165, 233, 0.06);
+      border-color: rgba(14, 165, 233, 0.18);
+    }
+    .timeline-card.worker {
+      background: rgba(6, 182, 212, 0.06);
+      border-color: rgba(6, 182, 212, 0.18);
+    }
+    .timeline-card.assistant {
+      background: rgba(15, 23, 42, 0.03);
+      border-color: rgba(15, 23, 42, 0.10);
+    }
+    .timeline-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+    }
+    .timeline-card.user .timeline-head {
+      color: var(--text-muted);
+    }
+    .timeline-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .timeline-card.user .timeline-title {
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .timeline-body {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 13px;
+      line-height: 1.6;
+      font-family: "SFMono-Regular", Consolas, monospace;
+      color: var(--text-primary);
+    }
+    .timeline-card.user .timeline-body {
+      color: var(--text-primary);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .timeline-grid {
+      display: grid;
+      gap: 10px;
+    }
+    .chat-composer {
+      display: grid;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-default);
+    }
+    .chat-log-pane {
+      border-top: 1px solid var(--border-default);
+      padding-top: 10px;
+      display: grid;
+      gap: 8px;
+    }
+    .chat-log-title {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+    }
+    .chat-log-list {
+      max-height: 220px;
+      overflow: auto;
+      display: grid;
+      gap: 8px;
+      padding-right: 4px;
+    }
+    .chat-log-item {
+      border: 1px solid var(--border-default);
+      border-radius: 0.75rem;
+      background: var(--surface-secondary);
+      padding: 10px 12px;
+      display: grid;
+      gap: 8px;
+    }
+    .chat-log-item.llm_request,
+    .chat-log-item.embedding_request {
+      border-color: rgba(14, 165, 233, 0.22);
+      background: rgba(14, 165, 233, 0.05);
+    }
+    .chat-log-item.llm_response,
+    .chat-log-item.embedding_response {
+      border-color: rgba(22, 163, 74, 0.22);
+      background: rgba(22, 163, 74, 0.05);
+    }
+    .chat-log-item.llm_system {
+      border-color: rgba(139, 92, 246, 0.24);
+      background: rgba(139, 92, 246, 0.05);
+    }
+    .chat-log-item.runtime {
+      border-color: var(--border-default);
+      background: var(--surface-secondary);
+    }
+    .chat-log-item.system_action {
+      border-color: rgba(245, 158, 11, 0.24);
+      background: rgba(245, 158, 11, 0.06);
+    }
+    .chat-log-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .chat-log-kind {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border: 1px solid var(--border-default);
+      color: var(--text-secondary);
+      background: var(--surface-primary);
+    }
+    .chat-log-title-line {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .chat-log-body {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 12px;
+      line-height: 1.55;
+      font-family: "SFMono-Regular", Consolas, monospace;
+    }
+    .global-log-card {
+      margin-top: 16px;
+      display: grid;
+      gap: 10px;
+    }
+    .global-log-list {
+      max-height: 320px;
+      overflow: auto;
+      display: grid;
+      gap: 8px;
+      padding-right: 4px;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+    @keyframes glow {
+      0% { filter: drop-shadow(0 0 6px rgba(22, 163, 74, 0.45)); }
+      50% { filter: drop-shadow(0 0 12px rgba(22, 163, 74, 0.9)); }
+      100% { filter: drop-shadow(0 0 6px rgba(22, 163, 74, 0.45)); }
+    }
+    @media (max-width: 1200px) {
+      .app-grid { grid-template-columns: 1fr; }
+      .col-3, .col-4, .col-5, .col-6, .col-7, .col-8, .col-9, .col-12 { grid-column: span 1 / span 1; }
+      .sticky-card { position: static; }
+      .hero, .section-grid, .tree-browser { grid-template-columns: 1fr; }
+      .button-row { grid-template-columns: 1fr; }
+      .app-header { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="app-header">
+      <div class="bento-card" style="flex:1;">
+        <div class="pill">Finder Demo</div>
+        <h1 style="font-size: 2rem; letter-spacing: -0.03em;">Live Retrieval Demo</h1>
+        <p>页面支持直接切换 finder 检索算法。你可以在同一个 preset 上对比 `auto`、`bm25`、`progressive`、`embedding` 和 `hybrid` 五种路径返回的 top-k 结果。</p>
+      </div>
+      <div class="header-actions">
+        <div class="pill" id="sessionLabel">Ready</div>
+        <div class="pill" id="statusBadge">Idle</div>
+      </div>
+    </div>
+
+    <div class="app-grid">
+      <section class="col-4 left-stack">
+        <div class="bento-card chat-shell">
+          <div class="pill">Chat Control</div>
+          <h2>Multi-Turn Conversation</h2>
+          <p>左侧统一承载多轮对话、当前回合的流式输出，以及本轮分发 trace。</p>
+
+          <div class="chat-toolbar">
+            <div class="chat-toolbar-row">
+              <label class="label" for="preset" style="margin:0;">Preset</label>
+              <select id="preset">
+                <option value="default">default</option>
+                <option value="ad">ad</option>
+                <option value="tree_builder">tree_builder</option>
+              </select>
+              <label class="label" for="algorithm" style="margin:0;">Algorithm</label>
+              <select id="algorithm">
+                <option value="auto">auto</option>
+                <option value="bm25">bm25</option>
+                <option value="progressive">progressive</option>
+                <option value="embedding">embedding</option>
+                <option value="hybrid">hybrid</option>
+              </select>
+              <button class="btn secondary" id="resetBtn">Reset Session</button>
+              <button class="btn secondary" id="clearBtn">Clear Chat</button>
+            </div>
+            <div class="quick-row">
+              <button class="btn secondary quick" data-text="你好">你好</button>
+              <button class="btn secondary quick" data-text="帮我安排周末出游">周末出游</button>
+              <button class="btn secondary quick" data-text="帮我看看昨天广告投放表现">广告分析</button>
+              <button class="btn secondary quick" data-text="推荐几家上海适合两个人吃的火锅">餐饮推荐</button>
+            </div>
+          </div>
+
+          <div class="status-line" id="statusText">Idle</div>
+
+          <div class="chat-pane" id="chatPane">
+            <div class="muted-empty">多轮对话记录会显示在这里。</div>
+          </div>
+
+          <div class="chat-composer">
+            <textarea id="message" placeholder="输入用户请求..."></textarea>
+            <div class="button-row">
+              <button class="btn" id="sendBtn">Send Turn</button>
+            </div>
+          </div>
+
+          <div class="chat-log-pane">
+            <div class="chat-log-title">Logs · User-Friendly Summary</div>
+            <div class="chat-log-list" id="logPane">
+              <div class="muted-empty">这里会展示系统动作、模型调用摘要，以及召回结果概览。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="col-8 right-stack">
+        <div class="bento-card tree-card">
+          <div class="pill">Tree</div>
+          <h2>Skills Organized by Capability Tree</h2>
+          <div class="tree-pane">
+            <div class="tree-browser-shell">
+              <div class="tree-meta">
+                <span>Current Skill Tree</span>
+                <span id="treeHint">Click nodes to inspect</span>
+              </div>
+              <input id="treeSearch" class="tree-browser-search" type="text" placeholder="Search nodes by name or description...">
+              <div id="tree-browser"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bento-card detail-card">
+          <div class="pill">Node Detail</div>
+          <h2>Selected Node</h2>
+          <div class="detail-pane" id="detailPane"></div>
+        </div>
+        <div style="display:none;">
+          <span id="nodeCount">0</span>
+          <span id="stepCount">0</span>
+          <span id="leafCount">0</span>
+          <span id="activeCidCount">-</span>
+          <div id="answerPane"></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="bento-card global-log-card">
+      <div class="pill">Draft IO Logs</div>
+      <h2>Drafter Full Messages Input / Output</h2>
+      <div class="global-log-list" id="globalLogPane">
+        <div class="muted-empty">这里会保留完整的模型输入输出；embedding 模式下会隐藏向量返回，仅保留召回分数相关信息。</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const presetSelect = document.getElementById("preset");
+    const algorithmSelect = document.getElementById("algorithm");
+    const messageInput = document.getElementById("message");
+    const sendBtn = document.getElementById("sendBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const sessionLabel = document.getElementById("sessionLabel");
+    const statusBadge = document.getElementById("statusBadge");
+    const statusText = document.getElementById("statusText");
+    const treeBrowser = document.getElementById("tree-browser");
+    const treeSearch = document.getElementById("treeSearch");
+    const detailPane = document.getElementById("detailPane");
+    const chatPane = document.getElementById("chatPane");
+    const logPane = document.getElementById("logPane");
+    const globalLogPane = document.getElementById("globalLogPane");
+    const answerPane = document.getElementById("answerPane");
+    const nodeCount = document.getElementById("nodeCount");
+    const stepCount = document.getElementById("stepCount");
+    const leafCount = document.getElementById("leafCount");
+    const activeCidCount = document.getElementById("activeCidCount");
+
+    function createSessionId() {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID();
+      }
+      return "session-" + Date.now() + "-" + Math.random().toString(16).slice(2) + "-" + Math.random().toString(16).slice(2);
+    }
+
+    const state = {
+      sessionId: createSessionId(),
+      preset: "default",
+      algorithm: "auto",
+      presetPayload: { nodes: [], routing_policy: [] },
+      selectedCid: null,
+      activeCid: null,
+      expanded: new Set(["Agent"]),
+      turns: [],
+      currentTurnId: null,
+      turnCounter: 0,
+      logs: [],
+      fullLogs: [],
+      finalMessage: "",
+      sending: false,
+      treeSearch: "",
+      selectedNodeIds: new Set(),
+      rejectedNodeIds: new Set(),
+      finalNodeIds: new Set(),
+    };
+
+    function escapeHtml(text) {
+      return String(text || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function safeJsonParse(text) {
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function parseTracePayload(message) {
+      const text = String(message || "");
+      const start = text.indexOf("{");
+      const end = text.lastIndexOf("}");
+      if (start < 0 || end <= start) return null;
+      return safeJsonParse(text.slice(start, end + 1));
+    }
+
+    function truncateText(text, maxLength = 120) {
+      const normalized = String(text || "").replace(/\s+/g, " ").trim();
+      if (!normalized) return "";
+      if (normalized.length <= maxLength) return normalized;
+      return `${normalized.slice(0, maxLength - 1)}…`;
+    }
+
+    function formatMetricText(payload) {
+      if (!payload || typeof payload !== "object") return "";
+      const metrics = String(payload.metrics || "").trim();
+      const usage = payload.usage || {};
+      const parts = [];
+      if (metrics) parts.push(metrics);
+      if (usage && Number.isFinite(Number(usage.prompt_tokens))) parts.push(`input_tokens=${Number(usage.prompt_tokens)}`);
+      if (usage && Number.isFinite(Number(usage.completion_tokens))) parts.push(`output_tokens=${Number(usage.completion_tokens)}`);
+      if (usage && Number.isFinite(Number(usage.total_tokens))) parts.push(`total_tokens=${Number(usage.total_tokens)}`);
+      return Array.from(new Set(parts)).join(" · ");
+    }
+
+    function summarizeTraceLog(item) {
+      const kind = String(item.log_kind || item.level || "runtime");
+      const message = String(item.message || "");
+      const payload = parseTracePayload(message);
+      if (kind === "llm_request") {
+        const model = String(payload?.model || "");
+        const messageCount = Array.isArray(payload?.messages) ? payload.messages.length : 0;
+        const extra = [];
+        if (Number.isFinite(Number(payload?.max_tokens))) extra.push(`max_tokens=${Number(payload.max_tokens)}`);
+        if (Number.isFinite(Number(payload?.n))) extra.push(`n=${Number(payload.n)}`);
+        return {
+          kind,
+          title: `LLM 调用${model ? ` · ${model}` : ""}`,
+          message: [`messages=${messageCount}`, ...extra].join(" · "),
+        };
+      }
+      if (kind === "llm_response") {
+        const choices = Array.isArray(payload?.choices) ? payload.choices : [];
+        const firstChoice = choices[0] || {};
+        const content = firstChoice?.message?.content ?? payload?.content ?? "";
+        const metrics = formatMetricText(payload);
+        return {
+          kind,
+          title: `LLM 返回${payload?.model ? ` · ${payload.model}` : ""}`,
+          message: [truncateText(content, 96), metrics].filter(Boolean).join(" · "),
+        };
+      }
+      if (kind === "embedding_request") {
+        const model = String(payload?.model || "");
+        const inputCount = Number(payload?.input_count || 0);
+        return {
+          kind,
+          title: `Embedding 调用${model ? ` · ${model}` : ""}`,
+          message: `inputs=${inputCount}`,
+        };
+      }
+      if (kind === "embedding_response") {
+        const metrics = formatMetricText(payload);
+        const vectorCount = Number(payload?.vector_count || 0);
+        const dims = Number(payload?.vector_dimensions || 0);
+        return {
+          kind,
+          title: `Embedding 返回${payload?.model ? ` · ${payload.model}` : ""}`,
+          message: [`vectors=${vectorCount}`, dims ? `dims=${dims}` : "", metrics].filter(Boolean).join(" · "),
+        };
+      }
+      if (kind === "llm_system") {
+        return {
+          kind,
+          title: "System Prompt 已加载",
+          message: "本轮检索所需的静态 system prompt 已准备完成。",
+        };
+      }
+      return {
+        kind,
+        title: String(item.title || "运行日志"),
+        message: truncateText(message, 160),
+      };
+    }
+
+    function humanizePhase(phase) {
+      const normalized = String(phase || "").replace(/_/g, " ").trim();
+      if (!normalized) return "系统动作";
+      return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
+    }
+
+    function summarizeCandidates(candidates, { includeScores = false, limit = 3 } = {}) {
+      const items = Array.isArray(candidates) ? candidates.slice(0, limit) : [];
+      return items.map((item) => {
+        const rank = Number(item?.rank || 0);
+        const name = String(item?.raw_output || item?.resolved_cid || "-");
+        const score = item?.score;
+        if (includeScores && score !== null && score !== undefined && score !== "") {
+          const numeric = Number(score);
+          return Number.isFinite(numeric)
+            ? `#${rank} ${name} (${numeric.toFixed(4)})`
+            : `#${rank} ${name} (${score})`;
+        }
+        if (item?.selected) return `#${rank} ${name} (selected)`;
+        return `#${rank} ${name}`;
+      }).join("；");
+    }
+
+    function pushSummaryLog(entry) {
+      state.logs.push(entry);
+      if (state.logs.length > 80) {
+        state.logs = state.logs.slice(-80);
+      }
+    }
+
+    function pushFullLog(entry) {
+      state.fullLogs.push(entry);
+      if (state.fullLogs.length > 80) {
+        state.fullLogs = state.fullLogs.slice(-80);
+      }
+    }
+
+    function childMap(nodes) {
+      const map = new Map();
+      for (const node of nodes || []) {
+        const parts = String(node.cid || "").split(".");
+        const parent = parts.length > 1 ? parts.slice(0, -1).join(".") : "";
+        if (!map.has(parent)) map.set(parent, []);
+        map.get(parent).push(node);
+      }
+      for (const list of map.values()) {
+        list.sort((a, b) => String(a.cid).localeCompare(String(b.cid)));
+      }
+      return map;
+    }
+
+    function buildNodeLookup(nodes) {
+      const lookup = new Map();
+      for (const node of nodes || []) lookup.set(node.cid, node);
+      return lookup;
+    }
+
+    function buildHierarchy(nodes) {
+      const byCid = new Map();
+      for (const node of nodes || []) {
+        byCid.set(node.cid, {
+          id: node.cid,
+          cid: node.cid,
+          name: String(node.cid || "").split(".").pop() || node.cid,
+          description: node.description || "",
+          type: node.type === "leaf" ? "skill" : "category",
+          rawType: node.type,
+          worker_id: node.worker_id || null,
+          keywords: Array.isArray(node.keywords) ? node.keywords : [],
+          examples: Array.isArray(node.examples) ? node.examples : [],
+          children: [],
+        });
+      }
+      const roots = [];
+      for (const item of byCid.values()) {
+        const parts = item.cid.split(".");
+        const parentCid = parts.length > 1 ? parts.slice(0, -1).join(".") : null;
+        if (parentCid && byCid.has(parentCid)) byCid.get(parentCid).children.push(item);
+        else roots.push(item);
+      }
+      const sortTree = (node) => {
+        node.children.sort((a, b) => a.cid.localeCompare(b.cid));
+        node.children.forEach(sortTree);
+      };
+      roots.sort((a, b) => a.cid.localeCompare(b.cid));
+      roots.forEach(sortTree);
+      if (roots.length === 1) return roots[0];
+      return { id: "__root__", cid: "", name: "ROOT", description: "", type: "category", rawType: "branch", children: roots };
+    }
+
+    function filterTree(node, query) {
+      const q = String(query || "").trim().toLowerCase();
+      if (!q) return node;
+      const selfMatch = [node.name, node.cid, node.description, ...(node.keywords || []), ...(node.examples || [])]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+      const filteredChildren = (node.children || [])
+        .map((child) => filterTree(child, q))
+        .filter(Boolean);
+      if (!selfMatch && !filteredChildren.length) return null;
+      return { ...node, children: filteredChildren };
+    }
+
+    function visibleTree(node) {
+      const shouldCollapse = node.cid && node.rawType !== "leaf" && !state.expanded.has(node.cid) && (node.children || []).length;
+      if (shouldCollapse) {
+        return { ...node, _collapsed: true, children: [] };
+      }
+      return {
+        ...node,
+        _collapsed: false,
+        children: (node.children || []).map(visibleTree),
+      };
+    }
+
+    function layoutTree(root) {
+      const rows = [];
+      function walk(node, depth) {
+        const children = node.children || [];
+        let y;
+        if (!children.length) {
+          y = rows.length;
+          rows.push(node);
+        } else {
+          const childYs = children.map((child) => walk(child, depth + 1));
+          y = (childYs[0] + childYs[childYs.length - 1]) / 2;
+        }
+        node._depth = depth;
+        node._yIndex = y;
+        return y;
+      }
+      walk(root, 0);
+      return root;
+    }
+
+    function flattenTree(node) {
+      const nodes = [];
+      const links = [];
+      function walk(current) {
+        nodes.push(current);
+        for (const child of current.children || []) {
+          links.push({ source: current, target: child });
+          walk(child);
+        }
+      }
+      walk(node);
+      return { nodes, links };
+    }
+
+    function parentCid(cid) {
+      const parts = String(cid || "").split(".");
+      return parts.length > 1 ? parts.slice(0, -1).join(".") : "";
+    }
+
+    function ancestorCids(cid) {
+      const parts = String(cid || "").split(".").filter(Boolean);
+      const result = [];
+      let current = "";
+      for (const part of parts) {
+        current = current ? `${current}.${part}` : part;
+        result.push(current);
+      }
+      return result;
+    }
+
+    function resetTurnTreeState() {
+      state.activeCid = null;
+      state.selectedNodeIds = new Set();
+      state.rejectedNodeIds = new Set();
+      state.finalNodeIds = new Set();
+    }
+
+    function applyRoutingSelection(cid, { isFinal = false } = {}) {
+      if (!cid) return;
+      const children = childMap(state.presetPayload.nodes || []);
+      state.activeCid = cid;
+      for (const id of ancestorCids(cid)) {
+        state.selectedNodeIds.add(id);
+        state.rejectedNodeIds.delete(id);
+      }
+      const parent = parentCid(cid);
+      const siblings = (children.get(parent) || []).map((node) => node.cid);
+      for (const siblingCid of siblings) {
+        if (siblingCid === cid) continue;
+        state.rejectedNodeIds.add(siblingCid);
+      }
+      if (isFinal) {
+        state.finalNodeIds.add(cid);
+        state.selectedNodeIds.add(cid);
+      }
+    }
+
+    function applyDraftTopKSelection(candidates) {
+      if (!Array.isArray(candidates)) return;
+      for (const item of candidates) {
+        const cid = String(item?.resolved_cid || item?.cid || "").trim();
+        if (!cid) continue;
+        for (const id of ancestorCids(cid)) {
+          state.selectedNodeIds.add(id);
+          state.rejectedNodeIds.delete(id);
+          state.expanded.add(id);
+        }
+        if (item?.selected) {
+          state.finalNodeIds.add(cid);
+        }
+      }
+    }
+
+    function currentTurn() {
+      return state.turns.find((turn) => turn.id === state.currentTurnId) || null;
+    }
+
+    function formatElapsedBadge(elapsedMs) {
+      const value = Number(elapsedMs);
+      if (!Number.isFinite(value) || value < 0) return "";
+      return `draft: ${value.toFixed(2)} ms`;
+    }
+
+    function createTurn(message) {
+      const turn = {
+        id: ++state.turnCounter,
+        userMessage: message,
+        assistantMessage: "",
+        streaming: true,
+        status: "routing",
+        steps: [],
+        _stepSeq: 0,
+        _openSpeculativeKeys: {},
+      };
+      state.turns.push(turn);
+      state.currentTurnId = turn.id;
+      return turn;
+    }
+
+    function upsertCurrentTurnStep(step, streamKey = null) {
+      const turn = currentTurn();
+      if (!turn) return;
+      if (!streamKey && step && step.type === "orchestrator_step" && step.phase === "branch_disclosure") {
+        const branchDisclosureKey = "orchestrator_step:branch_disclosure:last";
+        const index = turn.steps.findIndex((item) => item._streamKey === branchDisclosureKey);
+        const nextItem = { ...step, _streamKey: branchDisclosureKey };
+        if (index >= 0) turn.steps[index] = { ...turn.steps[index], ...nextItem };
+        else turn.steps.push(nextItem);
+        return;
+      }
+      if (streamKey) {
+        const index = turn.steps.findIndex((item) => item._streamKey === streamKey);
+        const nextItem = { ...step, _streamKey: streamKey };
+        if (index >= 0) turn.steps[index] = { ...turn.steps[index], ...nextItem };
+        else turn.steps.push(nextItem);
+        return;
+      }
+      turn.steps.push(step);
+    }
+
+    function renderTree() {
+      const nodes = state.presetPayload.nodes || [];
+      const children = childMap(nodes);
+      const lookup = buildNodeLookup(nodes);
+      const roots = children.get("") || [];
+      if (!roots.length) {
+        treeBrowser.innerHTML = `<div class="muted-empty" style="padding:16px;">No preset tree loaded.</div>`;
+        detailPane.innerHTML = `<div class="muted-empty">No node selected.</div>`;
+        return;
+      }
+      if (!state.selectedCid) state.selectedCid = roots[0].cid;
+      let hierarchy = buildHierarchy(nodes);
+      hierarchy = filterTree(hierarchy, state.treeSearch);
+      if (!hierarchy) {
+        treeBrowser.innerHTML = `<div class="muted-empty" style="padding:16px;">No skills match your search.</div>`;
+        renderDetail(lookup, children);
+        return;
+      }
+      const collapsed = visibleTree(hierarchy);
+      const laidOut = layoutTree(collapsed);
+      const graph = flattenTree(laidOut);
+      const nodeVerticalSpacing = 34;
+      const nodeHorizontalSpacing = 280;
+      const minX = Math.min(...graph.nodes.map((node) => node._depth * nodeHorizontalSpacing), 0);
+      const maxX = Math.max(...graph.nodes.map((node) => node._depth * nodeHorizontalSpacing), 0);
+      const minY = Math.min(...graph.nodes.map((node) => node._yIndex * nodeVerticalSpacing), 0);
+      const maxY = Math.max(...graph.nodes.map((node) => node._yIndex * nodeVerticalSpacing), 0);
+      const availableWidth = Math.max((treeBrowser.clientWidth || 1100) - 16, 480);
+      const availableHeight = Math.max((treeBrowser.clientHeight || 680) - 16, 360);
+      const contentWidth = Math.max(maxX - minX + 360, 1);
+      const contentHeight = Math.max(maxY - minY + 120, 1);
+      const fitScale = Math.min(1, availableWidth / contentWidth, availableHeight / contentHeight);
+      const scale = Math.max(fitScale, 0.55);
+      const width = availableWidth;
+      const height = Math.max(availableHeight, (contentHeight * scale) + 16);
+      const originX = 130;
+      const originY = -minY + 60;
+
+      const linkSvg = graph.links.map((link) => {
+        const sx = originX + link.source._depth * nodeHorizontalSpacing;
+        const sy = originY + link.source._yIndex * nodeVerticalSpacing;
+        const tx = originX + link.target._depth * nodeHorizontalSpacing;
+        const ty = originY + link.target._yIndex * nodeVerticalSpacing;
+        const mx = (sx + tx) / 2;
+        return `<path class="tree-link" d="M ${sx} ${sy} C ${mx} ${sy}, ${mx} ${ty}, ${tx} ${ty}"></path>`;
+      }).join("");
+
+      const nodeSvg = graph.nodes
+        .filter((node) => node.cid)
+        .map((node) => {
+          const x = originX + node._depth * nodeHorizontalSpacing;
+          const y = originY + node._yIndex * nodeVerticalSpacing;
+          const hasChildren = (node.children || []).length > 0 || node._collapsed;
+          const textAnchor = hasChildren ? "end" : "start";
+          const textX = hasChildren ? -14 : 14;
+          let cls = `tree-node tree-node--${node.type || "category"}`;
+          const isSelected = state.selectedNodeIds.has(node.cid) || state.selectedCid === node.cid;
+          const isRejected = state.rejectedNodeIds.has(node.cid);
+          const isFinal = state.finalNodeIds.has(node.cid);
+          if (isRejected) cls += node.rawType === "leaf" ? " tree-node--skill-rejected" : " tree-node--rejected";
+          if (isSelected) cls += node.rawType === "leaf" ? " tree-node--skill-selected" : " tree-node--selected";
+          if (state.activeCid === node.cid) cls += " tree-node--exploring";
+          if (isFinal) cls += " tree-node--final";
+          const r = node.type === "skill" ? 6 : (node._depth === 0 ? 10 : 8);
+          const indicator = hasChildren ? `<text class="collapse-indicator" x="-20" y="4" text-anchor="middle" style="font-size:14px;font-weight:bold;cursor:pointer;fill:currentColor;">${node._collapsed ? "+" : "−"}</text>` : "";
+          const title = escapeHtml(node.description || "");
+          return `
+            <g class="${cls}" id="node-${escapeHtml(node.id)}" transform="translate(${x}, ${y})" data-cid="${escapeHtml(node.cid)}" data-category="${node.type !== "skill" ? "1" : "0"}">
+              <circle r="${r}"></circle>
+              <text dy="0.31em" x="${textX}" text-anchor="${textAnchor}" style="font-size:12px;pointer-events:none;">${escapeHtml(node.name)}</text>
+              ${indicator}
+              <title>${title}</title>
+            </g>
+          `;
+        })
+        .join("");
+
+      treeBrowser.innerHTML = `
+        <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMinYMin meet">
+          <g transform="translate(8,8) scale(${scale})">
+            ${linkSvg}
+            ${nodeSvg}
+          </g>
+        </svg>
+      `;
+
+      treeBrowser.querySelectorAll("[data-cid]").forEach((el) => {
+        el.addEventListener("click", (event) => {
+          const cid = event.currentTarget.getAttribute("data-cid");
+          const isCategory = event.currentTarget.getAttribute("data-category") === "1";
+          if (!cid) return;
+          state.selectedCid = cid;
+          if (isCategory) {
+            if (state.expanded.has(cid)) state.expanded.delete(cid);
+            else state.expanded.add(cid);
+          }
+          renderTree();
+          renderDetail();
+        });
+      });
+
+      renderDetail(lookup, children);
+    }
+
+    function renderDetail(lookup = buildNodeLookup(state.presetPayload.nodes || []), children = childMap(state.presetPayload.nodes || [])) {
+      const cid = state.selectedCid;
+      if (!cid) {
+        detailPane.innerHTML = `<div class="muted-empty">No node selected.</div>`;
+        return;
+      }
+      const node = lookup.get(cid);
+      if (!node) {
+        detailPane.innerHTML = `<div class="muted-empty">Node not found.</div>`;
+        return;
+      }
+      const directChildren = children.get(cid) || [];
+      const examples = Array.isArray(node.examples) ? node.examples : [];
+      const keywords = Array.isArray(node.keywords) ? node.keywords : [];
+      const skillMd = String(node.skill_md || "");
+      detailPane.innerHTML = `
+        <div class="detail-section">
+          <div class="pill">${escapeHtml(node.type)}</div>
+          <h3>${escapeHtml(node.cid)}</h3>
+          <p>${escapeHtml(node.description || "No description.")}</p>
+        </div>
+        <div class="detail-section">
+          <strong>Worker</strong>
+          <p>${escapeHtml(node.worker_id || "-")}</p>
+        </div>
+        <div class="detail-section">
+          <strong>Keywords</strong>
+          <div class="examples">
+            ${keywords.length ? keywords.map((item) => `<div class="mini-card">${escapeHtml(item)}</div>`).join("") : `<div class="muted-empty">No keywords.</div>`}
+          </div>
+        </div>
+        <div class="detail-section">
+          <strong>Examples</strong>
+          <div class="examples">
+            ${examples.length ? examples.map((item) => `<div class="mini-card">${escapeHtml(item)}</div>`).join("") : `<div class="muted-empty">No examples.</div>`}
+          </div>
+        </div>
+        <div class="detail-section">
+          <strong>Children</strong>
+          <div class="children-list">
+            ${directChildren.length ? directChildren.map((child) => `<div class="mini-card"><strong>${escapeHtml(child.cid)}</strong><br>${escapeHtml(child.description || "")}</div>`).join("") : `<div class="muted-empty">No children.</div>`}
+          </div>
+        </div>
+        ${skillMd ? `
+          <div class="detail-section">
+            <strong>SKILL.md</strong>
+            <div class="skill-md-pane">${escapeHtml(skillMd)}</div>
+          </div>
+        ` : ``}
+      `;
+    }
+
+    function renderConversation() {
+      const activeTurn = currentTurn();
+      if (stepCount) stepCount.textContent = String(activeTurn ? activeTurn.steps.length : 0);
+      if (activeCidCount) activeCidCount.textContent = state.activeCid || "-";
+      if (!state.turns.length) {
+        chatPane.innerHTML = `<div class="muted-empty">多轮对话记录会显示在这里。</div>`;
+        return;
+      }
+      const renderTimelineCard = (entry) => `
+        <div class="timeline-card ${escapeHtml(entry.kind || "dispatch")}">
+          ${entry.kind !== "user" ? `
+            <div class="timeline-head">
+              <span>${escapeHtml(entry.label || "")}</span>
+              ${entry.badges && entry.badges.length ? `
+                <div class="step-meta-row" style="margin:0;">
+                  ${entry.badges.map((badge) => `<div class="pill">${escapeHtml(badge)}</div>`).join("")}
+                </div>
+              ` : ``}
+            </div>
+          ` : ``}
+          ${entry.title ? `<div class="timeline-title">${escapeHtml(entry.title)}</div>` : ``}
+          <div class="timeline-body">${escapeHtml(entry.body || "")}</div>
+        </div>
+      `;
+
+      const buildTurnTimelineEntries = (turn) => {
+        const steps = turn.steps || [];
+        const entries = [];
+        const hasVisibleContent = (entry) => {
+          if (!entry) return false;
+          if (String(entry.title || "").trim()) return true;
+          if (String(entry.body || "").trim()) return true;
+          return Array.isArray(entry.badges) && entry.badges.some((badge) => String(badge || "").trim());
+        };
+        const sameEntry = (left, right) => {
+          if (!left || !right) return false;
+          return (
+            String(left.kind || "") === String(right.kind || "") &&
+            String(left.label || "") === String(right.label || "") &&
+            String(left.title || "") === String(right.title || "") &&
+            String(left.body || "") === String(right.body || "")
+          );
+        };
+        const pushEntry = (entry) => {
+          if (!hasVisibleContent(entry)) return;
+          const previous = entries.length ? entries[entries.length - 1] : null;
+          if (sameEntry(previous, entry)) return;
+          entries.push(entry);
+        };
+        pushEntry({
+          kind: "user",
+          label: "",
+          title: "",
+          body: turn.userMessage || "",
+          badges: [],
+        });
+        let pendingDraftTopK = null;
+        let renderedWorkerStep = false;
+        let renderedDispatchPair = false;
+        const buildLiveTopKEntries = () => {
+          const entries = [];
+          if (pendingDraftTopK && Array.isArray(pendingDraftTopK.candidates) && pendingDraftTopK.candidates.length) {
+            const lines = pendingDraftTopK.candidates.map((item) => {
+              const rank = Number(item.rank || 0);
+              const selected = item.selected ? " *selected" : "";
+              const resolved = String(item.resolved_cid || "").trim() || "-";
+              const raw = String(item.raw_output || "").trim() || "-";
+              const validity = item.valid ? "ok" : "invalid";
+              return `${rank}. ${raw} -> ${resolved} (${validity}${selected})`;
+            });
+            entries.push({
+              kind: "instruction",
+              label: "Draft Top-K",
+              title: `top_k=${pendingDraftTopK.top_k || pendingDraftTopK.candidates.length}`,
+              body: lines.join("\n"),
+              badges: [formatElapsedBadge(pendingDraftTopK.elapsed_ms)].filter(Boolean),
+            });
+          }
+          return entries;
+        };
+        let latestDispatchEntry = null;
+        let latestInstructionEntry = null;
+        const commitCurrentDispatchPair = ({ includeUser = false } = {}) => {
+          const dispatchWorkerTitle = String((latestDispatchEntry && latestDispatchEntry.title) || "").trim();
+          const shouldRender =
+            latestDispatchEntry &&
+            latestInstructionEntry &&
+            String(latestInstructionEntry.body || "").trim() &&
+            (includeUser || dispatchWorkerTitle !== "User");
+          if (shouldRender) {
+            pushEntry(latestDispatchEntry);
+            pushEntry(latestInstructionEntry);
+            renderedDispatchPair = true;
+          }
+          latestDispatchEntry = null;
+          latestInstructionEntry = null;
+        };
+        const flushPendingDispatch = ({ includeUser = false } = {}) => {
+          commitCurrentDispatchPair({ includeUser });
+        };
+        for (let stepIndex = 0; stepIndex < steps.length; stepIndex += 1) {
+          const step = steps[stepIndex];
+          if (step.type === "routing_timing") {
+            continue;
+          }
+          if (step.type === "draft_top_k") {
+            pendingDraftTopK = step;
+            continue;
+          }
+          if (step.type === "orchestrator_step" && step.phase === "dispatch") {
+            commitCurrentDispatchPair();
+            latestDispatchEntry = {
+              kind: "dispatch",
+              label: "调用的 Worker",
+              title: step.worker_id || step.cid || "-",
+              body: step.cid || "-",
+              badges: [],
+            };
+            latestInstructionEntry = {
+              kind: "instruction",
+              label: "分发的指令",
+              title: step.cid || "-",
+              body: step.body || "",
+              badges: [],
+            };
+            pendingDraftTopK = null;
+            continue;
+          }
+          if (step.type === "worker") {
+            flushPendingDispatch();
+            renderedWorkerStep = true;
+            pushEntry({
+              kind: "worker",
+              label: "Worker",
+              title: step.worker_id || step.cid || "-",
+              body: step.body || "",
+              badges: [],
+            });
+          }
+        }
+        flushPendingDispatch({ includeUser: !renderedWorkerStep && !renderedDispatchPair });
+        if (!latestDispatchEntry && !latestInstructionEntry) {
+          buildLiveTopKEntries().forEach((entry) => pushEntry(entry));
+        }
+        if (String(turn.assistantMessage || "").trim()) {
+          const assistantEntry = {
+            kind: "assistant",
+            label: "输出",
+            title: "",
+            body: turn.assistantMessage || "",
+            badges: [],
+          };
+          const previous = entries.length ? entries[entries.length - 1] : null;
+          if (!sameEntry(previous, assistantEntry)) pushEntry(assistantEntry);
+        }
+        return entries;
+      };
+
+      chatPane.innerHTML = state.turns.map((turn) => `
+        <div class="turn-card">
+          <div class="turn-head">
+            <span>Turn ${turn.id}</span>
+            <span class="turn-status">${escapeHtml(turn.status || "ready")}</span>
+          </div>
+          <div class="turn-trace">
+            <div class="trace-title">Execution Timeline</div>
+            <div class="timeline-list">
+              ${buildTurnTimelineEntries(turn).map((entry) => renderTimelineCard(entry)).join("")}
+            </div>
+          </div>
+        </div>
+      `).join("");
+      chatPane.scrollTop = chatPane.scrollHeight;
+    }
+
+    function renderAnswer() {
+      const turn = currentTurn();
+      const visibleMessage = state.finalMessage || (turn ? turn.assistantMessage : "");
+      if (answerPane) {
+        answerPane.innerHTML = visibleMessage
+          ? `<div class="final-answer">${escapeHtml(visibleMessage)}</div>`
+          : `<div class="muted-empty">等待本轮最终回答。</div>`;
+      }
+    }
+
+    function renderSummaryLogs() {
+      const logs = state.logs || [];
+      if (!logPane) return;
+      if (!logs.length) {
+        logPane.innerHTML = `<div class="muted-empty">这里会按时间顺序展示本轮检索的关键动作与模型调用摘要。</div>`;
+        return;
+      }
+      const html = logs.slice(-50).map((item) => {
+        const kind = escapeHtml(item.kind || item.log_kind || item.level || "runtime");
+        const title = escapeHtml(item.title || "运行日志");
+        const message = escapeHtml(item.message || "");
+        return `
+          <div class="chat-log-item ${kind}">
+            <div class="chat-log-head">
+              <div class="chat-log-title-line">${title}</div>
+              <div class="chat-log-kind">${kind.replace(/_/g, " ")}</div>
+            </div>
+            <div class="chat-log-body">${message}</div>
+          </div>
+        `;
+      }).join("");
+      logPane.innerHTML = html;
+      logPane.scrollTop = logPane.scrollHeight;
+    }
+
+    function renderFullLogs() {
+      const logs = state.fullLogs || [];
+      if (!globalLogPane) return;
+      if (!logs.length) {
+        globalLogPane.innerHTML = `<div class="muted-empty">完整的 Drafter 输入输出会显示在这里。</div>`;
+        return;
+      }
+      const html = logs.slice(-50).map((item) => {
+        const kind = escapeHtml(item.log_kind || item.level || "runtime");
+        const title = escapeHtml(item.title || "Runtime Log");
+        let message = String(item.message || "");
+        if (state.algorithm === "embedding" && item.log_kind === "embedding_response") {
+          const payload = parseTracePayload(message);
+          const vectorCount = Number(payload?.vector_count || 0);
+          const dims = Number(payload?.vector_dimensions || 0);
+          message = [
+            "已省略 embedding 模型的完整返回向量。",
+            vectorCount ? `vector_count=${vectorCount}` : "",
+            dims ? `vector_dimensions=${dims}` : "",
+            "请查看上方 Top-K 结果中的召回分数。",
+          ].filter(Boolean).join("\n");
+        }
+        return `
+          <div class="chat-log-item ${kind}">
+            <div class="chat-log-head">
+              <div class="chat-log-title-line">${title}</div>
+              <div class="chat-log-kind">${kind.replace(/_/g, " ")}</div>
+            </div>
+            <div class="chat-log-body">${escapeHtml(message)}</div>
+          </div>
+        `;
+      }).join("");
+      globalLogPane.innerHTML = html;
+      globalLogPane.scrollTop = globalLogPane.scrollHeight;
+    }
+
+    function renderLogs() {
+      renderSummaryLogs();
+      renderFullLogs();
+    }
+
+    function renderStats() {
+      const nodes = state.presetPayload.nodes || [];
+      if (nodeCount) nodeCount.textContent = String(nodes.length);
+      if (leafCount) leafCount.textContent = String(nodes.filter((node) => node.type === "leaf").length);
+      sessionLabel.textContent = `${state.preset} / ${state.algorithm} / ${state.sessionId.slice(0, 8)}`;
+      statusBadge.textContent = state.sending ? `Running · ${state.algorithm}` : `Ready · ${state.algorithm}`;
+    }
+
+    async function loadPreset() {
+      const response = await fetch(`/api/preset?preset=${encodeURIComponent(state.preset)}`);
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Failed to load preset");
+      state.presetPayload = payload;
+      const first = (payload.nodes || [])[0];
+      state.selectedCid = first ? first.cid : null;
+      state.activeCid = null;
+      state.expanded = new Set((payload.nodes || [])
+        .filter((node) => String(node.cid || "").split(".").length === 1)
+        .map((node) => node.cid));
+      renderStats();
+      renderTree();
+      renderConversation();
+      renderAnswer();
+      renderLogs();
+    }
+
+    async function resetSession() {
+      await fetch("/api/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: state.sessionId, preset: state.preset, algorithm: state.algorithm }),
+      });
+      state.logs = [];
+      state.fullLogs = [];
+      state.finalMessage = "";
+      state.turns = [];
+      state.currentTurnId = null;
+      resetTurnTreeState();
+      statusText.textContent = "Session reset";
+      statusBadge.textContent = `Reset · ${state.algorithm}`;
+      renderConversation();
+      renderAnswer();
+      renderLogs();
+      renderTree();
+    }
+
+    function clearTimeline() {
+      state.logs = [];
+      state.fullLogs = [];
+      state.finalMessage = "";
+      state.turns = [];
+      state.currentTurnId = null;
+      resetTurnTreeState();
+      statusText.textContent = "Cleared";
+      statusBadge.textContent = `Ready · ${state.algorithm}`;
+      renderConversation();
+      renderAnswer();
+      renderLogs();
+      renderTree();
+    }
+
+    async function sendTurn() {
+      const message = messageInput.value.trim();
+      if (!message || state.sending) return;
+      state.sending = true;
+      sendBtn.disabled = true;
+      statusText.textContent = "Running";
+      statusBadge.textContent = `Running · ${state.algorithm}`;
+      state.logs = [];
+      state.fullLogs = [];
+      state.finalMessage = "";
+      resetTurnTreeState();
+      createTurn(message);
+      pushSummaryLog({
+        kind: "system_action",
+        title: `开始检索 · ${state.algorithm}`,
+        message: truncateText(message, 140),
+      });
+      messageInput.value = "";
+      renderConversation();
+      renderAnswer();
+      renderLogs();
+
+      const response = await fetch("/api/chat/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_id: state.sessionId,
+          preset: state.preset,
+          algorithm: state.algorithm,
+          message,
+        }),
+      });
+      if (!response.ok || !response.body) {
+        const payload = await response.json().catch(() => ({}));
+        pushSummaryLog({ kind: "runtime", title: "请求失败", message: payload.error || "Request failed" });
+        const turn = currentTurn();
+        if (turn) {
+          turn.assistantMessage = payload.error || "Request failed";
+          turn.streaming = false;
+          turn.status = "error";
+        }
+        statusText.textContent = "Error";
+        statusBadge.textContent = "Error";
+        state.sending = false;
+        sendBtn.disabled = false;
+        renderConversation();
+        renderLogs();
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const event = JSON.parse(line);
+          handleEvent(event);
+        }
+      }
+      if (buffer.trim()) handleEvent(JSON.parse(buffer));
+      state.sending = false;
+      sendBtn.disabled = false;
+      if (statusText.textContent === "Running") statusText.textContent = "Completed";
+      if (String(statusBadge.textContent || "").startsWith("Running")) statusBadge.textContent = `Completed · ${state.algorithm}`;
+    }
+
+    function handleEvent(event) {
+      if (event.type === "orchestrator_step") {
+        upsertCurrentTurnStep(event);
+        if (event.cid) {
+          applyRoutingSelection(event.cid, { isFinal: false });
+          state.selectedCid = event.cid;
+        }
+        pushSummaryLog({
+          kind: "system_action",
+          title: `${humanizePhase(event.phase)} · ${event.cid || "-"}`,
+          message: truncateText(event.disclosure || event.body || "", 140) || "系统正在推进到下一步。",
+        });
+        const turn = currentTurn();
+        if (turn) turn.status = event.phase || "routing";
+        statusText.textContent = `${event.phase || "step"} · ${event.cid || "-"}`;
+        statusBadge.textContent = event.phase || "routing";
+        renderConversation();
+        renderLogs();
+        renderTree();
+        return;
+      }
+      if (event.type === "draft_top_k") {
+        const current = currentTurn();
+        let key = null;
+        if (current) {
+          current._stepSeq = Number(current._stepSeq || 0) + 1;
+          key = `draft_top_k:${current._stepSeq}`;
+        }
+        upsertCurrentTurnStep(event, key || undefined);
+        applyDraftTopKSelection(event.candidates);
+        pushSummaryLog({
+          kind: "system_action",
+          title: `${humanizePhase(event.phase)} · Top-K`,
+          message: [
+            `${event.top_k || 0} 个候选`,
+            formatElapsedBadge(event.elapsed_ms),
+            summarizeCandidates(event.candidates, { includeScores: state.algorithm === "embedding" || state.algorithm === "bm25" || state.algorithm === "auto" }),
+          ].filter(Boolean).join(" · "),
+        });
+        const turn = currentTurn();
+        if (turn) turn.status = "draft_top_k";
+        const elapsedBadge = formatElapsedBadge(event.elapsed_ms);
+        statusText.textContent = elapsedBadge
+          ? `draft_top_k · ${event.top_k || "-"} · ${elapsedBadge}`
+          : `draft_top_k · ${event.top_k || "-"}`;
+        statusBadge.textContent = "draft_top_k";
+        renderConversation();
+        renderLogs();
+        renderTree();
+        return;
+      }
+      if (event.type === "routing_timing") {
+        upsertCurrentTurnStep(event, `routing_timing:${event.cid || "unknown"}`);
+        return;
+      }
+      if (event.type === "orchestrator_token") {
+        const turn = currentTurn();
+        if (turn) {
+          turn.assistantMessage = event.body || "";
+          turn.streaming = true;
+          turn.status = "responding";
+        }
+        statusText.textContent = "Streaming answer";
+        statusBadge.textContent = "Streaming";
+        renderConversation();
+        renderAnswer();
+        return;
+      }
+      if (event.type === "worker") {
+        if (event.cid) applyRoutingSelection(event.cid, { isFinal: true });
+        upsertCurrentTurnStep({
+          type: "worker",
+          phase: "worker_result",
+          status: event.worker_id,
+          cid: event.cid,
+          worker_id: event.worker_id,
+          elapsed_ms: event.elapsed_ms,
+          body: event.body,
+          disclosure: "",
+        });
+        const turn = currentTurn();
+        if (turn) turn.status = "worker_result";
+        pushSummaryLog({
+          kind: "system_action",
+          title: `Worker 执行 · ${event.worker_id || event.cid || "-"}`,
+          message: formatElapsedBadge(event.elapsed_ms) || "Worker 已完成本步执行。",
+        });
+        renderConversation();
+        renderLogs();
+        return;
+      }
+      if (event.type === "final") {
+        state.finalMessage = event.final_message || "";
+        state.activeCid = null;
+        const turn = currentTurn();
+        if (turn) {
+          turn.assistantMessage = event.final_message || turn.assistantMessage || "";
+          turn.streaming = false;
+          turn.status = `finished · ${event.final_status}`;
+        }
+        pushSummaryLog({
+          kind: "system_action",
+          title: "本轮完成",
+          message: truncateText(event.final_message || "", 140),
+        });
+        statusText.textContent = `Finished · ${event.final_status}`;
+        statusBadge.textContent = "Finished";
+        renderConversation();
+        renderAnswer();
+        renderLogs();
+        return;
+      }
+      if (event.type === "error") {
+        pushSummaryLog({ kind: "runtime", title: "运行错误", message: event.message || "Unknown error" });
+        const turn = currentTurn();
+        if (turn) {
+          turn.assistantMessage = event.message || "Unknown error";
+          turn.streaming = false;
+          turn.status = "error";
+        }
+        statusText.textContent = "Error";
+        statusBadge.textContent = "Error";
+        renderConversation();
+        renderLogs();
+        return;
+      }
+      if (event.type === "log") {
+        pushFullLog(event);
+        pushSummaryLog(summarizeTraceLog(event));
+        renderLogs();
+        return;
+      }
+    }
+
+    presetSelect.addEventListener("change", async (event) => {
+      state.preset = event.target.value;
+      state.sessionId = createSessionId();
+      clearTimeline();
+      await loadPreset();
+    });
+    if (algorithmSelect) {
+      algorithmSelect.addEventListener("change", () => {
+        state.algorithm = algorithmSelect.value || "progressive";
+        state.sessionId = createSessionId();
+        clearTimeline();
+        renderStats();
+        statusText.textContent = `Algorithm: ${state.algorithm}`;
+      });
+    }
+    sendBtn.addEventListener("click", sendTurn);
+    resetBtn.addEventListener("click", resetSession);
+    clearBtn.addEventListener("click", clearTimeline);
+    treeSearch.addEventListener("input", (event) => {
+      state.treeSearch = event.target.value || "";
+      renderTree();
+    });
+    document.querySelectorAll(".quick").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        messageInput.value = btn.dataset.text || "";
+      });
+    });
+    messageInput.addEventListener("keydown", (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") sendTurn();
+    });
+
+    loadPreset().catch((error) => {
+      pushSummaryLog({ kind: "runtime", title: "Preset Load Failed", message: String(error) });
+      statusText.textContent = "Preset load failed";
+      renderLogs();
+    });
+  </script>
+</body>
+</html>

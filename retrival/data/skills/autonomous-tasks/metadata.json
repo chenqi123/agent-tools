@@ -1,0 +1,6 @@
+{
+  "name": "autonomous-tasks",
+  "displayName": "自驱动任务",
+  "description": "自驱动任务执行系统。AI在获得目标后可以自动规划任务路径、生成执行步骤并逐步完成任务。支持动态调整策略、记录任务历史和自动触发后续任务，使AI能够独立完成一系列连续工作流程，例如信息收集、任务执行和结果反馈。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

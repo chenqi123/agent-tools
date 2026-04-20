@@ -1,0 +1,6 @@
+{
+  "name": "metabase-metabase-docs-write",
+  "displayName": "智能生成产品说明文档",
+  "description": "以Metabase 特有的对话式、清晰且以用户为中心的风格来创建、重构或扩展指南、教程、API 参考、发行说明、故障排除步骤和应用内帮助。它能够生成结构良好的标题、简洁的段落、分步说明、示例、代码块、前置元数据、标注（提示/警告）以及描述性的图像替代文本，同时保持文件格式和标记的完整性。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

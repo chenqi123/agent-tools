@@ -1,0 +1,6 @@
+{
+  "name": "nini-writing-inspiration",
+  "displayName": "写作灵感激发",
+  "description": "写作灵感激发，帮助用户开始或继续写作。触发词包括\"不知道写什么\"、\"帮我构思\"、\"写游记\"等。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

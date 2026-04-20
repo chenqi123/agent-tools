@@ -1,0 +1,102 @@
+nodes:
+  - cid: Weather
+    type: branch
+    description: weather branch for forecasts, rain checks, travel windows, temperature decisions, and general outing suitability
+
+  - cid: Weather.Forecast
+    type: leaf
+    description: weather forecast worker for city forecasts, rain probability, and general travel-condition lookup
+    worker_id: tool.bing
+
+  - cid: Weather.TravelWindow
+    type: leaf
+    description: travel-window worker for selecting suitable days or time windows based on weather observations
+    worker_id: tool.bing
+
+  - cid: Map
+    type: branch
+    description: map and route branch for city walks, simple route ordering, and nearby movement suggestions
+
+  - cid: Map.CityWalk
+    type: leaf
+    description: city walk worker for simple route arrangement, walking order, and nearby outing suggestions
+    worker_id: tool.life
+
+  - cid: Map.ErrandRoute
+    type: leaf
+    description: errand route worker for short to-do routing, task sequencing, and lightweight daily movement plans
+    worker_id: tool.life
+
+  - cid: Local
+    type: branch
+    description: local life information branch for nearby places, city facts, public references, and daily surroundings knowledge
+
+  - cid: Local.CityInfo
+    type: leaf
+    description: city fact lookup worker for local highlights, general introductions, and nearby information gathering
+    worker_id: tool.bing
+
+  - cid: Local.FoodInfo
+    type: leaf
+    description: local food information worker for quick dining ideas, casual nearby choices, and everyday meal lookup
+    worker_id: tool.bing
+
+  - cid: Local.ToolsCatalog
+    type: leaf
+    description: capability lookup worker for checking available weather, local, route, and daily-life abilities
+    worker_id: tool.bing
+
+  - cid: Daily
+    type: branch
+    description: daily life assistance branch for outings, schedules, food choices, budgets, errands, and small personal plans
+
+  - cid: Daily.Outing
+    type: branch
+    description: outing assistance branch for weekend plans, indoor fallback activities, city walks, and light leisure arrangements
+
+  - cid: Daily.Outing.WeekendPlan
+    type: leaf
+    description: everyday outing worker for weekend plans, half-day leisure, and casual city activity arrangement
+    worker_id: tool.life
+
+  - cid: Daily.Outing.IndoorFallback
+    type: leaf
+    description: indoor activity worker for rainy-day alternatives, museums, exhibitions, and weather fallback arrangements
+    worker_id: tool.life
+
+  - cid: Daily.Schedule
+    type: branch
+    description: schedule assistance branch for study sessions, review blocks, errands, and time-boxed daily routines
+
+  - cid: Daily.Schedule.StudySession
+    type: leaf
+    description: study scheduling worker for short focused plans, break-aware study sessions, and evening learning routines
+    worker_id: tool.life
+
+  - cid: Daily.Schedule.ReviewSession
+    type: leaf
+    description: review scheduling worker for recap sessions, revision blocks, and post-study consolidation plans
+    worker_id: tool.life
+
+  - cid: Daily.Schedule.ErrandPlan
+    type: leaf
+    description: errand planning worker for short to-do arrangement, sequencing, and lightweight daily plans
+    worker_id: tool.life
+
+  - cid: Daily.Budget
+    type: branch
+    description: daily budget assistance branch for low-cost decisions, spending allocation, and small-amount planning
+
+  - cid: Daily.Budget.Saver
+    type: leaf
+    description: small-budget planning worker for low-cost outings, spending breakdowns, and constrained daily decisions
+    worker_id: tool.life
+
+  - cid: Daily.Food
+    type: branch
+    description: food choice branch for meal ideas, quick recommendations, and daily dining suggestions
+
+  - cid: Daily.Food.MealChoice
+    type: leaf
+    description: meal suggestion worker for quick dining ideas, casual recommendations, and everyday food choices
+    worker_id: tool.life

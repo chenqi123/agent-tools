@@ -1,0 +1,6 @@
+{
+  "name": "aiskillstore-marketplace-test-case-generator",
+  "displayName": "根据 PRD 生成测试用例",
+  "description": "根据PRD生成测试用例",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

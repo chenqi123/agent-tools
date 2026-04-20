@@ -1,0 +1,93 @@
+<svg width="1600" height="980" viewBox="0 0 1600 980" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10V0Z" fill="#475569"/>
+    </marker>
+    <style>
+      .title { font: 700 34px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #111827; }
+      .subtitle { font: 500 16px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #4B5563; }
+      .laneTitle { font: 700 22px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #1F2937; }
+      .laneSub { font: 500 13px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #6B7280; }
+      .small { font: 600 13px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #6B7280; letter-spacing: 0.04em; }
+      .cardTitle { font: 700 20px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #111827; }
+      .cardText { font: 500 15px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #4B5563; }
+      .sys { font: 700 28px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; fill: #111827; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="980" fill="#FAFAF9"/>
+
+  <text x="84" y="84" class="title">能力树驱动的生成式分发系统</text>
+  <text x="84" y="114" class="subtitle">Overview Architecture: 从离线能力组织到在线路由与执行闭环</text>
+
+  <rect x="500" y="150" width="600" height="96" rx="14" fill="#FFFFFF" stroke="#9CA3AF" stroke-width="2"/>
+  <text x="532" y="188" class="small">SYSTEM</text>
+  <text x="532" y="224" class="sys">能力树驱动的生成式分发系统</text>
+
+  <rect x="72" y="290" width="1456" height="270" rx="18" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="2"/>
+  <rect x="72" y="290" width="1456" height="58" rx="18" fill="#E7F4EE"/>
+  <text x="102" y="327" class="laneTitle">离线阶段：能力树构建</text>
+  <text x="102" y="376" class="laneSub">目标：将离散技能组织成可计算、可维护、可路由的能力空间</text>
+
+  <rect x="118" y="414" width="250" height="102" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="146" y="448" class="small">INPUT</text>
+  <text x="146" y="480" class="cardTitle">Skills Directory</text>
+  <text x="146" y="506" class="cardText">SKILL.md / metadata</text>
+
+  <rect x="432" y="414" width="250" height="102" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="460" y="448" class="small">SCAN</text>
+  <text x="460" y="480" class="cardTitle">SkillScanner</text>
+  <text x="460" y="506" class="cardText">提取并标准化技能信息</text>
+
+  <rect x="746" y="394" width="330" height="122" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="774" y="428" class="small">BUILD</text>
+  <text x="774" y="460" class="cardTitle">TreeBuilder</text>
+  <text x="774" y="486" class="cardText">分组、递归拆分、后处理修正</text>
+
+  <rect x="1140" y="414" width="300" height="102" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="1168" y="448" class="small">OUTPUT</text>
+  <text x="1168" y="480" class="cardTitle">Orchestrator Preset</text>
+  <text x="1168" y="506" class="cardText">tree_sketch + nodes</text>
+
+  <line x1="368" y1="465" x2="432" y2="465" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="682" y1="465" x2="746" y2="465" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="1076" y1="465" x2="1140" y2="465" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <rect x="72" y="624" width="1456" height="274" rx="18" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="2"/>
+  <rect x="72" y="624" width="1456" height="58" rx="18" fill="#F8EEDC"/>
+  <text x="102" y="661" class="laneTitle">在线阶段：生成式分发</text>
+  <text x="102" y="710" class="laneSub">目标：基于能力树进行受约束的路径选择、执行调度与结果交付</text>
+
+  <rect x="118" y="748" width="220" height="102" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="146" y="782" class="small">ENTRY</text>
+  <text x="146" y="814" class="cardTitle">User Request</text>
+  <text x="146" y="840" class="cardText">自然语言任务输入</text>
+
+  <rect x="390" y="728" width="250" height="122" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="418" y="762" class="small">RUNTIME</text>
+  <text x="418" y="794" class="cardTitle">Orchestrator</text>
+  <text x="418" y="820" class="cardText">装配运行时并维护上下文</text>
+
+  <rect x="692" y="728" width="290" height="122" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="720" y="762" class="small">ROUTING</text>
+  <text x="720" y="794" class="cardTitle">CIDTree + RoutingEngine</text>
+  <text x="720" y="820" class="cardText">路由、校验、Top-K 与约束解码</text>
+
+  <rect x="1034" y="728" width="220" height="122" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="1062" y="762" class="small">MODEL</text>
+  <text x="1062" y="794" class="cardTitle">LLM Stack</text>
+  <text x="1062" y="820" class="cardText">Router / Draft / Validator</text>
+
+  <rect x="1306" y="728" width="180" height="122" rx="12" fill="#F9FAFB" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="1334" y="762" class="small">EXECUTION</text>
+  <text x="1334" y="794" class="cardTitle">Workers</text>
+  <text x="1334" y="820" class="cardText">执行并结果回流</text>
+
+  <line x1="338" y1="799" x2="390" y2="799" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="640" y1="799" x2="692" y2="799" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="982" y1="799" x2="1034" y2="799" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="1254" y1="799" x2="1306" y2="799" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <path d="M1290 516 C1290 592, 850 592, 850 728" stroke="#6B7280" stroke-width="2.5" stroke-dasharray="8 8" fill="none" marker-end="url(#arrow)"/>
+  <text x="924" y="604" class="small">Preset 作为在线阶段的统一结构输入</text>
+</svg>

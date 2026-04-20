@@ -1,0 +1,6 @@
+{
+  "name": "personas",
+  "displayName": "人格快速切换",
+  "description": "使用 20 个内置角色之一来获得专业帮助（编码、写作、健身、医学教育、法律指导等）",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

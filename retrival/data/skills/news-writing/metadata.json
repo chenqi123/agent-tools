@@ -1,0 +1,6 @@
+{
+  "name": "news-writing",
+  "displayName": "新闻写作工具",
+  "description": "新闻写作完整工作流工具，可从素材收集、信息整理到最终新闻稿生成。支持生成新闻快讯、企业新闻稿、活动报道和深度报道，同时提供标题优化、导语重写、事实核查、结构优化以及发布前排版校对功能，适合媒体编辑或企业内容团队使用。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

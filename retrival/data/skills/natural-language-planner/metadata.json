@@ -1,0 +1,6 @@
+{
+  "name": "natural-language-planner",
+  "displayName": "自然语言规划",
+  "description": "自然语言任务规划工具。能够将用户用自然语言描述的目标或需求解析为结构化项目计划，包括任务拆解、步骤排序、优先级设置和时间安排。还可以进行任务进度跟踪和状态更新，使AI具备基础的项目管理能力。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

@@ -1,0 +1,36 @@
+nodes:
+  - cid: Weather
+    type: branch
+    description: weather branch for forecasts, rain checks, travel-condition checks, and go-outside decisions
+
+  - cid: Weather.Forecast
+    type: leaf
+    description: weather lookup worker for city forecasts, rain probability, temperature, and short-term outing conditions
+    worker_id: tool.bing
+
+  - cid: Local
+    type: branch
+    description: local life information branch for nearby places, city facts, and simple public information lookup
+
+  - cid: Local.CityInfo
+    type: leaf
+    description: local information worker for city highlights, nearby options, and general place-related facts
+    worker_id: tool.bing
+
+  - cid: Daily
+    type: branch
+    description: daily life assistance branch for outings, schedules, food choices, small-budget decisions, and everyday planning
+
+  - cid: Daily.Outing
+    type: branch
+    description: daily outing branch for city walks, indoor fallback plans, casual leisure, and short trip arrangement
+
+  - cid: Daily.Outing.WeekendPlan
+    type: leaf
+    description: everyday outing worker for weekend plans, half-day arrangements, and casual leisure itineraries
+    worker_id: tool.life
+
+  - cid: Daily.Outing.IndoorFallback
+    type: leaf
+    description: indoor fallback worker for rainy-day plans, museum visits, and weather-based indoor activities
+    worker_id: tool.life

@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "item_type": "skill",
+  "item_paths": [
+    "obs://openjiuwen-market-test/skills/692fd4759e4c0a1a86509859/1630f2aefd9a45b3a559a118711455d2/0.0.1/image-generation_0.0.1.zip",
+    "obs://openjiuwen-market-test/skills/692fd4759e4c0a1a86509859/21c782a73bcf4d3390c4372303954b87/0.0.1/tpl-skill-43590_0.0.1.zip",
+    "obs://openjiuwen-market-test/skills/692fd4759e4c0a1a86509859/63d4dda7fd394ed08d9c6fe693307bfb/0.0.1/openjiuwen-deepsearch_0.0.1.zip"
+  ],
+  "count": 3,
+  "source_stats": {
+    "obs_zip": 3
+  },
+  "artifacts": {
+    "tree_index": "tree_index.yaml",
+    "tree_html": "tree_index.html",
+    "catalog": "catalog.jsonl",
+    "embedding_records": "embedding_records.jsonl",
+    "embedding_index": "embedding_index.json",
+    "bm25_index": "bm25_index.json"
+  }
+}

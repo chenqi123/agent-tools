@@ -1,0 +1,6 @@
+{
+  "name": "habit-flow-skill",
+  "displayName": "习惯打卡追踪器",
+  "description": "用于记录学习点、错误与纠正，从而支持持续改进。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

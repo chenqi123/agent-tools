@@ -1,0 +1,6 @@
+{
+  "name": "fitness-coach",
+  "displayName": "健身饮食教练",
+  "description": "制定健身计划，给出饮食建议，根据锻炼进展调整计划，定时发消息提醒锻炼及餐饮建议",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

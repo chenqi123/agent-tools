@@ -1,0 +1,6 @@
+{
+  "name": "excel-analysis",
+  "displayName": "专业数据分析工具",
+  "description": "创建透视表、生成图表、数据可视化",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

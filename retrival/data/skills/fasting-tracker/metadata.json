@@ -1,0 +1,6 @@
+{
+  "name": "fasting-tracker",
+  "displayName": "禁食代谢追踪器",
+  "description": "跟踪间歇性禁食窗口、延长禁食以及自噬里程碑",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

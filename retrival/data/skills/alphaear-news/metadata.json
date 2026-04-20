@@ -1,0 +1,6 @@
+{
+  "name": "alphaear-news",
+  "displayName": "金融实时新闻",
+  "description": "抓取实时金融新闻、提取热点趋势并获取预测市场数据，为投资提供信息源头。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

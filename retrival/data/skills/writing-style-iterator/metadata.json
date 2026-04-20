@@ -1,0 +1,6 @@
+{
+  "name": "writing-style-iterator",
+  "displayName": "写作风格学习",
+  "description": "写作风格学习与迭代生成工具。AI会分析用户历史文本中的语气、句式、用词习惯和结构特点，并逐步学习这些风格特征。在生成新内容时能够模仿用户个人写作风格，实现更个性化的文章、邮件或文案生成。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

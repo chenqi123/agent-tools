@@ -1,0 +1,6 @@
+{
+  "name": "youtube-research-video-topic",
+  "displayName": "Youtube视频选题",
+  "description": "Performs targeted research to surface high-opportunity YouTube video topics through competitor analysis, content-gap mapping, and strategic insight documentation.",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

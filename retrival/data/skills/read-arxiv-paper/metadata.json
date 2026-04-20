@@ -1,0 +1,6 @@
+{
+  "name": "read-arxiv-paper",
+  "displayName": "论文阅读解析",
+  "description": "当被要求根据某个 arXiv 的 URL 来阅读一篇 arXiv 论文时，使用此技能。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

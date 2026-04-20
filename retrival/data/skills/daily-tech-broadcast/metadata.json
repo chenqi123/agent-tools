@@ -1,0 +1,6 @@
+{
+  "name": "daily-tech-broadcast",
+  "displayName": "科技日报简报",
+  "description": "从科技媒体抓取每日科技新闻并生成简报。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

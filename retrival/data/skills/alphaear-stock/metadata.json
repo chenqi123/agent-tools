@@ -1,0 +1,6 @@
+{
+  "name": "alphaear-stock",
+  "displayName": "全球股票查询",
+  "description": "支持搜索 A股、港股、美股等全球多市场股票代码，获取历史价格走势及基本面。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

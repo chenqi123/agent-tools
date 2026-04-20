@@ -1,0 +1,2478 @@
+tree_sketch: "Global Tree Sketch\n- Use this sketch only for global orientation across the whole tree.\n- When selecting a\
+  \ concrete node path, prefer the current local state over globally similar nodes.\n- Automation: Browser automation, workflows,\
+  \ and integrations. | descendant_leaves=4 | representative_leaves=NewsAggregator, OnCallHandoffPatterns, UsingSuperpowers\n\
+  - ContentCreation: Content authoring tools including documents, images, presentations, and copywriting. | descendant_leaves=12\
+  \ | representative_leaves=Notebooklm, ObsidianBases, ObsidianMarkdown\n- DataProcessing: Data analysis, visualization, and\
+  \ transformation tools. | descendant_leaves=2 | representative_leaves=EmbeddingStrategies, VectorIndexTuning\n- Development:\
+  \ Developer tools including code generation, testing, and APIs. | descendant_leaves=88 | child_branches=AccessibilityUiRefactoring,\
+  \ AiModelIntegration, ApiContractSpecDev, ClaudeEcosystemToolAuthoring, DevopsInfrastructureDeployment\n  - Development.AccessibilityUiRefactoring:\
+  \ Focuses on WCAG accessibility audits, UI code quality improvements, and SwiftUI view refactoring for consistent, modern\
+  \ web and native UIs. | descendant_leaves=3 | child_branches=AccessibilityAndUiRefactoring\n    - Development.AccessibilityUiRefactoring.AccessibilityAndUiRefactoring:\
+  \ Focuses on improving code quality and accessibility for web and native UI projects. Includes conducting WCAG 2.2 accessibility\
+  \ audits for web assets with automated testing, manual verification, and remediation guidance, plus refactoring SwiftUI\
+  \ view files to enforce consistent structure and modern development practices. | descendant_leaves=3 | representative_leaves=SwiftuiViewRefactor,\
+  \ UseDom, WebComponentDesign\n  - Development.AiModelIntegration: Covers tools and SDKs for integrating commercial and open\
+  \ AI models into web-based automation workflows, including OpenAI APIs and OpenRouter TypeScript SDK. | descendant_leaves=4\
+  \ | child_branches=AiModelIntegration\n    - Development.AiModelIntegration.AiModelIntegration: Covers tools and SDKs for\
+  \ integrating with commercial and open AI models to build web-based automation workflows. Includes native OpenAI APIs for\
+  \ agents, chat completions, and responses, plus the OpenRouter TypeScript SDK for accessing over 300 AI models via the callModel\
+  \ pattern. | descendant_leaves=4 | representative_leaves=OpenaiAgents, OpenaiApi, OpenaiResponses\n  - Development.ApiContractSpecDev:\
+  \ Covers creating and maintaining standardized API contracts and specifications for cross-team consistency, including OpenAPI\
+  \ specs and contract-first oRPC patterns. | descendant_leaves=2 | child_branches=ApiContractDesign\n    - Development.ApiContractSpecDev.ApiContractDesign:\
+  \ This group covers creating and maintaining standardized API contracts and specifications to ensure consistency across\
+  \ backend and frontend teams. It includes generating OpenAPI 3.1 specs from code or design-first workflows, and implementing\
+  \ contract-first oRPC API patterns for reliable cross-service integration. This work supports clear API documentation and\
+  \ automated validation of API interactions. | descendant_leaves=2 | representative_leaves=OpenapiSpecGeneration, OrpcContractFirst\n\
+  \  - Development.ClaudeEcosystemToolAuthoring: Covers creating and maintaining custom tools, plugins, and skill templates\
+  \ for the Claude ecosystem, including plugin structure, manifests, and marketplace integration. | descendant_leaves=2 |\
+  \ child_branches=ClaudePlatformToolAuthoring\n    - Development.ClaudeEcosystemToolAuthoring.ClaudePlatformToolAuthoring:\
+  \ Covers creating and maintaining custom tools and skills for the Claude ecosystem. Includes building and managing Claude\
+  \ Code plugins with proper structure, manifests, and marketplace integration, plus creating standardized skill templates\
+  \ and refining existing skill content. | descendant_leaves=2 | representative_leaves=PluginForge, TemplateSkill\n  - Development.DevopsInfrastructureDeployment:\
+  \ This group includes skills for configuring infrastructure as code, monorepo build caching, and cloud deployment. It covers\
+  \ Terraform module creation, Cloudflare Workers management with Wrangler, and deployment workflows for Vercel and other\
+  \ cloud platforms. | descendant_leaves=8 | representative_leaves=NxWorkspacePatterns, TerraformModuleLibrary, TrackManagement\n\
+  \  - Development.NextjsSpecializedDevelopment: This group includes all skills focused on building and optimizing Next.js\
+  \ applications, including App Router patterns, best practices, authentication integrations, and Vercel deployment workflows.\
+  \ It covers core routing, data fetching, and production-grade hosting for Next.js projects. | descendant_leaves=8 | representative_leaves=Nextjs,\
+  \ NextjsAppRouterPatterns, NextjsBestPractices\n  - Development.NodeBackendServiceDev: Builds production-ready Node.js backend\
+  \ services using frameworks like Nest.js, Express, and Fastify, including architecture, authentication, and database integration.\
+  \ | descendant_leaves=4 | child_branches=NodeBackendFrameworkDevelopment\n    - Development.NodeBackendServiceDev.NodeBackendFrameworkDevelopment:\
+  \ This group focuses on building production-ready Node.js backend services using popular frameworks and established architectural\
+  \ patterns. It includes mastery of the Nest.js framework’s module architecture, dependency injection, and testing practices,\
+  \ plus core backend patterns for Express/Fastify such as middleware, authentication, and database integration. | descendant_leaves=4\
+  \ | representative_leaves=ErrorHandlingPatterns, NestjsExpert, NodejsBackendPatterns\n  - Development.NuxtVueFrameworkDevelopment:\
+  \ This group covers skills for building applications with Nuxt and Vue, including module creation, UI component libraries,\
+  \ content management, and auth integrations. It includes framework-specific composables, TypeScript best practices, and\
+  \ NuxtHub database and storage integration. | descendant_leaves=11 | representative_leaves=Nuxt, NuxtBetterAuth, NuxtContent\n\
+  \  - Development.PaymentProcessingIntegrations: Integrates and manages payment services such as PayPal and Stripe for backend\
+  \ applications, including checkout flows, subscriptions, and API version upgrades. | descendant_leaves=2 | child_branches=ThirdPartyPaymentIntegrations\n\
+  \    - Development.PaymentProcessingIntegrations.ThirdPartyPaymentIntegrations: This group covers integrating and managing\
+  \ payment processing services for backend applications. It includes setting up PayPal payment workflows like express checkout,\
+  \ subscriptions, and refunds, as well as upgrading Stripe API versions and SDKs to maintain security and compatibility with\
+  \ the latest features. | descendant_leaves=2 | representative_leaves=PaypalIntegration, UpgradeStripe\n  - Development.SecurityVulnerabilityManagement:\
+  \ Focuses on identifying, analyzing, and remediating security vulnerabilities across web assets and codebases, including\
+  \ fuzz testing, OWASP-aligned scanning, and cryptographic validation. | descendant_leaves=2 | child_branches=SecurityVulnerabilityManagement\n\
+  \    - Development.SecurityVulnerabilityManagement.SecurityVulnerabilityManagement: Focuses on identifying, analyzing, and\
+  \ validating security vulnerabilities across codebases and web assets. Includes fuzz testing with OSS-Fuzz, pattern-based\
+  \ bug variant analysis, advanced vulnerability scanning following OWASP 2025 and supply chain security best practices, and\
+  \ cryptographic vulnerability validation via Wycheproof. | descendant_leaves=2 | representative_leaves=VariantAnalysis,\
+  \ Wycheproof\n  - Development.TailwindUiWebDesign: This group covers all skills related to styling web applications with\
+  \ Tailwind CSS, including utility-first patterns, responsive design, and scalable design system creation. It includes component\
+  \ library development, accessibility audits, and web performance optimization best practices. | descendant_leaves=7 | representative_leaves=TailwindCssPatterns,\
+  \ TailwindDesignSystem, TailwindPatterns\n  - Development.TestingQualityAssurance: This group covers all skills related\
+  \ to writing, running, and fixing tests across development workflows. It includes TDD practices, mocking strategies, unit\
+  \ and integration testing with tools like Jest and Playwright, systematic debugging, and test fixing. It also includes web3\
+  \ smart contract testing with Hardhat and Foundry. | descendant_leaves=11 | representative_leaves=Ossfuzz, PlaywrightLocal,\
+  \ SystematicDebugging\n  - Development.Threejs3dWebDevelopment: This group covers all skills related to building 3D web\
+  \ applications with Three.js, including scene setup, geometry creation, lighting, animation, interaction, and post-processing.\
+  \ It includes performance optimization best practices, shader customization, and asset loading workflows for 3D projects.\
+  \ | descendant_leaves=11 | representative_leaves=ThreeBestPractices, ThreejsAnimation, ThreejsFundamentals\n  - Development.TypescriptLibraryTooling:\
+  \ This group includes all skills focused on advanced TypeScript usage, library authoring, and dependency management. It\
+  \ covers advanced type systems, tsconfig configuration, build tooling like tsdown, and package manager workflows with uv.\
+  \ It also includes monorepo optimization for TypeScript projects. | descendant_leaves=5 | representative_leaves=TsLibrary,\
+  \ Typescript, TypescriptAdvancedTypes\n  - Development.WebAutomationBotDevelopment: Focuses on building targeted automation\
+  \ tools, chatbots, and multi-component web artifacts for messaging and web platforms, including Telegram bots and frontend\
+  \ Claude integrations. | descendant_leaves=5 | child_branches=WebAutomationAndBotDevelopment\n    - Development.WebAutomationBotDevelopment.WebAutomationAndBotDevelopment:\
+  \ Focuses on building targeted automation tools and chatbots for web and messaging platforms. Includes expert Telegram bot\
+  \ development from simple automation workflows to complex AI-powered solutions, plus creating elaborate multi-component\
+  \ claude.ai HTML artifacts using modern frontend technologies. | descendant_leaves=5 | representative_leaves=OauthIntegrations,\
+  \ TelegramBotBuilder, ViralGeneratorBuilder\n  - Development.WorkflowOrchestration: Designs, implements, and tests durable\
+  \ distributed workflows using tools like Temporal, Conductor, and Trigger.dev, plus async background job management. | descendant_leaves=3\
+  \ | child_branches=WorkflowOrchestrationManagement\n    - Development.WorkflowOrchestration.WorkflowOrchestrationManagement:\
+  \ This group includes designing, implementing, and testing durable distributed workflows using tools like Temporal and Conductor.\
+  \ It covers workflow vs activity separation, saga patterns, testing strategies including replay and time-skipping, managing\
+  \ Conductor tracks, and building reliable async background jobs with Trigger.dev. This work ensures reliable execution of\
+  \ complex backend tasks and workflows. | descendant_leaves=3 | representative_leaves=TriggerDev, WorkflowOrchestrationPatterns,\
+  \ WorkflowPatterns\n- Group1: Specialized tools for driving customer engagement, optimizing conversion rates, and executing\
+  \ paid advertising campaigns across major ad platforms. | descendant_leaves=6 | child_branches=DigitalMarketingConversionTools\n\
+  \  - Group1.DigitalMarketingConversionTools: Comprehensive tools for driving customer engagement and revenue through digital\
+  \ marketing and conversion rate optimization. Covers optimizing post-signup onboarding, marketing pages, in-app paywalls\
+  \ and upsell modals, popup/modal assets, and planning and executing paid advertising campaigns across major ad platforms\
+  \ like Google Ads, Meta, and LinkedIn. | descendant_leaves=6 | representative_leaves=OnboardingCro, PageCro, PaidAds\n-\
+  \ Group2: Tools for human resources operations, workforce planning, and creating compliant HR documentation like employment\
+  \ contracts and offer letters. | descendant_leaves=2 | child_branches=HrWorkforceManagementTools\n  - Group2.HrWorkforceManagementTools:\
+  \ Specialized tools for human resources operations and workforce planning within business environments. Includes drafting\
+  \ legally compliant employment contracts, offer letters, and HR policy documents, as well as analyzing team structure, hiring\
+  \ needs, compensation planning, and org chart design to support effective workforce organization. | descendant_leaves=2\
+  \ | representative_leaves=EmploymentContract, TeamCompositionAnalysis\n- Group3: Complete design resources for creating\
+  \ cohesive professional digital products, including foundational design principles and pre-built UI assets. | descendant_leaves=4\
+  \ | child_branches=UiVisualDesignTools\n  - Group3.UiVisualDesignTools: Complete design resources for creating cohesive,\
+  \ professional digital products. Covers foundational visual design principles like typography, color theory, spacing systems,\
+  \ and iconography, as well as advanced UI/UX design intelligence tools with pre-built styles, color palettes, font pairings,\
+  \ and framework integrations. | descendant_leaves=4 | representative_leaves=UiUxProMax, UnityEcsPatterns, VisualDesignFoundations\n\
+  - Group4: Tools for building, securing, and auditing web3 and blockchain-based applications and smart contracts. | descendant_leaves=6\
+  \ | child_branches=Web3BlockchainSpecializedTools\n  - Group4.Web3BlockchainSpecializedTools: Tools for building and securing\
+  \ web3 and blockchain-based applications and smart contracts. Includes implementing NFT standards like ERC-721 and ERC-1155\
+  \ with proper metadata and marketplace integration, analyzing smart contract codebases for security gaps, auditing token\
+  \ compliance, and scanning TON blockchain contracts for critical vulnerabilities. | descendant_leaves=6 | representative_leaves=EntryPointAnalyzer,\
+  \ NftStandards, ThreatMitigationMapping"
+nodes:
+- cid: Automation
+  type: branch
+  description: Browser automation, workflows, and integrations.
+  keywords:
+  - automation
+  - browser
+  - workflows
+  - integrations
+  examples: []
+  category: automation
+  source_type: capability_group
+- cid: Automation.YoutubeDownloader
+  type: leaf
+  worker_id: youtube-downloader
+  description: Download YouTube videos with customizable quality and format options. Use this skill when the user asks to
+    download, save, or grab YouTube videos. Supports various quality settings (best, 1080p, 720p, 480p, 360p), multiple formats
+    (mp4, webm, mkv), and audio-only downloads as MP3.
+  keywords:
+  - youtube
+  - downloader
+  - download
+  - videos
+  - customizable
+  - quality
+  - format
+  - options
+  examples: []
+- cid: Automation.NewsAggregator
+  type: leaf
+  worker_id: news-aggregator-skill
+  description: 'Comprehensive news aggregator that fetches, filters, and deeply analyzes real-time content from 8 major sources:
+    Hacker News, GitHub Trending, Product Hunt, 36Kr, Tencent News, WallStreetCN, V2EX, and Weibo. Best for ''daily scans'',
+    ''tech news briefings'', ''finance updates'', and ''deep interpretations'' of hot topics.'
+  keywords:
+  - news
+  - aggregator
+  - skill
+  - comprehensive
+  - fetches
+  - filters
+  - deeply
+  - analyzes
+  examples: []
+- cid: Automation.UsingSuperpowers
+  type: leaf
+  worker_id: using-superpowers
+  description: Use when starting any conversation - establishes how to find and use skills, requiring Skill tool invocation
+    before ANY response including clarifying questions
+  keywords:
+  - superpowers
+  - starting
+  - any
+  - conversation
+  - establishes
+  - find
+  - skills
+  - requiring
+  examples: []
+- cid: Automation.OnCallHandoffPatterns
+  type: leaf
+  worker_id: on-call-handoff-patterns
+  description: Master on-call shift handoffs with context transfer, escalation procedures, and documentation. Use when transitioning
+    on-call responsibilities, documenting shift summaries, or improving on-call processes.
+  keywords:
+  - call
+  - handoff
+  - patterns
+  - master
+  - shift
+  - handoffs
+  - context
+  - transfer
+  examples: []
+- cid: ContentCreation
+  type: branch
+  description: Content authoring tools including documents, images, presentations, and copywriting.
+  keywords:
+  - content
+  - creation
+  - authoring
+  - including
+  - documents
+  - images
+  - presentations
+  - copywriting
+  examples: []
+  category: content-creation
+  source_type: capability_group
+- cid: ContentCreation.Notebooklm
+  type: leaf
+  worker_id: notebooklm
+  description: Use this skill to query your Google NotebookLM notebooks directly from Claude Code for source-grounded, citation-backed
+    answers from Gemini. Browser automation, library management, persistent auth. Drastically reduced hallucinations through
+    document-only responses.
+  keywords:
+  - notebooklm
+  - skill
+  - query
+  - your
+  - google
+  - notebooks
+  - directly
+  - claude
+  examples: []
+- cid: ContentCreation.ObsidianBases
+  type: leaf
+  worker_id: obsidian-bases
+  description: Create and edit Obsidian Bases (.base files) with views, filters, formulas, and summaries. Use when working
+    with .base files, creating database-like views of notes, or when the user mentions Bases, table views, card views, filters,
+    or formulas in Obsidian.
+  keywords:
+  - obsidian
+  - bases
+  - create
+  - edit
+  - base
+  - files
+  - views
+  - filters
+  examples: []
+- cid: ContentCreation.ObsidianMarkdown
+  type: leaf
+  worker_id: obsidian-markdown
+  description: Create and edit Obsidian Flavored Markdown with wikilinks, embeds, callouts, properties, and other Obsidian-specific
+    syntax. Use when working with .md files in Obsidian, or when the user mentions wikilinks, callouts, frontmatter, tags,
+    embeds, or Obsidian notes.
+  keywords:
+  - obsidian
+  - markdown
+  - create
+  - edit
+  - flavored
+  - wikilinks
+  - embeds
+  - callouts
+  examples: []
+- cid: ContentCreation.Office
+  type: leaf
+  worker_id: office
+  description: '|'
+  keywords:
+  - office
+  examples: []
+- cid: ContentCreation.Pdf
+  type: leaf
+  worker_id: pdf
+  description: Comprehensive PDF manipulation toolkit for extracting text and tables, creating new PDFs, merging/splitting
+    documents, and handling forms. When Claude needs to fill in a PDF form or programmatically process, generate, or analyze
+    PDF documents at scale.
+  keywords:
+  - pdf
+  - comprehensive
+  - manipulation
+  - toolkit
+  - extracting
+  - text
+  - tables
+  - creating
+  examples: []
+- cid: ContentCreation.TailoredResumeGenerator
+  type: leaf
+  worker_id: tailored-resume-generator
+  description: Analyzes job descriptions and generates tailored resumes that highlight relevant experience, skills, and achievements
+    to maximize interview chances
+  keywords:
+  - tailored
+  - resume
+  - generator
+  - analyzes
+  - job
+  - descriptions
+  - generates
+  - resumes
+  examples: []
+- cid: ContentCreation.ThemeFactory
+  type: leaf
+  worker_id: theme-factory
+  description: Toolkit for styling artifacts with a theme. These artifacts can be slides, docs, reportings, HTML landing pages,
+    etc. There are 10 pre-set themes with colors/fonts that you can apply to any artifact that has been creating, or can generate
+    a new theme on-the-fly.
+  keywords:
+  - theme
+  - factory
+  - toolkit
+  - styling
+  - artifacts
+  - these
+  - can
+  - slides
+  examples: []
+- cid: ContentCreation.WritingClearlyAndConcisely
+  type: leaf
+  worker_id: writing-clearly-and-concisely
+  description: Use when writing prose humans will read—documentation, commit messages, error messages, explanations, reports,
+    or UI text. Applies Strunk's timeless rules for clearer, stronger, more professional writing.
+  keywords:
+  - writing
+  - clearly
+  - concisely
+  - prose
+  - humans
+  - will
+  - read
+  - documentation
+  examples: []
+- cid: ContentCreation.WritingPlans
+  type: leaf
+  worker_id: writing-plans
+  description: Use when you have a spec or requirements for a multi-step task, before touching code
+  keywords:
+  - writing
+  - plans
+  - you
+  - have
+  - spec
+  - requirements
+  - multi
+  - step
+  examples: []
+- cid: ContentCreation.Xlsx
+  type: leaf
+  worker_id: xlsx
+  description: 'Comprehensive spreadsheet creation, editing, and analysis with support for formulas, formatting, data analysis,
+    and visualization. When Claude needs to work with spreadsheets (.xlsx, .xlsm, .csv, .tsv, etc) for: (1) Creating new spreadsheets
+    with formulas and formatting, (2) Reading or analyzing data, (3) Modify existing spreadsheets while preserving formulas,
+    (4) Data analysis and visualization in spreadsheets, or (5) Recalculating formulas'
+  keywords:
+  - xlsx
+  - comprehensive
+  - spreadsheet
+  - creation
+  - editing
+  - analysis
+  - support
+  - formulas
+  examples: []
+- cid: ContentCreation.PlanningWithFiles
+  type: leaf
+  worker_id: planning-with-files
+  description: Implements Manus-style file-based planning for complex tasks. Creates task_plan.md, findings.md, and progress.md.
+    Use when starting complex multi-step tasks, research projects, or any task requiring >5 tool calls. Now with automatic
+    session recovery after /clear.
+  keywords:
+  - planning
+  - files
+  - implements
+  - manus
+  - style
+  - file
+  - based
+  - complex
+  examples: []
+- cid: ContentCreation.WritingSkills
+  type: leaf
+  worker_id: writing-skills
+  description: Use when creating new skills, editing existing skills, or verifying skills work before deployment
+  keywords:
+  - writing
+  - skills
+  - creating
+  - new
+  - editing
+  - existing
+  - verifying
+  - work
+  examples: []
+- cid: DataProcessing
+  type: branch
+  description: Data analysis, visualization, and transformation tools.
+  keywords:
+  - data
+  - processing
+  - analysis
+  - visualization
+  - transformation
+  examples: []
+  category: data-processing
+  source_type: capability_group
+- cid: DataProcessing.EmbeddingStrategies
+  type: leaf
+  worker_id: embedding-strategies
+  description: Select and optimize embedding models for semantic search and RAG applications. Use when choosing embedding
+    models, implementing chunking strategies, or optimizing embedding quality for specific domains.
+  keywords:
+  - embedding
+  - strategies
+  - select
+  - optimize
+  - models
+  - semantic
+  - search
+  - rag
+  examples: []
+- cid: DataProcessing.VectorIndexTuning
+  type: leaf
+  worker_id: vector-index-tuning
+  description: Optimize vector index performance for latency, recall, and memory. Use when tuning HNSW parameters, selecting
+    quantization strategies, or scaling vector search infrastructure.
+  keywords:
+  - vector
+  - index
+  - tuning
+  - optimize
+  - performance
+  - latency
+  - recall
+  - memory
+  examples: []
+- cid: Development
+  type: branch
+  description: Developer tools including code generation, testing, and APIs.
+  keywords:
+  - development
+  - developer
+  - including
+  - code
+  - generation
+  - testing
+  - apis
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.ApiContractSpecDev
+  type: branch
+  description: Covers creating and maintaining standardized API contracts and specifications for cross-team consistency, including
+    OpenAPI specs and contract-first oRPC patterns.
+  keywords:
+  - api
+  - contract
+  - spec
+  - dev
+  - specification
+  - development
+  - covers
+  - creating
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.ApiContractSpecDev.ApiContractDesign
+  type: branch
+  description: This group covers creating and maintaining standardized API contracts and specifications to ensure consistency
+    across backend and frontend teams. It includes generating OpenAPI 3.1 specs from code or design-first workflows, and implementing
+    contract-first oRPC API patterns for reliable cross-service integration. This work supports clear API documentation and
+    automated validation of API interactions.
+  keywords:
+  - api
+  - contract
+  - design
+  - specification
+  - development
+  - group
+  - covers
+  - creating
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.ApiContractSpecDev.ApiContractDesign.OpenapiSpecGeneration
+  type: leaf
+  worker_id: openapi-spec-generation
+  description: Generate and maintain OpenAPI 3.1 specifications from code, design-first specs, and validation patterns. Use
+    when creating API documentation, generating SDKs, or ensuring API contract compliance.
+  keywords:
+  - openapi
+  - spec
+  - generation
+  - generate
+  - maintain
+  - specifications
+  - code
+  - design
+  examples: []
+- cid: Development.ApiContractSpecDev.ApiContractDesign.OrpcContractFirst
+  type: leaf
+  worker_id: orpc-contract-first
+  description: Guide for implementing oRPC contract-first API patterns in Dify frontend. Triggers when creating new API contracts,
+    adding service endpoints, integrating TanStack Query with typed contracts, or migrating legacy service calls to oRPC.
+    Use for all API layer work in web/contract and web/service directories.
+  keywords:
+  - orpc
+  - contract
+  - first
+  - guide
+  - implementing
+  - api
+  - patterns
+  - dify
+  examples: []
+- cid: Development.NodeBackendServiceDev
+  type: branch
+  description: Builds production-ready Node.js backend services using frameworks like Nest.js, Express, and Fastify, including
+    architecture, authentication, and database integration.
+  keywords:
+  - node
+  - backend
+  - service
+  - dev
+  - development
+  - builds
+  - production
+  - ready
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.NodeBackendServiceDev.NodeBackendFrameworkDevelopment
+  type: branch
+  description: This group focuses on building production-ready Node.js backend services using popular frameworks and established
+    architectural patterns. It includes mastery of the Nest.js framework’s module architecture, dependency injection, and
+    testing practices, plus core backend patterns for Express/Fastify such as middleware, authentication, and database integration.
+  keywords:
+  - node
+  - backend
+  - framework
+  - development
+  - expertise
+  - group
+  - focuses
+  - building
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.NodeBackendServiceDev.NodeBackendFrameworkDevelopment.NestjsExpert
+  type: leaf
+  worker_id: nestjs-expert
+  description: Nest.js framework expert specializing in module architecture, dependency injection, middleware, guards, interceptors,
+    testing with Jest/Supertest, TypeORM/Mongoose integration, and Passport.js authentication. Use PROACTIVELY for any Nest.js
+    application issues including architecture decisions, testing strategies, performance optimization, or debugging complex
+    dependency injection problems. If a specialized expert is a better fit, I will recommend switching and stop.
+  keywords:
+  - nestjs
+  - expert
+  - nest
+  - framework
+  - specializing
+  - module
+  - architecture
+  - dependency
+  examples: []
+- cid: Development.NodeBackendServiceDev.NodeBackendFrameworkDevelopment.NodejsBackendPatterns
+  type: leaf
+  worker_id: nodejs-backend-patterns
+  description: Build production-ready Node.js backend services with Express/Fastify, implementing middleware patterns, error
+    handling, authentication, database integration, and API design best practices. Use when creating Node.js servers, REST
+    APIs, GraphQL backends, or microservices architectures.
+  keywords:
+  - nodejs
+  - backend
+  - patterns
+  - build
+  - production
+  - ready
+  - node
+  - services
+  examples: []
+- cid: Development.NodeBackendServiceDev.NodeBackendFrameworkDevelopment.ErrorHandlingPatterns
+  type: leaf
+  worker_id: error-handling-patterns
+  description: Master error handling patterns across languages including exceptions, Result types, error propagation, and
+    graceful degradation to build resilient applications. Use when implementing error handling, designing APIs, or improving
+    application reliability.
+  keywords:
+  - error
+  - handling
+  - patterns
+  - master
+  - across
+  - languages
+  - including
+  - exceptions
+  examples: []
+- cid: Development.NodeBackendServiceDev.NodeBackendFrameworkDevelopment.TwilioCommunications
+  type: leaf
+  worker_id: twilio-communications
+  description: 'Build communication features with Twilio: SMS messaging, voice calls, WhatsApp Business API, and user verification
+    (2FA). Covers the full spectrum from simple notifications to complex IVR systems and multi-channel authentication. Critical
+    focus on compliance, rate limits, and error handling. Use when: twilio, send SMS, text message, voice call, phone verification.'
+  keywords:
+  - twilio
+  - communications
+  - build
+  - communication
+  - features
+  - sms
+  - messaging
+  - voice
+  examples: []
+- cid: Development.PaymentProcessingIntegrations
+  type: branch
+  description: Integrates and manages payment services such as PayPal and Stripe for backend applications, including checkout
+    flows, subscriptions, and API version upgrades.
+  keywords:
+  - payment
+  - processing
+  - integrations
+  - integrates
+  - manages
+  - services
+  - such
+  - paypal
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.PaymentProcessingIntegrations.ThirdPartyPaymentIntegrations
+  type: branch
+  description: This group covers integrating and managing payment processing services for backend applications. It includes
+    setting up PayPal payment workflows like express checkout, subscriptions, and refunds, as well as upgrading Stripe API
+    versions and SDKs to maintain security and compatibility with the latest features.
+  keywords:
+  - third
+  - party
+  - payment
+  - integrations
+  - processing
+  - group
+  - covers
+  - integrating
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.PaymentProcessingIntegrations.ThirdPartyPaymentIntegrations.PaypalIntegration
+  type: leaf
+  worker_id: paypal-integration
+  description: Integrate PayPal payment processing with support for express checkout, subscriptions, and refund management.
+    Use when implementing PayPal payments, processing online transactions, or building e-commerce checkout flows.
+  keywords:
+  - paypal
+  - integration
+  - integrate
+  - payment
+  - processing
+  - support
+  - express
+  - checkout
+  examples: []
+- cid: Development.PaymentProcessingIntegrations.ThirdPartyPaymentIntegrations.UpgradeStripe
+  type: leaf
+  worker_id: upgrade-stripe
+  description: Guide for upgrading Stripe API versions and SDKs
+  keywords:
+  - upgrade
+  - stripe
+  - guide
+  - upgrading
+  - api
+  - versions
+  - sdks
+  examples: []
+- cid: Development.WorkflowOrchestration
+  type: branch
+  description: Designs, implements, and tests durable distributed workflows using tools like Temporal, Conductor, and Trigger.dev,
+    plus async background job management.
+  keywords:
+  - workflow
+  - orchestration
+  - distributed
+  - designs
+  - implements
+  - tests
+  - durable
+  - workflows
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.WorkflowOrchestration.WorkflowOrchestrationManagement
+  type: branch
+  description: This group includes designing, implementing, and testing durable distributed workflows using tools like Temporal
+    and Conductor. It covers workflow vs activity separation, saga patterns, testing strategies including replay and time-skipping,
+    managing Conductor tracks, and building reliable async background jobs with Trigger.dev. This work ensures reliable execution
+    of complex backend tasks and workflows.
+  keywords:
+  - workflow
+  - orchestration
+  - management
+  - task
+  - group
+  - includes
+  - designing
+  - implementing
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.WorkflowOrchestration.WorkflowOrchestrationManagement.TriggerDev
+  type: leaf
+  worker_id: trigger-dev
+  description: 'Trigger.dev expert for background jobs, AI workflows, and reliable async execution with excellent developer
+    experience and TypeScript-first design. Use when: trigger.dev, trigger dev, background task, ai background job, long running
+    task.'
+  keywords:
+  - trigger
+  - dev
+  - expert
+  - background
+  - jobs
+  - workflows
+  - reliable
+  - async
+  examples: []
+- cid: Development.WorkflowOrchestration.WorkflowOrchestrationManagement.WorkflowOrchestrationPatterns
+  type: leaf
+  worker_id: workflow-orchestration-patterns
+  description: Design durable workflows with Temporal for distributed systems. Covers workflow vs activity separation, saga
+    patterns, state management, and determinism constraints. Use when building long-running processes, distributed transactions,
+    or microservice orchestration.
+  keywords:
+  - workflow
+  - orchestration
+  - patterns
+  - design
+  - durable
+  - workflows
+  - temporal
+  - distributed
+  examples: []
+- cid: Development.WorkflowOrchestration.WorkflowOrchestrationManagement.WorkflowPatterns
+  type: leaf
+  worker_id: workflow-patterns
+  description: Use this skill when implementing tasks according to Conductor's TDD workflow, handling phase checkpoints, managing
+    git commits for tasks, or understanding the verification protocol.
+  keywords:
+  - workflow
+  - patterns
+  - skill
+  - implementing
+  - tasks
+  - according
+  - conductor
+  - tdd
+  examples: []
+- cid: Development.DevopsInfrastructureDeployment
+  type: branch
+  description: This group includes skills for configuring infrastructure as code, monorepo build caching, and cloud deployment.
+    It covers Terraform module creation, Cloudflare Workers management with Wrangler, and deployment workflows for Vercel
+    and other cloud platforms.
+  keywords:
+  - devops
+  - infrastructure
+  - deployment
+  - group
+  - includes
+  - skills
+  - configuring
+  - code
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.DevopsInfrastructureDeployment.NxWorkspacePatterns
+  type: leaf
+  worker_id: nx-workspace-patterns
+  description: Configure and optimize Nx monorepo workspaces. Use when setting up Nx, configuring project boundaries, optimizing
+    build caching, or implementing affected commands.
+  keywords:
+  - workspace
+  - patterns
+  - configure
+  - optimize
+  - monorepo
+  - workspaces
+  - setting
+  - configuring
+  examples: []
+- cid: Development.DevopsInfrastructureDeployment.TerraformModuleLibrary
+  type: leaf
+  worker_id: terraform-module-library
+  description: Build reusable Terraform modules for AWS, Azure, and GCP infrastructure following infrastructure-as-code best
+    practices. Use when creating infrastructure modules, standardizing cloud provisioning, or implementing reusable IaC components.
+  keywords:
+  - terraform
+  - module
+  - library
+  - build
+  - reusable
+  - modules
+  - aws
+  - azure
+  examples: []
+- cid: Development.DevopsInfrastructureDeployment.Turborepo
+  type: leaf
+  worker_id: turborepo
+  description: '|'
+  keywords:
+  - turborepo
+  examples: []
+- cid: Development.DevopsInfrastructureDeployment.TurborepoCaching
+  type: leaf
+  worker_id: turborepo-caching
+  description: Configure Turborepo for efficient monorepo builds with local and remote caching. Use when setting up Turborepo,
+    optimizing build pipelines, or implementing distributed caching.
+  keywords:
+  - turborepo
+  - caching
+  - configure
+  - efficient
+  - monorepo
+  - builds
+  - local
+  - remote
+  examples: []
+- cid: Development.DevopsInfrastructureDeployment.UpgradingExpo
+  type: leaf
+  worker_id: upgrading-expo
+  description: Guidelines for upgrading Expo SDK versions and fixing dependency issues
+  keywords:
+  - upgrading
+  - expo
+  - guidelines
+  - sdk
+  - versions
+  - fixing
+  - dependency
+  - issues
+  examples: []
+- cid: Development.DevopsInfrastructureDeployment.UsingGitWorktrees
+  type: leaf
+  worker_id: using-git-worktrees
+  description: Use when starting feature work that needs isolation from current workspace or before executing implementation
+    plans - creates isolated git worktrees with smart directory selection and safety verification
+  keywords:
+  - git
+  - worktrees
+  - starting
+  - feature
+  - work
+  - needs
+  - isolation
+  - current
+  examples: []
+- cid: Development.DevopsInfrastructureDeployment.Wrangler
+  type: leaf
+  worker_id: wrangler
+  description: Cloudflare Workers CLI for deploying, developing, and managing Workers, KV, R2, D1, Vectorize, Hyperdrive,
+    Workers AI, Containers, Queues, Workflows, Pipelines, and Secrets Store. Load before running wrangler commands to ensure
+    correct syntax and best practices.
+  keywords:
+  - wrangler
+  - cloudflare
+  - workers
+  - cli
+  - deploying
+  - developing
+  - managing
+  - vectorize
+  examples: []
+- cid: Development.DevopsInfrastructureDeployment.TrackManagement
+  type: leaf
+  worker_id: track-management
+  description: Use this skill when creating, managing, or working with Conductor tracks - the logical work units for features,
+    bugs, and refactors. Applies to spec.md, plan.md, and track lifecycle operations.
+  keywords:
+  - track
+  - management
+  - skill
+  - creating
+  - managing
+  - working
+  - conductor
+  - tracks
+  examples: []
+- cid: Development.NextjsSpecializedDevelopment
+  type: branch
+  description: This group includes all skills focused on building and optimizing Next.js applications, including App Router
+    patterns, best practices, authentication integrations, and Vercel deployment workflows. It covers core routing, data fetching,
+    and production-grade hosting for Next.js projects.
+  keywords:
+  - nextjs
+  - specialized
+  - development
+  - next
+  - group
+  - includes
+  - all
+  - skills
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.NextjsSpecializedDevelopment.Nextjs
+  type: leaf
+  worker_id: nextjs
+  description: '|'
+  keywords:
+  - nextjs
+  examples: []
+- cid: Development.NextjsSpecializedDevelopment.NextjsAppRouterPatterns
+  type: leaf
+  worker_id: nextjs-app-router-patterns
+  description: Master Next.js 14+ App Router with Server Components, streaming, parallel routes, and advanced data fetching.
+    Use when building Next.js applications, implementing SSR/SSG, or optimizing React Server Components.
+  keywords:
+  - nextjs
+  - app
+  - router
+  - patterns
+  - master
+  - next
+  - server
+  - components
+  examples: []
+- cid: Development.NextjsSpecializedDevelopment.NextjsBestPractices
+  type: leaf
+  worker_id: nextjs-best-practices
+  description: Next.js App Router principles. Server Components, data fetching, routing patterns.
+  keywords:
+  - nextjs
+  - best
+  - practices
+  - next
+  - app
+  - router
+  - principles
+  - server
+  examples: []
+- cid: Development.NextjsSpecializedDevelopment.NextjsSupabaseAuth
+  type: leaf
+  worker_id: nextjs-supabase-auth
+  description: 'Expert integration of Supabase Auth with Next.js App Router Use when: supabase auth next, authentication next.js,
+    login supabase, auth middleware, protected route.'
+  keywords:
+  - nextjs
+  - supabase
+  - auth
+  - expert
+  - integration
+  - next
+  - app
+  - router
+  examples: []
+- cid: Development.NextjsSpecializedDevelopment.TanstackQuery
+  type: leaf
+  worker_id: tanstack-query
+  description: '|'
+  keywords:
+  - tanstack
+  - query
+  examples: []
+- cid: Development.NextjsSpecializedDevelopment.VercelDeployment
+  type: leaf
+  worker_id: vercel-deployment
+  description: 'Expert knowledge for deploying to Vercel with Next.js Use when: vercel, deploy, deployment, hosting, production.'
+  keywords:
+  - vercel
+  - deployment
+  - expert
+  - knowledge
+  - deploying
+  - next
+  - deploy
+  - hosting
+  examples: []
+- cid: Development.NextjsSpecializedDevelopment.VercelReactBestPractices
+  type: leaf
+  worker_id: vercel-react-best-practices
+  description: React and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when
+    writing, reviewing, or refactoring React/Next.js code to ensure optimal performance patterns. Triggers on tasks involving
+    React components, Next.js pages, data fetching, bundle optimization, or performance improvements.
+  keywords:
+  - vercel
+  - react
+  - best
+  - practices
+  - next
+  - performance
+  - optimization
+  - guidelines
+  examples: []
+- cid: Development.NextjsSpecializedDevelopment.ZustandStateManagement
+  type: leaf
+  worker_id: zustand-state-management
+  description: '|'
+  keywords:
+  - zustand
+  - state
+  - management
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment
+  type: branch
+  description: This group covers skills for building applications with Nuxt and Vue, including module creation, UI component
+    libraries, content management, and auth integrations. It includes framework-specific composables, TypeScript best practices,
+    and NuxtHub database and storage integration.
+  keywords:
+  - nuxt
+  - vue
+  - framework
+  - development
+  - group
+  - covers
+  - skills
+  - building
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.NuxtVueFrameworkDevelopment.Nuxt
+  type: leaf
+  worker_id: nuxt
+  description: Use when working on Nuxt 4+ projects - provides server routes, file-based routing, middleware patterns, Nuxt-specific
+    composables, and configuration with latest docs. Covers h3 v1 helpers (validation, WebSocket, SSE) and nitropack v2 patterns.
+  keywords:
+  - nuxt
+  - working
+  - projects
+  - provides
+  - server
+  - routes
+  - file
+  - based
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment.NuxtBetterAuth
+  type: leaf
+  worker_id: nuxt-better-auth
+  description: Use when implementing auth in Nuxt apps with @onmax/nuxt-better-auth - provides useUserSession composable,
+    server auth helpers, route protection, and Better Auth plugins integration.
+  keywords:
+  - nuxt
+  - better
+  - auth
+  - implementing
+  - apps
+  - onmax
+  - provides
+  - useusersession
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment.NuxtContent
+  type: leaf
+  worker_id: nuxt-content
+  description: Use when working with Nuxt Content v3 - provides collections (local/remote/API sources), queryCollection API,
+    MDC rendering, database configuration, NuxtStudio integration, hooks, i18n patterns, and LLMs integration
+  keywords:
+  - nuxt
+  - content
+  - working
+  - provides
+  - collections
+  - local
+  - remote
+  - api
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment.NuxtModules
+  type: leaf
+  worker_id: nuxt-modules
+  description: 'Use when creating Nuxt modules: (1) Published npm modules (@nuxtjs/, nuxt-), (2) Local project modules (modules/
+    directory), (3) Runtime extensions (components, composables, plugins), (4) Server extensions (API routes, middleware),
+    (5) Releasing/publishing modules to npm, (6) Setting up CI/CD workflows for modules. Provides defineNuxtModule patterns,
+    Kit utilities, hooks, E2E testing, and release automation.'
+  keywords:
+  - nuxt
+  - modules
+  - creating
+  - published
+  - npm
+  - nuxtjs
+  - local
+  - project
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment.NuxtUi
+  type: leaf
+  worker_id: nuxt-ui
+  description: Use when building styled UI with @nuxt/ui v4 components (Button, Modal, Form, Table, etc.) - provides ready-to-use
+    components with Tailwind Variants theming. Use vue skill for raw component patterns, reka-ui for headless primitives.
+  keywords:
+  - nuxt
+  - building
+  - styled
+  - components
+  - button
+  - modal
+  - form
+  - table
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment.Nuxthub
+  type: leaf
+  worker_id: nuxthub
+  description: Use when building NuxtHub v0.10.4 applications - provides database (Drizzle ORM with sqlite/postgresql/mysql),
+    KV storage, blob storage, and cache APIs. Covers configuration, schema definition, migrations, multi-cloud deployment
+    (Cloudflare, Vercel), and the new hub:db, hub:kv, hub:blob virtual module imports.
+  keywords:
+  - nuxthub
+  - building
+  - applications
+  - provides
+  - database
+  - drizzle
+  - orm
+  - sqlite
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment.Vue
+  type: leaf
+  worker_id: vue
+  description: Use when editing .vue files, creating Vue 3 components, writing composables, or testing Vue code - provides
+    Composition API patterns, props/emits best practices, VueUse integration, and reactive destructuring guidance
+  keywords:
+  - vue
+  - editing
+  - files
+  - creating
+  - components
+  - writing
+  - composables
+  - testing
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment.VueBestPractices
+  type: leaf
+  worker_id: vue-best-practices
+  description: Vue 3 and Vue.js best practices for TypeScript, vue-tsc, and Volar. This skill should be used when writing,
+    reviewing, or refactoring Vue components to ensure correct typing patterns. Triggers on tasks involving Vue components,
+    props extraction, wrapper components, template type checking, or Volar configuration.
+  keywords:
+  - vue
+  - best
+  - practices
+  - typescript
+  - tsc
+  - volar
+  - skill
+  - should
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment.Vueuse
+  type: leaf
+  worker_id: vueuse
+  description: Use when working with VueUse composables - provides reactive utilities for state, browser APIs, sensors, network,
+    animations. Check VueUse before writing custom composables - most patterns already implemented.
+  keywords:
+  - vueuse
+  - working
+  - composables
+  - provides
+  - reactive
+  - utilities
+  - state
+  - browser
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment.Tinacms
+  type: leaf
+  worker_id: tinacms
+  description: '|'
+  keywords:
+  - tinacms
+  examples: []
+- cid: Development.NuxtVueFrameworkDevelopment.Tiptap
+  type: leaf
+  worker_id: tiptap
+  description: '|'
+  keywords:
+  - tiptap
+  examples: []
+- cid: Development.AccessibilityUiRefactoring
+  type: branch
+  description: Focuses on WCAG accessibility audits, UI code quality improvements, and SwiftUI view refactoring for consistent,
+    modern web and native UIs.
+  keywords:
+  - accessibility
+  - refactoring
+  - focuses
+  - wcag
+  - audits
+  - code
+  - quality
+  - improvements
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.AccessibilityUiRefactoring.AccessibilityAndUiRefactoring
+  type: branch
+  description: Focuses on improving code quality and accessibility for web and native UI projects. Includes conducting WCAG
+    2.2 accessibility audits for web assets with automated testing, manual verification, and remediation guidance, plus refactoring
+    SwiftUI view files to enforce consistent structure and modern development practices.
+  keywords:
+  - accessibility
+  - refactoring
+  - focuses
+  - improving
+  - code
+  - quality
+  - web
+  - native
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.AccessibilityUiRefactoring.AccessibilityAndUiRefactoring.SwiftuiViewRefactor
+  type: leaf
+  worker_id: swiftui-view-refactor
+  description: Refactor and review SwiftUI view files for consistent structure, dependency injection, and Observation usage.
+    Use when asked to clean up a SwiftUI view’s layout/ordering, handle view models safely (non-optional when possible), or
+    standardize how dependencies and @Observable state are initialized and passed.
+  keywords:
+  - swiftui
+  - view
+  - refactor
+  - review
+  - files
+  - consistent
+  - structure
+  - dependency
+  examples: []
+- cid: Development.AccessibilityUiRefactoring.AccessibilityAndUiRefactoring.UseDom
+  type: leaf
+  worker_id: use-dom
+  description: Use Expo DOM components to run web code in a webview on native and as-is on web. Migrate web code to native
+    incrementally.
+  keywords:
+  - dom
+  - expo
+  - components
+  - run
+  - web
+  - code
+  - webview
+  - native
+  examples: []
+- cid: Development.AccessibilityUiRefactoring.AccessibilityAndUiRefactoring.WebComponentDesign
+  type: leaf
+  worker_id: web-component-design
+  description: Master React, Vue, and Svelte component patterns including CSS-in-JS, composition strategies, and reusable
+    component architecture. Use when building UI component libraries, designing component APIs, or implementing frontend design
+    systems.
+  keywords:
+  - web
+  - component
+  - design
+  - master
+  - react
+  - vue
+  - svelte
+  - patterns
+  examples: []
+- cid: Development.AiModelIntegration
+  type: branch
+  description: Covers tools and SDKs for integrating commercial and open AI models into web-based automation workflows, including
+    OpenAI APIs and OpenRouter TypeScript SDK.
+  keywords:
+  - model
+  - integration
+  - covers
+  - sdks
+  - integrating
+  - commercial
+  - open
+  - models
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.AiModelIntegration.AiModelIntegration
+  type: branch
+  description: Covers tools and SDKs for integrating with commercial and open AI models to build web-based automation workflows.
+    Includes native OpenAI APIs for agents, chat completions, and responses, plus the OpenRouter TypeScript SDK for accessing
+    over 300 AI models via the callModel pattern.
+  keywords:
+  - model
+  - integration
+  - covers
+  - sdks
+  - integrating
+  - commercial
+  - open
+  - models
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.AiModelIntegration.AiModelIntegration.OpenaiAgents
+  type: leaf
+  worker_id: openai-agents
+  description: '|'
+  keywords:
+  - openai
+  - agents
+  examples: []
+- cid: Development.AiModelIntegration.AiModelIntegration.OpenaiApi
+  type: leaf
+  worker_id: openai-api
+  description: '|'
+  keywords:
+  - openai
+  - api
+  examples: []
+- cid: Development.AiModelIntegration.AiModelIntegration.OpenaiResponses
+  type: leaf
+  worker_id: openai-responses
+  description: '|'
+  keywords:
+  - openai
+  - responses
+  examples: []
+- cid: Development.AiModelIntegration.AiModelIntegration.OpenrouterTypescriptSdk
+  type: leaf
+  worker_id: openrouter-typescript-sdk
+  description: Complete reference for integrating with 300+ AI models through the OpenRouter TypeScript SDK using the callModel
+    pattern
+  keywords:
+  - openrouter
+  - typescript
+  - sdk
+  - complete
+  - reference
+  - integrating
+  - '300'
+  - models
+  examples: []
+- cid: Development.ClaudeEcosystemToolAuthoring
+  type: branch
+  description: Covers creating and maintaining custom tools, plugins, and skill templates for the Claude ecosystem, including
+    plugin structure, manifests, and marketplace integration.
+  keywords:
+  - claude
+  - ecosystem
+  - authoring
+  - covers
+  - creating
+  - maintaining
+  - custom
+  - plugins
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.ClaudeEcosystemToolAuthoring.ClaudePlatformToolAuthoring
+  type: branch
+  description: Covers creating and maintaining custom tools and skills for the Claude ecosystem. Includes building and managing
+    Claude Code plugins with proper structure, manifests, and marketplace integration, plus creating standardized skill templates
+    and refining existing skill content.
+  keywords:
+  - claude
+  - platform
+  - authoring
+  - covers
+  - creating
+  - maintaining
+  - custom
+  - skills
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.ClaudeEcosystemToolAuthoring.ClaudePlatformToolAuthoring.PluginForge
+  type: leaf
+  worker_id: plugin-forge
+  description: Create and manage Claude Code plugins with proper structure, manifests, and marketplace integration. Use when
+    creating plugins for a marketplace, adding plugin components (commands, agents, hooks), bumping plugin versions, or working
+    with plugin.json/marketplace.json manifests.
+  keywords:
+  - plugin
+  - forge
+  - create
+  - manage
+  - claude
+  - code
+  - plugins
+  - proper
+  examples: []
+- cid: Development.ClaudeEcosystemToolAuthoring.ClaudePlatformToolAuthoring.TemplateSkill
+  type: leaf
+  worker_id: template-skill
+  description: Replace with description of the skill and when Claude should use it.
+  keywords:
+  - template
+  - skill
+  - replace
+  - description
+  - claude
+  - should
+  examples: []
+- cid: Development.SecurityVulnerabilityManagement
+  type: branch
+  description: Focuses on identifying, analyzing, and remediating security vulnerabilities across web assets and codebases,
+    including fuzz testing, OWASP-aligned scanning, and cryptographic validation.
+  keywords:
+  - security
+  - vulnerability
+  - management
+  - focuses
+  - identifying
+  - analyzing
+  - remediating
+  - vulnerabilities
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.SecurityVulnerabilityManagement.SecurityVulnerabilityManagement
+  type: branch
+  description: Focuses on identifying, analyzing, and validating security vulnerabilities across codebases and web assets.
+    Includes fuzz testing with OSS-Fuzz, pattern-based bug variant analysis, advanced vulnerability scanning following OWASP
+    2025 and supply chain security best practices, and cryptographic vulnerability validation via Wycheproof.
+  keywords:
+  - security
+  - vulnerability
+  - management
+  - focuses
+  - identifying
+  - analyzing
+  - validating
+  - vulnerabilities
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.SecurityVulnerabilityManagement.SecurityVulnerabilityManagement.VariantAnalysis
+  type: leaf
+  worker_id: variant-analysis
+  description: Find similar vulnerabilities and bugs across codebases using pattern-based analysis. Use when hunting bug variants,
+    building CodeQL/Semgrep queries, analyzing security vulnerabilities, or performing systematic code audits after finding
+    an initial issue.
+  keywords:
+  - variant
+  - analysis
+  - find
+  - similar
+  - vulnerabilities
+  - bugs
+  - across
+  - codebases
+  examples: []
+- cid: Development.SecurityVulnerabilityManagement.SecurityVulnerabilityManagement.Wycheproof
+  type: leaf
+  worker_id: wycheproof
+  description: '>'
+  keywords:
+  - wycheproof
+  examples: []
+- cid: Development.WebAutomationBotDevelopment
+  type: branch
+  description: Focuses on building targeted automation tools, chatbots, and multi-component web artifacts for messaging and
+    web platforms, including Telegram bots and frontend Claude integrations.
+  keywords:
+  - web
+  - automation
+  - bot
+  - development
+  - focuses
+  - building
+  - targeted
+  - chatbots
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.WebAutomationBotDevelopment.WebAutomationAndBotDevelopment
+  type: branch
+  description: Focuses on building targeted automation tools and chatbots for web and messaging platforms. Includes expert
+    Telegram bot development from simple automation workflows to complex AI-powered solutions, plus creating elaborate multi-component
+    claude.ai HTML artifacts using modern frontend technologies.
+  keywords:
+  - web
+  - automation
+  - bot
+  - development
+  - focuses
+  - building
+  - targeted
+  - chatbots
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.WebAutomationBotDevelopment.WebAutomationAndBotDevelopment.TelegramBotBuilder
+  type: leaf
+  worker_id: telegram-bot-builder
+  description: 'Expert in building Telegram bots that solve real problems - from simple automation to complex AI-powered bots.
+    Covers bot architecture, the Telegram Bot API, user experience, monetization strategies, and scaling bots to thousands
+    of users. Use when: telegram bot, bot api, telegram automation, chat bot telegram, tg bot.'
+  keywords:
+  - telegram
+  - bot
+  - builder
+  - expert
+  - building
+  - bots
+  - solve
+  - real
+  examples: []
+- cid: Development.WebAutomationBotDevelopment.WebAutomationAndBotDevelopment.OauthIntegrations
+  type: leaf
+  worker_id: oauth-integrations
+  description: '|'
+  keywords:
+  - oauth
+  - integrations
+  examples: []
+- cid: Development.WebAutomationBotDevelopment.WebAutomationAndBotDevelopment.WordpressPluginCore
+  type: leaf
+  worker_id: wordpress-plugin-core
+  description: '|'
+  keywords:
+  - wordpress
+  - plugin
+  - core
+  examples: []
+- cid: Development.WebAutomationBotDevelopment.WebAutomationAndBotDevelopment.ViralGeneratorBuilder
+  type: leaf
+  worker_id: viral-generator-builder
+  description: 'Expert in building shareable generator tools that go viral - name generators, quiz makers, avatar creators,
+    personality tests, and calculator tools. Covers the psychology of sharing, viral mechanics, and building tools people
+    can''t resist sharing with friends. Use when: generator tool, quiz maker, name generator, avatar creator, viral tool.'
+  keywords:
+  - viral
+  - generator
+  - builder
+  - expert
+  - building
+  - shareable
+  - name
+  - generators
+  examples: []
+- cid: Development.WebAutomationBotDevelopment.WebAutomationAndBotDevelopment.YoutubeClipper
+  type: leaf
+  worker_id: youtube-clipper
+  description: '>'
+  keywords:
+  - youtube
+  - clipper
+  examples: []
+- cid: Development.TailwindUiWebDesign
+  type: branch
+  description: This group covers all skills related to styling web applications with Tailwind CSS, including utility-first
+    patterns, responsive design, and scalable design system creation. It includes component library development, accessibility
+    audits, and web performance optimization best practices.
+  keywords:
+  - tailwind
+  - web
+  - design
+  - css
+  - group
+  - covers
+  - all
+  - skills
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.TailwindUiWebDesign.TailwindCssPatterns
+  type: leaf
+  worker_id: tailwind-css-patterns
+  description: Comprehensive Tailwind CSS utility-first styling patterns including responsive design, layout utilities, flexbox,
+    grid, spacing, typography, colors, and modern CSS best practices. Use when styling React/Vue/Svelte components, building
+    responsive layouts, implementing design systems, or optimizing CSS workflow.
+  keywords:
+  - tailwind
+  - css
+  - patterns
+  - comprehensive
+  - utility
+  - first
+  - styling
+  - including
+  examples: []
+- cid: Development.TailwindUiWebDesign.TailwindDesignSystem
+  type: leaf
+  worker_id: tailwind-design-system
+  description: Build scalable design systems with Tailwind CSS, design tokens, component libraries, and responsive patterns.
+    Use when creating component libraries, implementing design systems, or standardizing UI patterns.
+  keywords:
+  - tailwind
+  - design
+  - system
+  - build
+  - scalable
+  - systems
+  - css
+  - tokens
+  examples: []
+- cid: Development.TailwindUiWebDesign.TailwindPatterns
+  type: leaf
+  worker_id: tailwind-patterns
+  description: '|'
+  keywords:
+  - tailwind
+  - patterns
+  examples: []
+- cid: Development.TailwindUiWebDesign.TailwindV4Shadcn
+  type: leaf
+  worker_id: tailwind-v4-shadcn
+  description: '|'
+  keywords:
+  - tailwind
+  - shadcn
+  examples: []
+- cid: Development.TailwindUiWebDesign.WebDesignGuidelines
+  type: leaf
+  worker_id: web-design-guidelines
+  description: Review UI code for Web Interface Guidelines compliance. Use when asked to "review my UI", "check accessibility",
+    "audit design", "review UX", or "check my site against best practices".
+  keywords:
+  - web
+  - design
+  - guidelines
+  - review
+  - code
+  - interface
+  - compliance
+  - asked
+  examples: []
+- cid: Development.TailwindUiWebDesign.WebPerf
+  type: leaf
+  worker_id: web-perf
+  description: Analyzes web performance using Chrome DevTools MCP. Measures Core Web Vitals (FCP, LCP, TBT, CLS, Speed Index),
+    identifies render-blocking resources, network dependency chains, layout shifts, caching issues, and accessibility gaps.
+    Use when asked to audit, profile, debug, or optimize page load performance, Lighthouse scores, or site speed.
+  keywords:
+  - web
+  - perf
+  - analyzes
+  - performance
+  - chrome
+  - devtools
+  - mcp
+  - measures
+  examples: []
+- cid: Development.TailwindUiWebDesign.WebArtifactsBuilder
+  type: leaf
+  worker_id: web-artifacts-builder
+  description: Suite of tools for creating elaborate, multi-component claude.ai HTML artifacts using modern frontend web technologies
+    (React, Tailwind CSS, shadcn/ui). Use for complex artifacts requiring state management, routing, or shadcn/ui components
+    - not for simple single-file HTML/JSX artifacts.
+  keywords:
+  - web
+  - artifacts
+  - builder
+  - suite
+  - creating
+  - elaborate
+  - multi
+  - component
+  examples: []
+- cid: Development.TestingQualityAssurance
+  type: branch
+  description: This group covers all skills related to writing, running, and fixing tests across development workflows. It
+    includes TDD practices, mocking strategies, unit and integration testing with tools like Jest and Playwright, systematic
+    debugging, and test fixing. It also includes web3 smart contract testing with Hardhat and Foundry.
+  keywords:
+  - testing
+  - quality
+  - assurance
+  - group
+  - covers
+  - all
+  - skills
+  - related
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.TestingQualityAssurance.PlaywrightLocal
+  type: leaf
+  worker_id: playwright-local
+  description: '|'
+  keywords:
+  - playwright
+  - local
+  examples: []
+- cid: Development.TestingQualityAssurance.SystematicDebugging
+  type: leaf
+  worker_id: systematic-debugging
+  description: Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes
+  keywords:
+  - systematic
+  - debugging
+  - encountering
+  - any
+  - bug
+  - test
+  - failure
+  - unexpected
+  examples: []
+- cid: Development.TestingQualityAssurance.TestDrivenDevelopment
+  type: leaf
+  worker_id: test-driven-development
+  description: Use when implementing any feature or bugfix, before writing implementation code
+  keywords:
+  - test
+  - driven
+  - development
+  - implementing
+  - any
+  - feature
+  - bugfix
+  - before
+  examples: []
+- cid: Development.TestingQualityAssurance.TestFixing
+  type: leaf
+  worker_id: test-fixing
+  description: Run tests and systematically fix all failing tests using smart error grouping. Use when user asks to fix failing
+    tests, mentions test failures, runs test suite and failures occur, or requests to make tests pass.
+  keywords:
+  - test
+  - fixing
+  - run
+  - tests
+  - systematically
+  - fix
+  - all
+  - failing
+  examples: []
+- cid: Development.TestingQualityAssurance.TestingPatterns
+  type: leaf
+  worker_id: testing-patterns
+  description: Jest testing patterns, factory functions, mocking strategies, and TDD workflow. Use when writing unit tests,
+    creating test factories, or following TDD red-green-refactor cycle.
+  keywords:
+  - testing
+  - patterns
+  - jest
+  - factory
+  - functions
+  - mocking
+  - strategies
+  - tdd
+  examples: []
+- cid: Development.TestingQualityAssurance.VerificationBeforeCompletion
+  type: leaf
+  worker_id: verification-before-completion
+  description: Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running
+    verification commands and confirming output before making any success claims; evidence before assertions always
+  keywords:
+  - verification
+  - before
+  - completion
+  - about
+  - claim
+  - work
+  - complete
+  - fixed
+  examples: []
+- cid: Development.TestingQualityAssurance.Web3Testing
+  type: leaf
+  worker_id: web3-testing
+  description: Test smart contracts comprehensively using Hardhat and Foundry with unit tests, integration tests, and mainnet
+    forking. Use when testing Solidity contracts, setting up blockchain test suites, or validating DeFi protocols.
+  keywords:
+  - web3
+  - testing
+  - test
+  - smart
+  - contracts
+  - comprehensively
+  - hardhat
+  - foundry
+  examples: []
+- cid: Development.TestingQualityAssurance.WebappTesting
+  type: leaf
+  worker_id: webapp-testing
+  description: Toolkit for interacting with and testing local web applications using Playwright. Supports verifying frontend
+    functionality, debugging UI behavior, capturing browser screenshots, and viewing browser logs.
+  keywords:
+  - webapp
+  - testing
+  - toolkit
+  - interacting
+  - local
+  - web
+  - applications
+  - playwright
+  examples: []
+- cid: Development.TestingQualityAssurance.TemporalPythonTesting
+  type: leaf
+  worker_id: temporal-python-testing
+  description: Test Temporal workflows with pytest, time-skipping, and mocking strategies. Covers unit testing, integration
+    testing, replay testing, and local development setup. Use when implementing Temporal workflow tests or debugging test
+    failures.
+  keywords:
+  - temporal
+  - python
+  - testing
+  - test
+  - workflows
+  - pytest
+  - time
+  - skipping
+  examples: []
+- cid: Development.TestingQualityAssurance.Ossfuzz
+  type: leaf
+  worker_id: ossfuzz
+  description: '>'
+  keywords:
+  - ossfuzz
+  examples: []
+- cid: Development.TestingQualityAssurance.TestingHandbookGenerator
+  type: leaf
+  worker_id: testing-handbook-generator
+  description: '>'
+  keywords:
+  - testing
+  - handbook
+  - generator
+  examples: []
+- cid: Development.Threejs3dWebDevelopment
+  type: branch
+  description: This group covers all skills related to building 3D web applications with Three.js, including scene setup,
+    geometry creation, lighting, animation, interaction, and post-processing. It includes performance optimization best practices,
+    shader customization, and asset loading workflows for 3D projects.
+  keywords:
+  - threejs
+  - web
+  - development
+  - three
+  - group
+  - covers
+  - all
+  - skills
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.Threejs3dWebDevelopment.ThreeBestPractices
+  type: leaf
+  worker_id: three-best-practices
+  description: Three.js performance optimization and best practices guidelines. Use when writing, reviewing, or optimizing
+    Three.js code. Triggers on tasks involving 3D scenes, WebGL/WebGPU rendering, geometries, materials, textures, lighting,
+    shaders, or TSL.
+  keywords:
+  - three
+  - best
+  - practices
+  - performance
+  - optimization
+  - guidelines
+  - writing
+  - reviewing
+  examples: []
+- cid: Development.Threejs3dWebDevelopment.ThreejsAnimation
+  type: leaf
+  worker_id: threejs-animation
+  description: Three.js animation - keyframe animation, skeletal animation, morph targets, animation mixing. Use when animating
+    objects, playing GLTF animations, creating procedural motion, or blending animations.
+  keywords:
+  - threejs
+  - animation
+  - three
+  - keyframe
+  - skeletal
+  - morph
+  - targets
+  - mixing
+  examples: []
+- cid: Development.Threejs3dWebDevelopment.ThreejsFundamentals
+  type: leaf
+  worker_id: threejs-fundamentals
+  description: Three.js scene setup, cameras, renderer, Object3D hierarchy, coordinate systems. Use when setting up 3D scenes,
+    creating cameras, configuring renderers, managing object hierarchies, or working with transforms.
+  keywords:
+  - threejs
+  - fundamentals
+  - three
+  - scene
+  - setup
+  - cameras
+  - renderer
+  - object3d
+  examples: []
+- cid: Development.Threejs3dWebDevelopment.ThreejsGeometry
+  type: leaf
+  worker_id: threejs-geometry
+  description: Three.js geometry creation - built-in shapes, BufferGeometry, custom geometry, instancing. Use when creating
+    3D shapes, working with vertices, building custom meshes, or optimizing with instanced rendering.
+  keywords:
+  - threejs
+  - geometry
+  - three
+  - creation
+  - built
+  - shapes
+  - buffergeometry
+  - custom
+  examples: []
+- cid: Development.Threejs3dWebDevelopment.ThreejsInteraction
+  type: leaf
+  worker_id: threejs-interaction
+  description: Three.js interaction - raycasting, controls, mouse/touch input, object selection. Use when handling user input,
+    implementing click detection, adding camera controls, or creating interactive 3D experiences.
+  keywords:
+  - threejs
+  - interaction
+  - three
+  - raycasting
+  - controls
+  - mouse
+  - touch
+  - input
+  examples: []
+- cid: Development.Threejs3dWebDevelopment.ThreejsLighting
+  type: leaf
+  worker_id: threejs-lighting
+  description: Three.js lighting - light types, shadows, environment lighting. Use when adding lights, configuring shadows,
+    setting up IBL, or optimizing lighting performance.
+  keywords:
+  - threejs
+  - lighting
+  - three
+  - light
+  - types
+  - shadows
+  - environment
+  - adding
+  examples: []
+- cid: Development.Threejs3dWebDevelopment.ThreejsLoaders
+  type: leaf
+  worker_id: threejs-loaders
+  description: Three.js asset loading - GLTF, textures, images, models, async patterns. Use when loading 3D models, textures,
+    HDR environments, or managing loading progress.
+  keywords:
+  - threejs
+  - loaders
+  - three
+  - asset
+  - loading
+  - gltf
+  - textures
+  - images
+  examples: []
+- cid: Development.Threejs3dWebDevelopment.ThreejsMaterials
+  type: leaf
+  worker_id: threejs-materials
+  description: Three.js materials - PBR, basic, phong, shader materials, material properties. Use when styling meshes, working
+    with textures, creating custom shaders, or optimizing material performance.
+  keywords:
+  - threejs
+  - materials
+  - three
+  - pbr
+  - basic
+  - phong
+  - shader
+  - material
+  examples: []
+- cid: Development.Threejs3dWebDevelopment.ThreejsPostprocessing
+  type: leaf
+  worker_id: threejs-postprocessing
+  description: Three.js post-processing - EffectComposer, bloom, DOF, screen effects. Use when adding visual effects, color
+    grading, blur, glow, or creating custom screen-space shaders.
+  keywords:
+  - threejs
+  - postprocessing
+  - three
+  - post
+  - processing
+  - effectcomposer
+  - bloom
+  - dof
+  examples: []
+- cid: Development.Threejs3dWebDevelopment.ThreejsShaders
+  type: leaf
+  worker_id: threejs-shaders
+  description: Three.js shaders - GLSL, ShaderMaterial, uniforms, custom effects. Use when creating custom visual effects,
+    modifying vertices, writing fragment shaders, or extending built-in materials.
+  keywords:
+  - threejs
+  - shaders
+  - three
+  - glsl
+  - shadermaterial
+  - uniforms
+  - custom
+  - effects
+  examples: []
+- cid: Development.Threejs3dWebDevelopment.ThreejsTextures
+  type: leaf
+  worker_id: threejs-textures
+  description: Three.js textures - texture types, UV mapping, environment maps, texture settings. Use when working with images,
+    UV coordinates, cubemaps, HDR environments, or texture optimization.
+  keywords:
+  - threejs
+  - textures
+  - three
+  - texture
+  - types
+  - mapping
+  - environment
+  - maps
+  examples: []
+- cid: Development.TypescriptLibraryTooling
+  type: branch
+  description: This group includes all skills focused on advanced TypeScript usage, library authoring, and dependency management.
+    It covers advanced type systems, tsconfig configuration, build tooling like tsdown, and package manager workflows with
+    uv. It also includes monorepo optimization for TypeScript projects.
+  keywords:
+  - typescript
+  - library
+  - tooling
+  - group
+  - includes
+  - all
+  - skills
+  - focused
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.TypescriptLibraryTooling.TsLibrary
+  type: leaf
+  worker_id: ts-library
+  description: Use when authoring TypeScript libraries - covers project setup, package exports, build tooling (tsdown/unbuild),
+    API design patterns, type inference tricks, testing, and release workflows. Patterns extracted from 20+ high-quality ecosystem
+    libraries.
+  keywords:
+  - library
+  - authoring
+  - typescript
+  - libraries
+  - covers
+  - project
+  - setup
+  - package
+  examples: []
+- cid: Development.TypescriptLibraryTooling.Typescript
+  type: leaf
+  worker_id: typescript
+  description: This skill should be used when the user asks to "optimize TypeScript performance", "speed up tsc compilation",
+    "configure tsconfig.json", "fix type errors", "improve async patterns", or encounters TS errors (TS2322, TS2339, "is not
+    assignable to"). Also triggers on .ts, .tsx, .d.ts file work involving type definitions, module organization, or memory
+    management. Does NOT cover TypeScript basics, framework-specific patterns, or testing.
+  keywords:
+  - typescript
+  - skill
+  - should
+  - user
+  - asks
+  - optimize
+  - performance
+  - speed
+  examples: []
+- cid: Development.TypescriptLibraryTooling.TypescriptAdvancedTypes
+  type: leaf
+  worker_id: typescript-advanced-types
+  description: Master TypeScript's advanced type system including generics, conditional types, mapped types, template literals,
+    and utility types for building type-safe applications. Use when implementing complex type logic, creating reusable type
+    utilities, or ensuring compile-time type safety in TypeScript projects.
+  keywords:
+  - typescript
+  - advanced
+  - types
+  - master
+  - type
+  - system
+  - including
+  - generics
+  examples: []
+- cid: Development.TypescriptLibraryTooling.TypescriptExpert
+  type: leaf
+  worker_id: typescript-expert
+  description: '>-'
+  keywords:
+  - typescript
+  - expert
+  examples: []
+- cid: Development.TypescriptLibraryTooling.UvPackageManager
+  type: leaf
+  worker_id: uv-package-manager
+  description: Master the uv package manager for fast Python dependency management, virtual environments, and modern Python
+    project workflows. Use when setting up Python projects, managing dependencies, or optimizing Python development workflows
+    with uv.
+  keywords:
+  - package
+  - manager
+  - master
+  - fast
+  - python
+  - dependency
+  - management
+  - virtual
+  examples: []
+- cid: Group1
+  type: branch
+  description: Specialized tools for driving customer engagement, optimizing conversion rates, and executing paid advertising
+    campaigns across major ad platforms.
+  keywords:
+  - group
+  - digital
+  - marketing
+  - conversion
+  - optimization
+  - specialized
+  - driving
+  - customer
+  examples: []
+  category: group-1
+  source_type: capability_group
+- cid: Group1.DigitalMarketingConversionTools
+  type: branch
+  description: Comprehensive tools for driving customer engagement and revenue through digital marketing and conversion rate
+    optimization. Covers optimizing post-signup onboarding, marketing pages, in-app paywalls and upsell modals, popup/modal
+    assets, and planning and executing paid advertising campaigns across major ad platforms like Google Ads, Meta, and LinkedIn.
+  keywords:
+  - digital
+  - marketing
+  - conversion
+  - optimization
+  - comprehensive
+  - driving
+  - customer
+  - engagement
+  examples: []
+  category: group-1
+  source_type: capability_group
+- cid: Group1.DigitalMarketingConversionTools.OnboardingCro
+  type: leaf
+  worker_id: onboarding-cro
+  description: When the user wants to optimize post-signup onboarding, user activation, first-run experience, or time-to-value.
+    Also use when the user mentions "onboarding flow," "activation rate," "user activation," "first-run experience," "empty
+    states," "onboarding checklist," "aha moment," or "new user experience." For signup/registration optimization, see signup-flow-cro.
+    For ongoing email sequences, see email-sequence.
+  keywords:
+  - onboarding
+  - cro
+  - user
+  - wants
+  - optimize
+  - post
+  - signup
+  - activation
+  examples: []
+- cid: Group1.DigitalMarketingConversionTools.PageCro
+  type: leaf
+  worker_id: page-cro
+  description: When the user wants to optimize, improve, or increase conversions on any marketing page — including homepage,
+    landing pages, pricing pages, feature pages, or blog posts. Also use when the user says "CRO," "conversion rate optimization,"
+    "this page isn't converting," "improve conversions," or "why isn't this page working." For signup/registration flows,
+    see signup-flow-cro. For post-signup activation, see onboarding-cro. For forms outside of signup, see form-cro. For popups/modals,
+    see popup-cro.
+  keywords:
+  - page
+  - cro
+  - user
+  - wants
+  - optimize
+  - improve
+  - increase
+  - conversions
+  examples: []
+- cid: Group1.DigitalMarketingConversionTools.PaidAds
+  type: leaf
+  worker_id: paid-ads
+  description: When the user wants help with paid advertising campaigns on Google Ads, Meta (Facebook/Instagram), LinkedIn,
+    Twitter/X, or other ad platforms. Also use when the user mentions 'PPC,' 'paid media,' 'ad copy,' 'ad creative,' 'ROAS,'
+    'CPA,' 'ad campaign,' 'retargeting,' or 'audience targeting.' This skill covers campaign strategy, ad creation, audience
+    targeting, and optimization.
+  keywords:
+  - paid
+  - ads
+  - user
+  - wants
+  - help
+  - advertising
+  - campaigns
+  - google
+  examples: []
+- cid: Group1.DigitalMarketingConversionTools.PaywallUpgradeCro
+  type: leaf
+  worker_id: paywall-upgrade-cro
+  description: When the user wants to create or optimize in-app paywalls, upgrade screens, upsell modals, or feature gates.
+    Also use when the user mentions "paywall," "upgrade screen," "upgrade modal," "upsell," "feature gate," "convert free
+    to paid," "freemium conversion," "trial expiration screen," "limit reached screen," "plan upgrade prompt," or "in-app
+    pricing." Distinct from public pricing pages (see page-cro) — this skill focuses on in-product upgrade moments where the
+    user has already experienced value.
+  keywords:
+  - paywall
+  - upgrade
+  - cro
+  - user
+  - wants
+  - create
+  - optimize
+  - app
+  examples: []
+- cid: Group1.DigitalMarketingConversionTools.PopupCro
+  type: leaf
+  worker_id: popup-cro
+  description: When the user wants to create or optimize popups, modals, overlays, slide-ins, or banners for conversion purposes.
+    Also use when the user mentions "exit intent," "popup conversions," "modal optimization," "lead capture popup," "email
+    popup," "announcement banner," or "overlay." For forms outside of popups, see form-cro. For general page conversion optimization,
+    see page-cro.
+  keywords:
+  - popup
+  - cro
+  - user
+  - wants
+  - create
+  - optimize
+  - popups
+  - modals
+  examples: []
+- cid: Group1.DigitalMarketingConversionTools.PciCompliance
+  type: leaf
+  worker_id: pci-compliance
+  description: Implement PCI DSS compliance requirements for secure handling of payment card data and payment systems. Use
+    when securing payment processing, achieving PCI compliance, or implementing payment card security measures.
+  keywords:
+  - pci
+  - compliance
+  - implement
+  - dss
+  - requirements
+  - secure
+  - handling
+  - payment
+  examples: []
+- cid: Group2
+  type: branch
+  description: Tools for human resources operations, workforce planning, and creating compliant HR documentation like employment
+    contracts and offer letters.
+  keywords:
+  - group
+  - workforce
+  - management
+  - human
+  - resources
+  - operations
+  - planning
+  - creating
+  examples: []
+  category: group-2
+  source_type: capability_group
+- cid: Group2.HrWorkforceManagementTools
+  type: branch
+  description: Specialized tools for human resources operations and workforce planning within business environments. Includes
+    drafting legally compliant employment contracts, offer letters, and HR policy documents, as well as analyzing team structure,
+    hiring needs, compensation planning, and org chart design to support effective workforce organization.
+  keywords:
+  - workforce
+  - management
+  - specialized
+  - human
+  - resources
+  - operations
+  - planning
+  - within
+  examples: []
+  category: group-2
+  source_type: capability_group
+- cid: Group2.HrWorkforceManagementTools.EmploymentContract
+  type: leaf
+  worker_id: employment-contract-templates
+  description: Create employment contracts, offer letters, and HR policy documents following legal best practices. Use when
+    drafting employment agreements, creating HR policies, or standardizing employment documentation.
+  keywords:
+  - employment
+  - contract
+  - templates
+  - create
+  - contracts
+  - offer
+  - letters
+  - policy
+  examples: []
+- cid: Group2.HrWorkforceManagementTools.TeamCompositionAnalysis
+  type: leaf
+  worker_id: team-composition-analysis
+  description: This skill should be used when the user asks to "plan team structure", "determine hiring needs", "design org
+    chart", "calculate compensation", "plan equity allocation", or requests organizational design and headcount planning for
+    a startup.
+  keywords:
+  - team
+  - composition
+  - analysis
+  - skill
+  - should
+  - user
+  - asks
+  - plan
+  examples: []
+- cid: Group3
+  type: branch
+  description: Complete design resources for creating cohesive professional digital products, including foundational design
+    principles and pre-built UI assets.
+  keywords:
+  - group
+  - visual
+  - design
+  - complete
+  - resources
+  - creating
+  - cohesive
+  - professional
+  examples: []
+  category: group-3
+  source_type: capability_group
+- cid: Group3.UiVisualDesignTools
+  type: branch
+  description: Complete design resources for creating cohesive, professional digital products. Covers foundational visual
+    design principles like typography, color theory, spacing systems, and iconography, as well as advanced UI/UX design intelligence
+    tools with pre-built styles, color palettes, font pairings, and framework integrations.
+  keywords:
+  - visual
+  - design
+  - complete
+  - resources
+  - creating
+  - cohesive
+  - professional
+  - digital
+  examples: []
+  category: group-3
+  source_type: capability_group
+- cid: Group3.UiVisualDesignTools.UiUxProMax
+  type: leaf
+  worker_id: ui-ux-pro-max
+  description: 'UI/UX design intelligence. 50 styles, 21 palettes, 50 font pairings, 20 charts, 9 stacks (React, Next.js,
+    Vue, Svelte, SwiftUI, React Native, Flutter, Tailwind, shadcn/ui). Actions: plan, build, create, design, implement, review,
+    fix, improve, optimize, enhance, refactor, check UI/UX code. Projects: website, landing page, dashboard, admin panel,
+    e-commerce, SaaS, portfolio, blog, mobile app, .html, .tsx, .vue, .svelte. Elements: button, modal, navbar, sidebar, card,
+    table, form, chart. Styles: glassmorphism, claymorphism, minimalism, brutalism, neumorphism, bento grid, dark mode, responsive,
+    skeuomorphism, flat design. Topics: color palette, accessibility, animation, layout, typography, font pairing, spacing,
+    hover, shadow, gradient. Integrations: shadcn/ui MCP for component search and examples.'
+  keywords:
+  - pro
+  - max
+  - design
+  - intelligence
+  - styles
+  - palettes
+  - font
+  - pairings
+  examples: []
+- cid: Group3.UiVisualDesignTools.VisualDesignFoundations
+  type: leaf
+  worker_id: visual-design-foundations
+  description: Apply typography, color theory, spacing systems, and iconography principles to create cohesive visual designs.
+    Use when establishing design tokens, building style guides, or improving visual hierarchy and consistency.
+  keywords:
+  - visual
+  - design
+  - foundations
+  - apply
+  - typography
+  - color
+  - theory
+  - spacing
+  examples: []
+- cid: Group3.UiVisualDesignTools.UnityEcsPatterns
+  type: leaf
+  worker_id: unity-ecs-patterns
+  description: Master Unity ECS (Entity Component System) with DOTS, Jobs, and Burst for high-performance game development.
+    Use when building data-oriented games, optimizing performance, or working with large entity counts.
+  keywords:
+  - unity
+  - ecs
+  - patterns
+  - master
+  - entity
+  - component
+  - system
+  - dots
+  examples: []
+- cid: Group3.UiVisualDesignTools.WcagAuditPatterns
+  type: leaf
+  worker_id: wcag-audit-patterns
+  description: Conduct WCAG 2.2 accessibility audits with automated testing, manual verification, and remediation guidance.
+    Use when auditing websites for accessibility, fixing WCAG violations, or implementing accessible design patterns.
+  keywords:
+  - wcag
+  - audit
+  - patterns
+  - conduct
+  - accessibility
+  - audits
+  - automated
+  - testing
+  examples: []
+- cid: Group4
+  type: branch
+  description: Tools for building, securing, and auditing web3 and blockchain-based applications and smart contracts.
+  keywords:
+  - group
+  - web3
+  - blockchain
+  - development
+  - building
+  - securing
+  - auditing
+  - based
+  examples: []
+  category: group-4
+  source_type: capability_group
+- cid: Group4.Web3BlockchainSpecializedTools
+  type: branch
+  description: Tools for building and securing web3 and blockchain-based applications and smart contracts. Includes implementing
+    NFT standards like ERC-721 and ERC-1155 with proper metadata and marketplace integration, analyzing smart contract codebases
+    for security gaps, auditing token compliance, and scanning TON blockchain contracts for critical vulnerabilities.
+  keywords:
+  - web3
+  - blockchain
+  - specialized
+  - development
+  - building
+  - securing
+  - based
+  - applications
+  examples: []
+  category: group-4
+  source_type: capability_group
+- cid: Group4.Web3BlockchainSpecializedTools.EntryPointAnalyzer
+  type: leaf
+  worker_id: entry-point-analyzer
+  description: Analyzes smart contract codebases to identify state-changing entry points for security auditing. Detects externally
+    callable functions that modify state, categorizes them by access level (public, admin, role-restricted, contract-only),
+    and generates structured audit reports. Excludes view/pure/read-only functions. Use when auditing smart contracts (Solidity,
+    Vyper, Solana/Rust, Move, TON, CosmWasm) or when asked to find entry points, audit flows, external functions, access control
+    patterns, or privileged operations.
+  keywords:
+  - entry
+  - point
+  - analyzer
+  - analyzes
+  - smart
+  - contract
+  - codebases
+  - identify
+  examples: []
+- cid: Group4.Web3BlockchainSpecializedTools.NftStandards
+  type: leaf
+  worker_id: nft-standards
+  description: Implement NFT standards (ERC-721, ERC-1155) with proper metadata handling, minting strategies, and marketplace
+    integration. Use when creating NFT contracts, building NFT marketplaces, or implementing digital asset systems.
+  keywords:
+  - nft
+  - standards
+  - implement
+  - erc
+  - '721'
+  - '1155'
+  - proper
+  - metadata
+  examples: []
+- cid: Group4.Web3BlockchainSpecializedTools.TokenIntegrationAnalyzer
+  type: leaf
+  worker_id: token-integration-analyzer
+  description: Comprehensive token integration and implementation analyzer based on Trail of Bits' token integration checklist.
+    Analyzes token implementations for ERC20/ERC721 conformity, checks for 20+ weird token patterns, assesses contract composition
+    and owner privileges, performs on-chain scarcity analysis, and evaluates how protocols handle non-standard tokens. Context-aware
+    for both token implementations and token integrations. (project, gitignored)
+  keywords:
+  - token
+  - integration
+  - analyzer
+  - comprehensive
+  - implementation
+  - based
+  - trail
+  - bits
+  examples: []
+- cid: Group4.Web3BlockchainSpecializedTools.TonVulnerabilityScanner
+  type: leaf
+  worker_id: ton-vulnerability-scanner
+  description: Scans TON (The Open Network) smart contracts for 3 critical vulnerabilities including integer-as-boolean misuse,
+    fake Jetton contracts, and forward TON without gas checks. Use when auditing FunC contracts. (project, gitignored)
+  keywords:
+  - ton
+  - vulnerability
+  - scanner
+  - scans
+  - open
+  - network
+  - smart
+  - contracts
+  examples: []
+- cid: Group4.Web3BlockchainSpecializedTools.ThreatMitigationMapping
+  type: leaf
+  worker_id: threat-mitigation-mapping
+  description: Map identified threats to appropriate security controls and mitigations. Use when prioritizing security investments,
+    creating remediation plans, or validating control effectiveness.
+  keywords:
+  - threat
+  - mitigation
+  - mapping
+  - map
+  - identified
+  - threats
+  - appropriate
+  - security
+  examples: []
+- cid: Group4.Web3BlockchainSpecializedTools.VulnerabilityScanner
+  type: leaf
+  worker_id: vulnerability-scanner
+  description: Advanced vulnerability analysis principles. OWASP 2025, Supply Chain Security, attack surface mapping, risk
+    prioritization.
+  keywords:
+  - vulnerability
+  - scanner
+  - advanced
+  - analysis
+  - principles
+  - owasp
+  - '2025'
+  - supply
+  examples: []

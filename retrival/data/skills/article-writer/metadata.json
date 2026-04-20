@@ -1,0 +1,6 @@
+{
+  "name": "article-writer",
+  "displayName": "文章写作助手",
+  "description": "文章写作助手，根据选题生成高质量文章。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

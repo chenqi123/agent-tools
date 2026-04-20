@@ -1,0 +1,6 @@
+{
+  "name": "anthropics-skills-slack-gif-creator",
+  "displayName": "智能生成 GIF 图",
+  "description": "根据用户传入的图片或者描述生成GIF图",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

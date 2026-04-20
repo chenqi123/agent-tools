@@ -1,0 +1,99 @@
+tree_sketch: 'Global Tree Sketch
+
+  - Use this sketch only for global orientation across the whole tree.
+
+  - When selecting a concrete node path, prefer the current local state over globally similar nodes.
+
+  - ContentCreation: Content authoring tools including documents, images, presentations, and copywriting. | descendant_leaves=1
+  | representative_leaves=ImageGeneration
+
+  - Development: Developer tools including code generation, testing, and APIs. | descendant_leaves=1 | representative_leaves=TplSkill43590
+
+  - DomainSpecific: Vertical domain tools for healthcare, finance, research, and other specialized fields. | descendant_leaves=1
+  | representative_leaves=OpenjiuwenDeepsearch'
+nodes:
+- cid: ContentCreation
+  type: branch
+  description: Content authoring tools including documents, images, presentations, and copywriting.
+  keywords:
+  - content
+  - creation
+  - authoring
+  - including
+  - documents
+  - images
+  - presentations
+  - copywriting
+  examples: []
+  category: content-creation
+  source_type: capability_group
+- cid: ContentCreation.ImageGeneration
+  type: leaf
+  worker_id: image-generation
+  description: Use this skill when the user requests to generate, create, imagine, or visualize images including characters,
+    scenes, products, or any visual content. Supports structured prompts and reference images for guided generation.
+  keywords:
+  - image
+  - generation
+  - skill
+  - user
+  - requests
+  - generate
+  - create
+  - imagine
+  examples: []
+- cid: Development
+  type: branch
+  description: Developer tools including code generation, testing, and APIs.
+  keywords:
+  - development
+  - developer
+  - including
+  - code
+  - generation
+  - testing
+  - apis
+  examples: []
+  category: development
+  source_type: capability_group
+- cid: Development.TplSkill43590
+  type: leaf
+  worker_id: tpl-skill-43590
+  description: 'TODO: describe this skill for models and users'
+  keywords:
+  - tpl
+  - skill
+  - '43590'
+  - todo
+  - describe
+  - models
+  - users
+  examples: []
+- cid: DomainSpecific
+  type: branch
+  description: Vertical domain tools for healthcare, finance, research, and other specialized fields.
+  keywords:
+  - domain
+  - specific
+  - vertical
+  - healthcare
+  - finance
+  - research
+  - other
+  - specialized
+  examples: []
+  category: domain-specific
+  source_type: capability_group
+- cid: DomainSpecific.OpenjiuwenDeepsearch
+  type: leaf
+  worker_id: openjiuwen-deepsearch
+  description: 知识增强型深度检索与深度研究，支持查询规划、信息收集、理解反思、研究报告生成等多 Agent 协同。使用场景：金融分析研报、学术与政策研究、企业级深度搜索等复杂推理任务，可以生成Markdown、Doc和Html格式的研究报告。**每次使用该技能之前都先完整阅读一遍SKILL.md学习技能。**
+  keywords:
+  - openjiuwen
+  - deepsearch
+  - agent
+  - markdown
+  - doc
+  - html
+  - skill
+  examples: []

@@ -1,0 +1,6 @@
+{
+  "name": "xiaohongshu-search-summarizer",
+  "displayName": "小红书灵感生成",
+  "description": "动态资讯检索 + 创意生成",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

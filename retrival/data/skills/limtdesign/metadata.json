@@ -1,0 +1,6 @@
+{
+  "name": "limtdesign",
+  "displayName": "视觉提示词生成",
+  "description": "AI视觉设计提示词生成工具，用于生成高质量图像生成提示词（prompt）。支持海报设计、社交媒体封面、广告横幅、品牌视觉、产品宣传图、概念艺术等多种视觉创作场景，并自动补充构图、光影、色彩风格和设计元素描述，提高AI绘图效果。",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

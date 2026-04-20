@@ -1,0 +1,6 @@
+{
+  "name": "github-awesome-copilot-prd",
+  "displayName": "智能生成 PRD 文档",
+  "description": "写PRD文档",
+  "source": "/home/doujzc/codes/Demo/data/raw_data.json"
+}

@@ -1,0 +1,1655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skill Tree Visualization</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e4e4e4;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .header {
+            padding: 20px 40px;
+            background: rgba(0, 0, 0, 0.3);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .header h1 {
+            font-size: 24px;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        .stats {
+            display: flex;
+            gap: 30px;
+            padding: 20px 40px;
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        .stat-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #4fc3f7;
+        }
+
+        .stat-label {
+            font-size: 14px;
+            color: #888;
+            text-transform: uppercase;
+        }
+
+        .search-container {
+            padding: 15px 40px;
+            background: rgba(0, 0, 0, 0.1);
+            position: relative;
+        }
+
+        .search-wrapper {
+            position: relative;
+            max-width: 500px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 12px 40px 12px 15px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            color: #fff;
+            font-size: 14px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .search-input::placeholder {
+            color: #666;
+        }
+
+        .search-input:focus {
+            outline: none;
+            border-color: #4fc3f7;
+            box-shadow: 0 0 0 3px rgba(79, 195, 247, 0.2);
+        }
+
+        .search-clear {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 20px;
+            height: 20px;
+            border: none;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            color: #fff;
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            line-height: 1;
+        }
+
+        .search-clear:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .search-clear.visible {
+            display: flex;
+        }
+
+        .search-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        .search-count {
+            font-size: 13px;
+            color: #4fc3f7;
+            display: none;
+        }
+
+        .search-count.visible {
+            display: block;
+        }
+
+        .search-nav {
+            display: none;
+            gap: 5px;
+        }
+
+        .search-nav.visible {
+            display: flex;
+        }
+
+        .search-nav button {
+            padding: 4px 10px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.05);
+            color: #fff;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .search-nav button:hover {
+            background: rgba(79, 195, 247, 0.2);
+            border-color: #4fc3f7;
+        }
+
+        .search-nav button:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .search-results {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            max-width: 500px;
+            max-height: 300px;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-top: none;
+            border-radius: 0 0 8px 8px;
+            display: none;
+            z-index: 100;
+        }
+
+        .search-results.visible {
+            display: block;
+        }
+
+        .search-result-item {
+            padding: 10px 15px;
+            cursor: pointer;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            transition: background 0.15s;
+        }
+
+        .search-result-item:last-child {
+            border-bottom: none;
+        }
+
+        .search-result-item:hover,
+        .search-result-item.active {
+            background: rgba(79, 195, 247, 0.2);
+        }
+
+        .search-result-name {
+            font-weight: 500;
+            color: #fff;
+            margin-bottom: 2px;
+        }
+
+        .search-result-path {
+            font-size: 11px;
+            color: #888;
+        }
+
+        .search-result-type {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            margin-left: 8px;
+            text-transform: uppercase;
+        }
+
+        .search-result-type--skill {
+            background: rgba(255, 183, 77, 0.3);
+            color: #ffb74d;
+        }
+
+        .search-result-type--category {
+            background: rgba(79, 195, 247, 0.3);
+            color: #4fc3f7;
+        }
+
+        .tree-container {
+            padding: 20px;
+            overflow: auto;
+        }
+
+        .node circle {
+            cursor: pointer;
+            stroke-width: 2px;
+            transition: stroke-width 0.2s, filter 0.2s;
+        }
+
+        .node text {
+            font-size: 12px;
+            fill: #e4e4e4;
+            transition: font-weight 0.2s;
+        }
+
+        .node--domain circle,
+        .node--category circle {
+            fill: #4fc3f7;
+            stroke: #4fc3f7;
+        }
+
+        .node--type circle {
+            fill: #81c784;
+            stroke: #81c784;
+        }
+
+        .node--skill circle {
+            fill: #ffb74d;
+            stroke: #ffb74d;
+        }
+
+        .node--category circle {
+            fill: #4fc3f7;
+            stroke: #4fc3f7;
+        }
+
+        .node--collapsed circle {
+            fill: #1a1a2e;
+        }
+
+        .node--match circle {
+            stroke: #ffd700 !important;
+            stroke-width: 4px !important;
+            filter: drop-shadow(0 0 8px rgba(255, 215, 0, 0.8));
+        }
+
+        .node--match text {
+            font-weight: 700;
+            fill: #ffd700;
+        }
+
+        .node--current circle {
+            stroke: #ff4081 !important;
+            stroke-width: 5px !important;
+            filter: drop-shadow(0 0 12px rgba(255, 64, 129, 0.9));
+        }
+
+        .node--current text {
+            font-weight: 700;
+            fill: #ff4081;
+        }
+
+        .link {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.2);
+            stroke-width: 1.5px;
+        }
+
+        .tooltip {
+            position: absolute;
+            padding: 12px 16px;
+            background: rgba(0, 0, 0, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            font-size: 13px;
+            max-width: 300px;
+            pointer-events: auto;
+            z-index: 1000;
+        }
+
+        .tooltip-title {
+            font-weight: 600;
+            margin-bottom: 5px;
+            color: #4fc3f7;
+        }
+
+        .tooltip-desc {
+            color: #aaa;
+            line-height: 1.4;
+        }
+
+        .tooltip-meta {
+            margin-top: 6px;
+            font-size: 11px;
+            color: #888;
+        }
+
+        .tooltip-link {
+            display: inline-block;
+            margin-top: 6px;
+            color: #4fc3f7;
+            text-decoration: none;
+            font-size: 12px;
+        }
+
+        .tooltip-link:hover {
+            text-decoration: underline;
+            color: #81d4fa;
+        }
+
+        .legend {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 8px;
+            font-size: 12px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
+        }
+
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .legend-dot--domain { background: #4fc3f7; }
+        .legend-dot--type { background: #81c784; }
+        .legend-dot--skill { background: #ffb74d; }
+
+        .highlight {
+            font-weight: bold;
+        }
+
+        .dimmed {
+            opacity: 0.3;
+        }
+
+        .keyboard-hint {
+            font-size: 11px;
+            color: #666;
+            margin-left: auto;
+        }
+
+        .keyboard-hint kbd {
+            display: inline-block;
+            padding: 2px 5px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            font-family: inherit;
+            margin: 0 2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Skill Tree Visualization</h1>
+    </div>
+
+    <div class="stats">
+        <div class="stat-item">
+            <span class="stat-value">75</span>
+            <span class="stat-label">Skills</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-value">31</span>
+            <span class="stat-label">Categories</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-value">4</span>
+            <span class="stat-label">Max Depth</span>
+        </div>
+    </div>
+
+    <div class="search-container">
+        <div class="search-wrapper">
+            <input type="text" class="search-input" placeholder="Search skills by name, id, or description..." id="search" autocomplete="off">
+            <button class="search-clear" id="search-clear" title="Clear search">&times;</button>
+            <div class="search-results" id="search-results"></div>
+        </div>
+        <div class="search-info">
+            <span class="search-count" id="search-count"></span>
+            <div class="search-nav" id="search-nav">
+                <button id="prev-result" title="Previous result (↑)">&#9650; Prev</button>
+                <button id="next-result" title="Next result (↓)">Next &#9660;</button>
+            </div>
+            <span class="keyboard-hint"><kbd>↑</kbd><kbd>↓</kbd> navigate <kbd>Enter</kbd> jump <kbd>Esc</kbd> close</span>
+        </div>
+    </div>
+
+    <div class="tree-container" id="tree"></div>
+
+    <div class="legend">
+        <div class="legend-item">
+            <span class="legend-dot legend-dot--domain"></span>
+            <span>Category</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-dot legend-dot--skill"></span>
+            <span>Skill</span>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip" style="display: none;"></div>
+
+    <script>
+        const treeData = {
+  "name": "Root",
+  "id": "root",
+  "description": "Skill capability tree root",
+  "type": "root",
+  "children": [
+    {
+      "name": "Automation",
+      "id": "automation",
+      "description": "Browser automation, workflows, and integrations.",
+      "type": "type",
+      "children": [
+        {
+          "name": "自驱动任务",
+          "id": "autonomous-tasks",
+          "description": "自驱动任务执行系统。AI在获得目标后可以自动规划任务路径、生成执行步骤并逐步完成任务。支持动态调整策略、记录任务历史和自动触发后续任务，使AI能够独立完成一系列连续工作流程，例如信息收集、任务执行和结果反馈。",
+          "type": "skill"
+        },
+        {
+          "name": "学习计划转执行",
+          "id": "davila7-claude-code-templates-ship-learn-next",
+          "description": "Ship-Learn-Next 行动计划，将学习内容转化为可执行的行动计划",
+          "type": "skill"
+        },
+        {
+          "name": "习惯打卡追踪器",
+          "id": "habit-flow-skill",
+          "description": "用于记录学习点、错误与纠正，从而支持持续改进。",
+          "type": "skill"
+        },
+        {
+          "name": "需求预测代理",
+          "id": "hz-proactive-agent",
+          "description": "具备需求预测能力的主动式AI代理系统。通过分析对话上下文、历史行为和用户目标，预测潜在需求并提前准备解决方案或建议。可以在用户未明确提出请求时主动提醒、提供信息或触发自动化流程，从而提升效率和用户体验。",
+          "type": "skill"
+        },
+        {
+          "name": "自然语言规划",
+          "id": "natural-language-planner",
+          "description": "自然语言任务规划工具。能够将用户用自然语言描述的目标或需求解析为结构化项目计划，包括任务拆解、步骤排序、优先级设置和时间安排。还可以进行任务进度跟踪和状态更新，使AI具备基础的项目管理能力。",
+          "type": "skill"
+        },
+        {
+          "name": "效率管理工具",
+          "id": "openclaw-skills-assistant",
+          "description": "主动式效率工具，它集中管理任务、沟通和日程安排，帮助个人和团队保持高效有序的工作状态。其主要功能包括任务创建和优先级排序、情境提醒和重复任务、收件箱分类和消息撰写、创建日历事件并解决冲突，以及自动跟进提示。应用场景包括日常计划、会议准备（议程生成和笔记记录）、任务委派跟踪以及为利益相关者自动更新状态。它与电子邮件、日历和任务平台集成，支持双向同步和跨设备无缝衔接。其核心优势在于：通过自动化节省时间，通过智能优先级排序和摘要降低认知负荷，并通过主动提醒和跟进提高可靠性。Assistant 非常适合专业人士、项目负责人以及任何寻求结构化、自动化协调的人士。",
+          "type": "skill"
+        },
+        {
+          "name": "主动任务管理",
+          "id": "proactive-tasks",
+          "description": "目标与任务管理技能。允许AI根据用户设定的长期目标自动生成任务列表，并将复杂目标拆解为多个可执行步骤，同时跟踪任务进度、更新状态并提醒用户。系统可以持续评估目标完成情况并动态调整任务计划，使AI成为主动推进项目的协作助手。",
+          "type": "skill"
+        }
+      ]
+    },
+    {
+      "name": "Text Content Generation",
+      "id": "g1-1",
+      "description": "Tools focused on creating original written content such as articles, stories, marketing copy, and general text from scratch based on themes or requirements.",
+      "type": "category",
+      "children": [
+        {
+          "name": "文本内容生成",
+          "id": "text-content-generation",
+          "description": "专注于各类书面文本的自动化或辅助创作，包括文章、故事、营销文案、新闻稿等。这些工具旨在根据主题、风格或特定要求生成连贯、高质量的文字内容，服务于从创意写作到商业文案的广泛场景。",
+          "type": "type",
+          "children": [
+            {
+              "name": "拟人化原创文章写作",
+              "id": "affaan-m-everything-claude-code-article-writing",
+              "description": "撰写听起来像真人或真实品牌的长篇内容，而非通用的 AI 输出。",
+              "type": "skill"
+            },
+            {
+              "name": "文章写作助手",
+              "id": "article-writer",
+              "description": "文章写作助手，根据选题生成高质量文章。",
+              "type": "skill"
+            },
+            {
+              "name": "营销文案撰写",
+              "id": "copywriter",
+              "description": "撰写引人入胜的UX文案、营销内容和产品信息。适用于着陆页、电子邮件、行动号召等面向用户的文本。",
+              "type": "skill"
+            },
+            {
+              "name": "通用写作工具",
+              "id": "general-writing",
+              "description": "通用型写作技能，适用于研究报告、长篇文章、分析性论文或专业文档生成。支持引用资料、构建逻辑结构、分章节组织内容，并在关键论点处结合参考资料进行论证，适合学术写作、行业报告或深度内容创作。",
+              "type": "skill"
+            },
+            {
+              "name": "营销工具合集",
+              "id": "marketingskills",
+              "description": "一套专注于营销任务的Skills合集。包括copywriting、marketing-ideas、pricing-strategy等skills。专为提升转化率优化、文案撰写、SEO、数据分析及增长工程能力的技术型营销人员和创业者而打造。",
+              "type": "skill"
+            },
+            {
+              "name": "新闻写作工具",
+              "id": "news-writing",
+              "description": "新闻写作完整工作流工具，可从素材收集、信息整理到最终新闻稿生成。支持生成新闻快讯、企业新闻稿、活动报道和深度报道，同时提供标题优化、导语重写、事实核查、结构优化以及发布前排版校对功能，适合媒体编辑或企业内容团队使用。",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Text Content Generation",
+      "id": "g1-2",
+      "description": "Tools focused on creating original written content such as articles, stories, marketing copy, and general text from scratch based on themes or requirements.",
+      "type": "category",
+      "children": [
+        {
+          "name": "专业与垂直领域内容",
+          "id": "specialized-niche-content",
+          "description": "针对特定垂直领域或高度专业化内容需求的创作工具，如儿童故事、抒情寓言、产品说明文档、科研PPT等。这些工具深度结合了领域知识、特定格式或受众需求，提供定制化的内容解决方案。",
+          "type": "type",
+          "children": [
+            {
+              "name": "儿童故事生成",
+              "id": "children-storyteller",
+              "description": "儿童故事连载生成。该技能是一个个性化的儿童故事陪读助手，主要用于为孩子生成量身定制的连载故事。它能够根据孩子性别、年龄和爱好，将自创作或把经典名著自适应地改编为难度与篇幅适宜的内容。此外，该技能会自动记录已讲过的故事，并能在阅读过程中与孩子探讨故事内容与问题，提供互动式的陪伴体验。",
+              "type": "skill"
+            },
+            {
+              "name": "抒情寓言创作",
+              "id": "lyrical-fable",
+              "description": "创作文学性较强的短篇抒情寓言故事。通常采用第一人称叙事，通过哲学隐喻、象征和诗性语言表达思想主题。故事结构紧凑、富含思辨意味，适合用于文学创作、哲学故事、品牌叙事或文化内容创作。",
+              "type": "skill"
+            },
+            {
+              "name": "智能生成产品说明文档",
+              "id": "metabase-metabase-docs-write",
+              "description": "以Metabase 特有的对话式、清晰且以用户为中心的风格来创建、重构或扩展指南、教程、API 参考、发行说明、故障排除步骤和应用内帮助。它能够生成结构良好的标题、简洁的段落、分步说明、示例、代码块、前置元数据、标注（提示/警告）以及描述性的图像替代文本，同时保持文件格式和标记的完整性。",
+              "type": "skill"
+            },
+            {
+              "name": "智能生成科研类 PPT",
+              "id": "scientific-slides",
+              "description": "科研幻灯片制作工具，提供学术汇报 PPT 模板、图表嵌入、排版优化、参考文献自动生成能力",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Creative Ideation & Brainstorming",
+      "id": "g2",
+      "description": "Tools designed to stimulate new ideas, explore creative boundaries, and provide innovative frameworks at the initial stage of content creation.",
+      "type": "category",
+      "children": [
+        {
+          "name": "创意构思与头脑风暴",
+          "id": "creative-ideation-brainstorming",
+          "description": "旨在激发新想法、探索创意边界或提供创新框架的工具。这些技能通过生成平行宇宙内容、扮演创意伙伴、提供脑洞创意或进行批判性思考，帮助用户在内容创作的初始阶段突破常规，发现新颖的角度和概念。",
+          "type": "type",
+          "children": [
+            {
+              "name": "脑洞创意工厂",
+              "id": "brainhole-factory",
+              "description": "脑洞工厂：生成平行宇宙内容，包括新闻头条、荒诞后果、人生建议、图片提示词、meme金句。",
+              "type": "skill"
+            },
+            {
+              "name": "创意思想伙伴",
+              "id": "creative-thought-partner",
+              "description": "创意思想伙伴，通过批判性观察和悖论探寻揭示想法中隐藏的才华，开发原创框架。",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Visual & Multimedia Content Creation",
+      "id": "g3-1",
+      "description": "Tools for generating visual assets (images, posters, slides, diagrams) and scripting/producing dynamic multimedia content like videos, GIFs, and movie scenes.",
+      "type": "category",
+      "children": [
+        {
+          "name": "视觉内容创作",
+          "id": "visual-content-creation",
+          "description": "涵盖图像、海报、品牌视觉、幻灯片及学术海报等视觉作品的生成与设计。这些工具通过生成提示词、提供模板或直接创作，帮助用户将概念转化为具体的视觉资产，适用于艺术创作、品牌设计、学术展示和营销材料制作。",
+          "type": "type",
+          "children": [
+            {
+              "name": "智能创作视觉作品",
+              "id": "anthropics-skills-canvas-design",
+              "description": "创作博物馆级别的视觉艺术作品",
+              "type": "skill"
+            },
+            {
+              "name": "绘制流程图",
+              "id": "axton-obsidian-visual-skills-excalidraw-diagram",
+              "description": "流程图",
+              "type": "skill"
+            },
+            {
+              "name": "海报设计创作",
+              "id": "canvas-design",
+              "description": "当用户要求创作海报、艺术作品、设计或其他静态作品时，您应该运用这项技能",
+              "type": "skill"
+            },
+            {
+              "name": "AI 艺术创作",
+              "id": "claw-art",
+              "description": "专业级 AI 艺术创作提示词生成工具，能够根据主题自动生成超细节、艺术风格明确的图像生成提示词。支持多种视觉风格（写实、概念艺术、插画、幻想、赛博朋克等），适用于数字艺术创作、游戏概念设计和视觉灵感探索。",
+              "type": "skill"
+            },
+            {
+              "name": "视觉提示词生成",
+              "id": "limtdesign",
+              "description": "AI视觉设计提示词生成工具，用于生成高质量图像生成提示词（prompt）。支持海报设计、社交媒体封面、广告横幅、品牌视觉、产品宣传图、概念艺术等多种视觉创作场景，并自动补充构图、光影、色彩风格和设计元素描述，提高AI绘图效果。",
+              "type": "skill"
+            },
+            {
+              "name": "品牌视觉生成",
+              "id": "opengfx",
+              "description": "自动生成品牌视觉系统的工具，可根据品牌名称和风格描述生成完整的 Logo 设计方案。输出内容包括图标设计、文字标志（logotype）、组合标志以及可用于生产的 SVG 矢量文件，适用于品牌视觉识别系统（VI）设计。",
+              "type": "skill"
+            },
+            {
+              "name": "生成 PPT 格式学术海报",
+              "id": "pptx-posters",
+              "description": "PPT 格式学术海报制作工具，提供可视化海报模板、拖拽式排版、科研图表适配与快速生成能力",
+              "type": "skill"
+            },
+            {
+              "name": "制作网页版幻灯片",
+              "id": "slidevjs-slidev-slidev",
+              "description": "面向开发人员的演示幻灯片，基于 Vite、Vue 和 Markdown 构建的网页版幻灯片制作工具。",
+              "type": "skill"
+            },
+            {
+              "name": "小艺文生图",
+              "id": "xiaoyi-image-gen",
+              "description": "小艺文生图Skill，集成从文本到图像的生成能力。用于处理 AI 绘图、文字转图片及按需创作图片的任务。",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Visual & Multimedia Content Creation",
+      "id": "g3-2",
+      "description": "Tools for generating visual assets (images, posters, slides, diagrams) and scripting/producing dynamic multimedia content like videos, GIFs, and movie scenes.",
+      "type": "category",
+      "children": [
+        {
+          "name": "多媒体脚本与制作",
+          "id": "multimedia-scripting-production",
+          "description": "专注于视频、短剧、电影场景、GIF等动态或叙事性多媒体内容的策划与脚本生成。这些工具协助用户完成从故事构思、分镜设计到生成具体制作提示的完整流程，服务于短视频、影视制作及动态内容创作。",
+          "type": "type",
+          "children": [
+            {
+              "name": "短剧提示工厂",
+              "id": "ai-drama-prompt-factory",
+              "description": "AI短剧制作流水线工具，可将小说或创意自动转化为完整的短剧制作提示词。流程包括故事策划、角色设定、场景设计、分镜脚本、图像提示词、视频生成提示词以及音频提示词，最终输出结构化 prompt 包，用于AI短视频或AI影视制作。",
+              "type": "skill"
+            },
+            {
+              "name": "智能生成 GIF 图",
+              "id": "anthropics-skills-slack-gif-creator",
+              "description": "根据用户传入的图片或者描述生成GIF图",
+              "type": "skill"
+            },
+            {
+              "name": "电影场景设计",
+              "id": "movie-producer-scene",
+              "description": "电影级场景设计和镜头规划工具。以电影制作人的视角生成场景提示，包括镜头语言、摄影机运动、光线设计、环境氛围、音乐和声音设计等。适用于影视创作、短视频制作或AI视频生成提示设计。",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Writing Enhancement & Style Refinement",
+      "id": "g4",
+      "description": "Tools focused on improving existing text quality, naturalness, personalizing style, and providing inspiration rather than generating original content from scratch.",
+      "type": "category",
+      "children": [
+        {
+          "name": "写作增强与风格化",
+          "id": "writing-enhancement-style",
+          "description": "专注于提升文本质量、自然度、风格模仿或激发创作灵感。这些工具通过去AI化、学习个人写作风格、提供灵感或进行风格迭代，使生成的内容更自然、个性化或更具文学性，而非简单的原始内容生成。",
+          "type": "type",
+          "children": [
+            {
+              "name": "文本去 AI 化",
+              "id": "Humanizer-zh-main",
+              "description": "Humanizer-zh 是一个用于去除文本中 AI 生成痕迹的工具，帮助你将 AI 生成的内容改写得更自然、更像人类书写的文本。",
+              "type": "skill"
+            },
+            {
+              "name": "写作灵感激发",
+              "id": "nini-writing-inspiration",
+              "description": "写作灵感激发，帮助用户开始或继续写作。触发词包括'不知道写什么'、'帮我构思'、'写游记'等。",
+              "type": "skill"
+            },
+            {
+              "name": "写作风格学习",
+              "id": "writing-style-iterator",
+              "description": "写作风格学习与迭代生成工具。AI会分析用户历史文本中的语气、句式、用词习惯和结构特点，并逐步学习这些风格特征。在生成新内容时能够模仿用户个人写作风格，实现更个性化的文章、邮件或文案生成。",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Research, Analysis & Insight Generation",
+      "id": "g5",
+      "description": "Tools that gather, organize, and analyze information to produce structured insights, reports, or briefs on various topics and trends.",
+      "type": "category",
+      "children": [
+        {
+          "name": "研究与分析洞察",
+          "id": "research-analysis-insights",
+          "description": "从信息收集、整理到生成结构化见解或简报的工具。这些技能通过抓取新闻、模拟专家视角、分析沟通模式或研究视频选题，帮助用户快速获取、消化信息并形成有价值的观点或报告。",
+          "type": "type",
+          "children": [
+            {
+              "name": "最强大脑模拟",
+              "id": "best-minds",
+              "description": "“best-minds” 是一个以“模拟器思维”为核心的认知增强技能：不是直接问“你怎么看”，而是触发“谁最懂这个？TA 会怎么说？”。功能包括按世界级专家或顶级学者的视角生成答案、列出多位权威的不同观点、给出专家式论证与证据链、并提供可比较的建议优先级。适用场景：战略决策、学术写作、产品设计评审、技术路线论证、采访准备与辩论演练等。核心优势是快速获得高质量、结构化和反事实的专家见解，减少个人偏见、提升论证深度。使用方法：通过触发词（最强大脑、顶级专家、世界级、best minds、谁最懂这个）指定领域/专家类型，要求给出理由、证据与不同专家间的对比。",
+              "type": "skill"
+            },
+            {
+              "name": "沟通洞察研究",
+              "id": "charisma-research-loop",
+              "description": "定期生成关于沟通、心理学、影响力等领域的研究洞察。",
+              "type": "skill"
+            },
+            {
+              "name": "科技日报简报",
+              "id": "daily-tech-broadcast",
+              "description": "从科技媒体抓取每日科技新闻并生成简报。",
+              "type": "skill"
+            },
+            {
+              "name": "小红书灵感生成",
+              "id": "xiaohongshu-search-summarizer",
+              "description": "动态资讯检索 + 创意生成",
+              "type": "skill"
+            },
+            {
+              "name": "Youtube视频选题",
+              "id": "youtube-research-video-topic",
+              "description": "Performs targeted research to surface high-opportunity YouTube video topics through competitor analysis, content-gap mapping, and strategic insight documentation.",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Data Processing",
+      "id": "data-processing",
+      "description": "Data analysis, visualization, and transformation tools.",
+      "type": "type",
+      "children": [
+        {
+          "name": "论文文献搜索",
+          "id": "arxiv-search",
+          "description": "在 arXiv 预印本仓库中搜索物理、数学、计算机科学、定量生物学及相关领域的论文。提供使用 Python 脚本与 shell 工具搜索 arXiv 论文的操作说明。",
+          "type": "skill"
+        },
+        {
+          "name": "深度调研分析",
+          "id": "deep-research",
+          "description": "深度调研（Deep Research）是一种高效的多Agent编排工作流，旨在将复杂的调研目标拆解为可并行执行的子目标，通过Claude Code非交互模式（claude -p）独立运行子进程。该技能优先利用已安装的skills进行数据采集和分析，最终输出结构化的Markdown报告。适用于系统性网页和资料调研、竞争对手及行业分析、批量链接和数据集分片检索等场景。通过脚本聚合子任务结果并进行逐章精修，确保交付高质量的成品报告文件及关键结论摘要。此技能的核心价值在于提供系统化的研究流程，确保信息的结构化与洞察深度，同时遵循严格的执行标准和质量检查。",
+          "type": "skill"
+        },
+        {
+          "name": "深度搜索洞察",
+          "id": "deep-search-and-insight-synthesize",
+          "description": "本技能提供深度搜索调研能力，专门进行多层级的网络搜索和综合分析，提供类似 Perplexity 的深度研究功能。核心功能是通过系统性的深度搜索，收集、验证和分析多个信息源，最终提供经过深度思考的综合性见解。",
+          "type": "skill"
+        },
+        {
+          "name": "专业数据分析工具",
+          "id": "excel-analysis",
+          "description": "创建透视表、生成图表、数据可视化",
+          "type": "skill"
+        },
+        {
+          "name": "多引擎搜索",
+          "id": "multi-search-engine",
+          "description": "多搜索引擎集成，支持17个引擎（8个中国引擎+9个全球引擎）。支持高级搜索操作符、时间筛选、站内搜索、隐私引擎和WolframAlpha知识查询。无需API密钥。",
+          "type": "skill"
+        },
+        {
+          "name": "新闻内容提取",
+          "id": "news-extractor",
+          "description": "新闻站点内容提取。支持 12 个平台：微信公众号、今日头条、网易新闻、搜狐新闻、腾讯新闻、BBC News、CNN News、Twitter/X、Lenny's Newsletter、Naver Blog、Detik News、Quora。当用户需要提取新闻内容、抓取公众号文章、爬取新闻、或获取新闻JSON/Markdown时激活。",
+          "type": "skill"
+        },
+        {
+          "name": "论文阅读解析",
+          "id": "read-arxiv-paper",
+          "description": "当被要求根据某个 arXiv 的 URL 来阅读一篇 arXiv 论文时，使用此技能。",
+          "type": "skill"
+        },
+        {
+          "name": "天气查询",
+          "id": "weather",
+          "description": "获取当前天气和预报（无需API密钥）",
+          "type": "skill"
+        },
+        {
+          "name": "图片理解",
+          "id": "xiaoyi-image-understanding",
+          "description": "对图片内容进行智能解析、识别与描述",
+          "type": "skill"
+        }
+      ]
+    },
+    {
+      "name": "Code & Documentation Generation",
+      "id": "g1",
+      "description": "Tools focused on the initial development lifecycle, from generating code and technical documentation (like PRDs) to establishing development specifications and foundational artifacts.",
+      "type": "category",
+      "children": [
+        {
+          "name": "Code Generation & Documentation",
+          "id": "code-generation-and-documentation",
+          "description": "Tools focused on generating code, creating technical documentation like PRDs, and establishing development specifications. This group covers the initial stages of the development lifecycle, from requirement capture to generating foundational code and documentation artifacts.",
+          "type": "type",
+          "children": [
+            {
+              "name": "智能生成 PRD 文档",
+              "id": "github-awesome-copilot-prd",
+              "description": "写PRD文档",
+              "type": "skill"
+            },
+            {
+              "name": "PRD 文档编写工具",
+              "id": "yunshu0909-yunshu_skillshub-prd-doc-writer",
+              "description": "该 Skill 是一个以开发者为中心的 PRD/需求文档协作工具，扮演“伙伴(Partner/搭子)”角色，采用故事驱动的写作方式，帮助团队以用户故事为单元构建完整可执行的需求。核心功能包括：分阶段引导梳理用户旅程并强制确认、逐个用户故事采集业务逻辑/边界/验收标准、使用 ASCII 线框图对齐 UI 布局，以及用 Mermaid 绘制流程图/状态机/时序图以减少歧义。交互模型强调“一问一答一确认”、显式暴露假设与风险并禁止擅自填补信息空白。适用于梳理、撰写或完善 PRD、用户故事、验收标准和视觉草图，能显著提高需求准确性、降低实现歧义并保障多方对齐。",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Frontend & UI Development",
+      "id": "g2",
+      "description": "Tools for creating, designing, and implementing user interfaces and web applications, encompassing visual design, UI/UX principles, and frontend component construction.",
+      "type": "category",
+      "children": [
+        {
+          "name": "Frontend Development & Design",
+          "id": "frontend-development-and-design",
+          "description": "Tools and guidelines for creating, designing, and implementing user interfaces and web applications. This group encompasses visual design principles, UI/UX best practices, and the practical construction of frontend components, ensuring both aesthetic appeal and functional effectiveness.",
+          "type": "type",
+          "children": [
+            {
+              "name": "前端界面设计",
+              "id": "frontend-design",
+              "description": "创建独特、美观、生产级的前端界面",
+              "type": "skill"
+            },
+            {
+              "name": "前端项目优化",
+              "id": "vercel-react-best-practices",
+              "description": "React 和 Next.js 性能",
+              "type": "skill"
+            },
+            {
+              "name": "网页设计规范",
+              "id": "web-design-guidelines",
+              "description": "web-design-guidelines",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Testing & Quality Assurance",
+      "id": "g3",
+      "description": "Tools dedicated to verifying software functionality, generating test cases, and performing quality checks to ensure reliability and that requirements are met.",
+      "type": "category",
+      "children": [
+        {
+          "name": "Testing & Quality Assurance",
+          "id": "testing-and-quality-assurance",
+          "description": "Skills dedicated to verifying software functionality, generating test cases, and performing quality checks on web applications. This group supports the development process by ensuring reliability, identifying bugs, and validating that the software meets specified requirements through automated or guided testing.",
+          "type": "type",
+          "children": [
+            {
+              "name": "根据 PRD 生成测试用例",
+              "id": "aiskillstore-marketplace-test-case-generator",
+              "description": "根据PRD生成测试用例",
+              "type": "skill"
+            },
+            {
+              "name": "Web 应用测试",
+              "id": "webapp-testing",
+              "description": "用于与本地 Web 应用交互和测试的工具包",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Deployment & Hosting",
+      "id": "g4",
+      "description": "Tools that handle the final stages of the pipeline, specifically deploying and hosting web applications to make them live and accessible in a production environment.",
+      "type": "category",
+      "children": [
+        {
+          "name": "Deployment & Operations",
+          "id": "deployment-and-operations",
+          "description": "Tools that handle the final stages of the development pipeline, specifically the deployment and hosting of web applications. This group focuses on making applications live, accessible, and performant in a production environment, often integrating with modern hosting platforms.",
+          "type": "type",
+          "children": [
+            {
+              "name": "网页部署工具",
+              "id": "vercel-deploy",
+              "description": "网页部署工具",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "API & External Service Integration",
+      "id": "g5",
+      "description": "Tools that extend core functionality by connecting to and utilizing external APIs or services, such as maps, data, or other platform-specific features.",
+      "type": "category",
+      "children": [
+        {
+          "name": "API & External Service Integration",
+          "id": "api-and-external-service-integration",
+          "description": "Skills that provide specialized capabilities by connecting to and utilizing external APIs or services. These tools extend the core functionality of an agent or application by integrating maps, data, or other platform-specific features that are not built internally.",
+          "type": "type",
+          "children": [
+            {
+              "name": "高德地图可视化",
+              "id": "amap-jsapi-skills（地图基础 API 技能）",
+              "description": "面向 高德地图 JavaScript API 的前端地图可视化与交互能力。主要用于在 Web 页面中创建和控制地图实例，实现地图渲染、交互以及地图元素管理。功能包括：① 地图初始化与视图控制：创建地图实例、设置中心点与缩放级别、切换 2D/3D 视图模式、地图倾角与旋转控制、地图主题样式（深色、浅色、自定义 style）。② 图层管理：加载与管理不同类型的地图图层，例如标准矢量地图、卫星影像图、实时路况图、3D 建筑图层；支持自定义图层（CanvasLayer、TileLayer、WMS 等）以叠加业务数据。③ 覆盖物管理：在地图上绘制和管理各种空间对象，如 Marker 标记点、LabelMarker 海量点标记（适合大规模 POI 展示）、Polyline 折线、Polygon 多边形、Circle 圆形、InfoWindow 信息窗体等。④ 地图交互与事件系统：支持地图点击、双击、拖拽、缩放、移动等事件监听，可为覆盖物或地图绑定交互事件，实现动态信息展示或业务逻辑触发。⑤ 可视化辅助能力：支持右键菜单、鼠标工具、绘图工具等 UI 交互组件，用于增强地图操作体验。该 Skill 主要解决 地图展示、地图交互、空间要素可视化等前端 GIS 场景。",
+              "type": "skill"
+            },
+            {
+              "name": "全网内容访问",
+              "id": "Agent-Reach",
+              "description": "互联网全能访问技能包，为 AI Agent 提供无需复杂配置的互联网访问与多平台内容抓取能力。该技能主要用于扩展 AI 在真实互联网环境中的信息获取能力，使 Agent 能够像用户一样浏览网页、读取平台内容和检索信息。功能包括：① 网页与内容读取：支持通过 Jina Reader 对任意网页进行沉浸式解析与正文提取，并可解析 RSS 订阅源；同时可抓取 YouTube 和 B站视频字幕内容，用于信息总结、视频理解和知识提取。② 社交媒体与社区平台访问：支持搜索和读取 Twitter/X 内容、小红书帖子、Reddit 帖子及评论，并可解析抖音视频信息及无水印视频链接，帮助 Agent 获取实时社交媒体信息。③ 开发者生态平台访问：支持 GitHub 仓库搜索、Issue 读取和项目信息分析，便于 AI Agent 进行代码研究、技术情报收集和开源项目分析。④ 职场与信息平台抓取：支持解析 LinkedIn 页面、搜索 Boss直聘职位信息以及微信公众号文章全文检索，帮助 Agent 获取招聘、职业和行业内容。该技能主打零配置和免费使用，大部分功能不需要付费 API Key，通过 MCP 接入的搜索能力（如 Exa）即可使用。部分平台（如 Twitter、小红书）需要提",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Agent Design & Creative Orchestration",
+      "id": "g6-1",
+      "description": "Tools for designing agent architecture, personas, and behavior, as well as fostering creativity through experimental combinations and novel orchestration of functionalities.",
+      "type": "category",
+      "children": [
+        {
+          "name": "Persona & Agent Architecture",
+          "id": "persona-and-agent-architecture",
+          "description": "Skills for designing, building, and managing the personality, behavior, and core architecture of AI agents or assistants. This includes creating character profiles, defining psychological frameworks, and structuring the agent's operational soul or identity for specific tasks or interactions.",
+          "type": "type",
+          "children": [
+            {
+              "name": "智能人设构建",
+              "id": "agent-builder",
+              "description": "从头构建一个人设",
+              "type": "skill"
+            },
+            {
+              "name": "代理专用 MBTI",
+              "id": "amazing129-skills-mbti-for-agents",
+              "description": "该技能执行标准化的情景式自评（Q1–Q16在内部回答），以生成面向代理的MBTI（E/I、S/N、T/F、J/P），并提供各维度得分、置信度数值和解释。仅在用户明确请求对当前助手进行MBTI式人格评估时使用（或在安装/引导说明要求执行评估时）。主要特性：问卷答案仅限内部处理，明确的激活守则以避免非预期运行，清晰映射代理语义（例如：E = 外部协调，I = 内部整合），对每一字母给出简明理由，以及用于调整提示、交接和交互风格的可执行协作建议。核心价值是为开发者和用户提供快速、可复现的代理自省，以优化工作流程、对齐期望，并根据代理的运行风格调整提示或集成。",
+              "type": "skill"
+            },
+            {
+              "name": "人格快速切换",
+              "id": "personas",
+              "description": "使用 20 个内置角色之一来获得专业帮助（编码、写作、健身、医学教育、法律指导等）",
+              "type": "skill"
+            },
+            {
+              "name": "人格架构设计",
+              "id": "soulcraft",
+              "description": "这是一个灵魂架构师 skill，帮助你为 OpenClaw 代理打造有意义的 SOUL.md 人格文件。它结合了人格心理学家的智慧、系统设计师的实用主义和哲学家的思考。",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Agent Design & Creative Orchestration",
+      "id": "g6-2",
+      "description": "Tools for designing agent architecture, personas, and behavior, as well as fostering creativity through experimental combinations and novel orchestration of functionalities.",
+      "type": "category",
+      "children": [
+        {
+          "name": "Creative & Experimental Tools",
+          "id": "creative-and-experimental-tools",
+          "description": "Tools that foster creativity, exploration, and unexpected combinations of existing functionalities. This group is for generating novel outputs, playful experiences, or unique solutions by remixing or orchestrating other available skills in innovative ways.",
+          "type": "type",
+          "children": [
+            {
+              "name": "惊喜技能组合",
+              "id": "surprise-me",
+              "description": "惊喜制造机器。基于用于已经安装的skills，自动组合并生成惊喜网页、工具、小游戏",
+              "type": "skill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Domain Specific",
+      "id": "domain-specific",
+      "description": "Vertical domain tools for healthcare, finance, research, and other specialized fields.",
+      "type": "type",
+      "children": [
+        {
+          "name": "市场深度洞察",
+          "id": "alphaear-deepear-lite",
+          "description": "提供深度市场洞察，分析新闻/事件引发的金融信号及其在不同资产间的传输链。",
+          "type": "skill"
+        },
+        {
+          "name": "金融实时新闻",
+          "id": "alphaear-news",
+          "description": "抓取实时金融新闻、提取热点趋势并获取预测市场数据，为投资提供信息源头。",
+          "type": "skill"
+        },
+        {
+          "name": "市场走势预测",
+          "id": "alphaear-predictor",
+          "description": "接入时间序列预测模型，进行金融市场走势预测，并结合新闻进行感知调整。",
+          "type": "skill"
+        },
+        {
+          "name": "金融报告生成",
+          "id": "alphaear-reporter",
+          "description": "自动化专业报告撰写流水线，按照“计划→撰写→编辑→配图”生成专业级金融研究报告。",
+          "type": "skill"
+        },
+        {
+          "name": "金融文本情感分析",
+          "id": "alphaear-sentiment",
+          "description": "基于 FinBERT 等管道，对金融文本（新闻、财报、研报）进行领域特定的情感分析（正/负/中）。",
+          "type": "skill"
+        },
+        {
+          "name": "投资信号追踪",
+          "id": "alphaear-signal-tracker",
+          "description": "系统化评估新市场信息如何影响既有投资信号，动态追踪并判断信号的强化或衰退。",
+          "type": "skill"
+        },
+        {
+          "name": "全球股票查询",
+          "id": "alphaear-stock",
+          "description": "支持搜索 A股、港股、美股等全球多市场股票代码，获取历史价格走势及基本面。",
+          "type": "skill"
+        },
+        {
+          "name": "ETF 投资助手",
+          "id": "etf-assistant",
+          "description": "专门针对 ETF 投资的助理，提供行情查询、相似 ETF 筛选对比以及定投收益计算。",
+          "type": "skill"
+        },
+        {
+          "name": "禁食代谢追踪器",
+          "id": "fasting-tracker",
+          "description": "跟踪间歇性禁食窗口、延长禁食以及自噬里程碑",
+          "type": "skill"
+        },
+        {
+          "name": "健身饮食教练",
+          "id": "fitness-coach",
+          "description": "制定健身计划，给出饮食建议，根据锻炼进展调整计划，定时发消息提醒锻炼及餐饮建议",
+          "type": "skill"
+        },
+        {
+          "name": "个人知识库",
+          "id": "2nd-brain",
+          "description": "习惯打卡追踪器，内置 7 种教练人格（Zen 禅师、Coach Blaze 热血教练、Luna 温柔治疗师等），自然语言交互，连续打卡追踪、可视化图表。Node.js，无需外部 API Key。",
+          "type": "skill"
+        },
+        {
+          "name": "用户研究",
+          "id": "nicepkg-ai-workflow-user-researc",
+          "description": "用户研究技能是一个结构化的工具包，用于规划、执行和综合定性与定量研究，以为产品发现和用户体验决策提供依据",
+          "type": "skill"
+        }
+      ]
+    }
+  ]
+};
+
+        const marginLeft = 60;
+        const marginTop = 50;
+        const nodeVerticalSpacing = 30;  // Vertical spacing between nodes
+        const nodeHorizontalSpacing = 220;  // Horizontal spacing between depth levels
+
+        const root = d3.hierarchy(treeData);
+        root.x0 = 0;
+        root.y0 = 0;
+
+        // Collapse children initially for domains
+        root.children.forEach(d => {
+            if (d.children) {
+                d._children = d.children;
+                d.children = null;
+            }
+        });
+
+        const svgElement = d3.select("#tree")
+            .append("svg")
+            .attr("width", window.innerWidth)
+            .attr("height", Math.max(window.innerHeight - 200, 800));
+
+        const svg = svgElement.append("g")
+            .attr("transform", `translate(${marginLeft}, ${marginTop})`);
+
+        // Use nodeSize for consistent spacing instead of fixed size
+        const tree = d3.tree()
+            .nodeSize([nodeVerticalSpacing, nodeHorizontalSpacing])
+            .separation((a, b) => a.parent === b.parent ? 1 : 1.5);
+
+        const tooltip = d3.select("#tooltip");
+        let tooltipHideTimer = null;
+
+        // Keep tooltip visible when hovering over it
+        tooltip.on("mouseenter", () => {
+            if (tooltipHideTimer) { clearTimeout(tooltipHideTimer); tooltipHideTimer = null; }
+        });
+        tooltip.on("mouseleave", () => {
+            tooltip.style("display", "none");
+        });
+
+        // Search state
+        let searchMatches = [];
+        let currentMatchIndex = -1;
+
+        function update(source) {
+            const duration = 300;
+
+            // Compute the new tree layout
+            tree(root);
+
+            const nodes = root.descendants();
+            const links = root.links();
+
+            // Calculate bounds of visible nodes
+            let minX = Infinity, maxX = -Infinity;
+            let maxY = 0;
+            nodes.forEach(d => {
+                minX = Math.min(minX, d.x);
+                maxX = Math.max(maxX, d.x);
+                maxY = Math.max(maxY, d.y);
+            });
+
+            // Dynamic SVG sizing based on tree bounds
+            const treeHeight = maxX - minX + 100;
+            const treeWidth = maxY + 300;
+            const newHeight = Math.max(treeHeight, window.innerHeight - 200, 800);
+            const newWidth = Math.max(treeWidth, window.innerWidth);
+
+            svgElement
+                .transition()
+                .duration(duration)
+                .attr("height", newHeight)
+                .attr("width", newWidth);
+
+            // Adjust g transform to center tree vertically (offset by minX)
+            svg.transition()
+                .duration(duration)
+                .attr("transform", `translate(${marginLeft}, ${-minX + marginTop})`);
+
+            // Nodes
+            const node = svg.selectAll("g.node")
+                .data(nodes, d => d.data.id || d.data.name);
+
+            const nodeEnter = node.enter()
+                .append("g")
+                .attr("class", d => `node node--${d.data.type || 'root'}`)
+                .attr("transform", d => `translate(${source.y0}, ${source.x0})`)
+                .on("click", (event, d) => {
+                    if (d.children) {
+                        d._children = d.children;
+                        d.children = null;
+                    } else if (d._children) {
+                        d.children = d._children;
+                        d._children = null;
+                        // Collapse grandchildren to expand one level at a time
+                        d.children.forEach(child => {
+                            if (child.children) {
+                                child._children = child.children;
+                                child.children = null;
+                            }
+                        });
+                    }
+                    update(d);
+                })
+                .on("mouseover", (event, d) => {
+                    if (tooltipHideTimer) { clearTimeout(tooltipHideTimer); tooltipHideTimer = null; }
+                    const hasContent = d.data.description || d.data.github_url;
+                    if (hasContent) {
+                        let html = `<div class="tooltip-title">${d.data.name}</div>`;
+                        if (d.data.description) {
+                            html += `<div class="tooltip-desc">${d.data.description}</div>`;
+                        }
+                        if (d.data.author || d.data.stars) {
+                            let meta = '';
+                            if (d.data.author) meta += d.data.author;
+                            if (d.data.stars) meta += (meta ? ' · ' : '') + '⭐ ' + d.data.stars;
+                            html += `<div class="tooltip-meta">${meta}</div>`;
+                        }
+                        if (d.data.github_url) {
+                            html += `<a class="tooltip-link" href="${d.data.github_url}" target="_blank" rel="noopener">View on GitHub ↗</a>`;
+                        }
+                        tooltip.style("display", "block")
+                            .html(html)
+                            .style("left", (event.pageX + 10) + "px")
+                            .style("top", (event.pageY - 10) + "px");
+                    }
+                })
+                .on("mouseout", () => {
+                    tooltipHideTimer = setTimeout(() => {
+                        tooltip.style("display", "none");
+                    }, 300);
+                });
+
+            nodeEnter.append("circle")
+                .attr("r", d => d.data.type === 'skill' ? 5 : 8)
+                .attr("class", d => d._children ? "node--collapsed" : "");
+
+            nodeEnter.append("text")
+                .attr("dy", "0.35em")
+                .attr("x", d => d.children || d._children ? -12 : 12)
+                .attr("text-anchor", d => d.children || d._children ? "end" : "start")
+                .text(d => d.data.name);
+
+            const nodeUpdate = nodeEnter.merge(node);
+
+            nodeUpdate.transition()
+                .duration(duration)
+                .attr("transform", d => `translate(${d.y}, ${d.x})`);
+
+            nodeUpdate.select("circle")
+                .attr("class", d => d._children ? "node--collapsed" : "");
+
+            const nodeExit = node.exit()
+                .transition()
+                .duration(duration)
+                .attr("transform", d => `translate(${source.y}, ${source.x})`)
+                .remove();
+
+            // Links
+            const link = svg.selectAll("path.link")
+                .data(links, d => d.target.data.id || d.target.data.name);
+
+            const linkEnter = link.enter()
+                .insert("path", "g")
+                .attr("class", "link")
+                .attr("d", d => {
+                    const o = {x: source.x0, y: source.y0};
+                    return diagonal(o, o);
+                });
+
+            linkEnter.merge(link)
+                .transition()
+                .duration(duration)
+                .attr("d", d => diagonal(d.source, d.target));
+
+            link.exit()
+                .transition()
+                .duration(duration)
+                .attr("d", d => {
+                    const o = {x: source.x, y: source.y};
+                    return diagonal(o, o);
+                })
+                .remove();
+
+            nodes.forEach(d => {
+                d.x0 = d.x;
+                d.y0 = d.y;
+            });
+
+            // Update search highlights after tree update
+            updateSearchHighlights();
+        }
+
+        function diagonal(s, d) {
+            return `M ${s.y} ${s.x}
+                    C ${(s.y + d.y) / 2} ${s.x},
+                      ${(s.y + d.y) / 2} ${d.x},
+                      ${d.y} ${d.x}`;
+        }
+
+        update(root);
+
+        // === Enhanced Search Functionality ===
+
+        function getAllNodes(node) {
+            // Recursively get all nodes including collapsed ones
+            const nodes = [node];
+            const children = node.children || node._children || [];
+            children.forEach(child => {
+                nodes.push(...getAllNodes(child));
+            });
+            return nodes;
+        }
+
+        function searchTree(query) {
+            if (!query) return [];
+
+            const allNodes = getAllNodes(root);
+            const matches = [];
+
+            allNodes.forEach(node => {
+                const name = (node.data.name || "").toLowerCase();
+                const id = (node.data.id || "").toLowerCase();
+                const desc = (node.data.description || "").toLowerCase();
+
+                if (name.includes(query) || id.includes(query) || desc.includes(query)) {
+                    matches.push(node);
+                }
+            });
+
+            return matches;
+        }
+
+        function getNodePath(node) {
+            const path = [];
+            let current = node;
+            while (current.parent) {
+                path.unshift(current.data.name);
+                current = current.parent;
+            }
+            return path.join(" > ");
+        }
+
+        function expandToNode(node) {
+            // Expand all ancestors to make the node visible
+            const ancestors = node.ancestors().reverse();
+            ancestors.forEach(ancestor => {
+                if (ancestor._children) {
+                    ancestor.children = ancestor._children;
+                    ancestor._children = null;
+                }
+            });
+        }
+
+        function scrollToNode(node) {
+            // Wait for D3 transition to complete then scroll
+            setTimeout(() => {
+                const nodeElement = svg.selectAll("g.node")
+                    .filter(d => d === node)
+                    .node();
+
+                if (nodeElement) {
+                    const rect = nodeElement.getBoundingClientRect();
+                    const container = document.querySelector('.tree-container');
+                    const containerRect = container.getBoundingClientRect();
+
+                    // Calculate scroll position to center the node
+                    const scrollLeft = rect.left - containerRect.left + container.scrollLeft - containerRect.width / 2;
+                    const scrollTop = rect.top - containerRect.top + container.scrollTop - containerRect.height / 2;
+
+                    container.scrollTo({
+                        left: Math.max(0, scrollLeft),
+                        top: Math.max(0, scrollTop),
+                        behavior: 'smooth'
+                    });
+                }
+            }, 350);
+        }
+
+        function updateSearchHighlights() {
+            // Clear all highlights
+            svg.selectAll("g.node")
+                .classed("node--match", false)
+                .classed("node--current", false);
+
+            if (searchMatches.length === 0) return;
+
+            // Get node IDs for matching
+            const matchIds = new Set(searchMatches.map(n => n.data.id || n.data.name));
+
+            // Highlight all matches
+            svg.selectAll("g.node")
+                .classed("node--match", d => matchIds.has(d.data.id || d.data.name));
+
+            // Highlight current match
+            if (currentMatchIndex >= 0 && currentMatchIndex < searchMatches.length) {
+                const currentNode = searchMatches[currentMatchIndex];
+                svg.selectAll("g.node")
+                    .filter(d => d === currentNode)
+                    .classed("node--current", true);
+            }
+        }
+
+        function renderSearchResults(matches, query) {
+            const resultsEl = document.getElementById('search-results');
+            const countEl = document.getElementById('search-count');
+            const navEl = document.getElementById('search-nav');
+            const clearBtn = document.getElementById('search-clear');
+
+            clearBtn.classList.toggle('visible', query.length > 0);
+
+            if (matches.length === 0) {
+                resultsEl.classList.remove('visible');
+                countEl.classList.remove('visible');
+                navEl.classList.remove('visible');
+                if (query) {
+                    countEl.textContent = 'No results found';
+                    countEl.classList.add('visible');
+                }
+                return;
+            }
+
+            countEl.textContent = `Found ${matches.length} result${matches.length > 1 ? 's' : ''}`;
+            countEl.classList.add('visible');
+            navEl.classList.add('visible');
+
+            // Build results list
+            let html = '';
+            matches.forEach((node, index) => {
+                const nodeType = node.data.type === 'skill' ? 'skill' : 'category';
+                html += `
+                    <div class="search-result-item${index === currentMatchIndex ? ' active' : ''}" data-index="${index}">
+                        <div class="search-result-name">
+                            ${escapeHtml(node.data.name)}
+                            <span class="search-result-type search-result-type--${nodeType}">${nodeType}</span>
+                        </div>
+                        <div class="search-result-path">${escapeHtml(getNodePath(node))}</div>
+                    </div>
+                `;
+            });
+
+            resultsEl.innerHTML = html;
+            resultsEl.classList.add('visible');
+
+            // Add click handlers
+            resultsEl.querySelectorAll('.search-result-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const index = parseInt(item.dataset.index);
+                    jumpToResult(index);
+                });
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function jumpToResult(index) {
+            if (index < 0 || index >= searchMatches.length) return;
+
+            currentMatchIndex = index;
+            const node = searchMatches[index];
+
+            // Expand path to node
+            expandToNode(node);
+
+            // Update tree
+            update(root);
+
+            // Scroll to node
+            scrollToNode(node);
+
+            // Update results list active state
+            document.querySelectorAll('.search-result-item').forEach((item, i) => {
+                item.classList.toggle('active', i === index);
+            });
+
+            // Scroll result into view if needed
+            const activeResult = document.querySelector('.search-result-item.active');
+            if (activeResult) {
+                activeResult.scrollIntoView({ block: 'nearest' });
+            }
+
+            updateNavButtons();
+        }
+
+        function updateNavButtons() {
+            const prevBtn = document.getElementById('prev-result');
+            const nextBtn = document.getElementById('next-result');
+
+            prevBtn.disabled = currentMatchIndex <= 0;
+            nextBtn.disabled = currentMatchIndex >= searchMatches.length - 1;
+        }
+
+        function clearSearch() {
+            const searchInput = document.getElementById('search');
+            searchInput.value = '';
+            searchMatches = [];
+            currentMatchIndex = -1;
+
+            document.getElementById('search-results').classList.remove('visible');
+            document.getElementById('search-count').classList.remove('visible');
+            document.getElementById('search-nav').classList.remove('visible');
+            document.getElementById('search-clear').classList.remove('visible');
+
+            updateSearchHighlights();
+        }
+
+        // Search input handler with debounce
+        let searchTimeout;
+        document.getElementById('search').addEventListener('input', function(e) {
+            clearTimeout(searchTimeout);
+            const query = e.target.value.toLowerCase().trim();
+
+            searchTimeout = setTimeout(() => {
+                searchMatches = searchTree(query);
+                currentMatchIndex = searchMatches.length > 0 ? 0 : -1;
+                renderSearchResults(searchMatches, query);
+                updateSearchHighlights();
+
+                // Auto-expand and scroll to first match
+                if (searchMatches.length > 0) {
+                    expandToNode(searchMatches[0]);
+                    update(root);
+                    scrollToNode(searchMatches[0]);
+                }
+            }, 200);
+        });
+
+        // Clear button
+        document.getElementById('search-clear').addEventListener('click', clearSearch);
+
+        // Navigation buttons
+        document.getElementById('prev-result').addEventListener('click', () => {
+            if (currentMatchIndex > 0) {
+                jumpToResult(currentMatchIndex - 1);
+            }
+        });
+
+        document.getElementById('next-result').addEventListener('click', () => {
+            if (currentMatchIndex < searchMatches.length - 1) {
+                jumpToResult(currentMatchIndex + 1);
+            }
+        });
+
+        // Keyboard navigation
+        document.getElementById('search').addEventListener('keydown', function(e) {
+            if (searchMatches.length === 0) return;
+
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (currentMatchIndex < searchMatches.length - 1) {
+                    jumpToResult(currentMatchIndex + 1);
+                }
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (currentMatchIndex > 0) {
+                    jumpToResult(currentMatchIndex - 1);
+                }
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (currentMatchIndex >= 0) {
+                    jumpToResult(currentMatchIndex);
+                    document.getElementById('search-results').classList.remove('visible');
+                }
+            } else if (e.key === 'Escape') {
+                document.getElementById('search-results').classList.remove('visible');
+            }
+        });
+
+        // Close results when clicking outside
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.search-wrapper')) {
+                document.getElementById('search-results').classList.remove('visible');
+            }
+        });
+
+        // Show results when focusing on search with existing query
+        document.getElementById('search').addEventListener('focus', function() {
+            if (searchMatches.length > 0) {
+                document.getElementById('search-results').classList.add('visible');
+            }
+        });
+
+        // Expand all on double click root
+        svg.selectAll("g.node").filter(d => d.depth === 0)
+            .on("dblclick", () => {
+                function expandAll(d) {
+                    if (d._children) {
+                        d.children = d._children;
+                        d._children = null;
+                    }
+                    if (d.children) d.children.forEach(expandAll);
+                }
+                expandAll(root);
+                update(root);
+            });
+    </script>
+</body>
+</html>

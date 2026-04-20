@@ -1,0 +1,9 @@
+PyYAML
+torch
+transformers
+datasets
+accelerate
+peft
+trl
+bitsandbytes
+sentencepiece
