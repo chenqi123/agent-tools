@@ -97,6 +97,14 @@ class RetrieverItemTypeTests(unittest.TestCase):
             called_path = Path(mocked_load.call_args.args[0]).resolve()
             self.assertEqual(called_path, plugin_dir.resolve())
 
+    def test_from_index_keeps_obs_uri_and_appends_typed_suffix(self) -> None:
+        with patch("finder.retriever.load_finder_index") as mocked_load:
+            mocked_load.return_value = object()
+            with patch("finder.retriever._build_default_llm", return_value=(None, "")):
+                with patch("finder.retriever._build_default_embedding_client", return_value=None):
+                    Retriever.from_index("obs://bucket/index", item_type="plugin")
+        self.assertEqual(mocked_load.call_args.args[0], "obs://bucket/index/plugins")
+
 
 if __name__ == "__main__":
     unittest.main()

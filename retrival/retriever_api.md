@@ -49,6 +49,9 @@ class Retriever:
 - 产物目录按类型隔离：
   - `.../index/skills/`
   - `.../index/plugins/`
+- `output_dir` 支持本地目录与 OBS 目录：
+  - 本地：`data/index`
+  - OBS：`obs://bucket/plugins/index`（构建后会写入 `.../skills` 或 `.../plugins` 子目录）
 - `item_paths` 支持：
   - 本地目录（包含 `SKILL.md`）
   - 本地 zip（解压后包含 `SKILL.md`）
@@ -143,3 +146,17 @@ plugin_payloads = plugin_retriever.search("找一个自动化插件")
 ```
 
 如果一个服务同时支持 skill/plugin 两类检索，建议维护两个 retriever 实例（或按请求动态创建）。
+
+当索引构建结果写在 OBS 时，`from_index` 同样支持 `obs://` 目录：
+
+```python
+from finder.retriever import Retriever
+
+r = Retriever.from_index(
+    "obs://openjiuwen-market-test/plugins/index",
+    item_type="plugin",
+    method="bm25",
+    top_k=5,
+)
+payloads = r.search("找自动化插件")
+```

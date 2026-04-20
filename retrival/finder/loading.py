@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import json
+import tempfile
+from hashlib import sha1
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
+from urllib.parse import urlparse
 
 from builder import BM25Index, EmbeddingIndex, load_bm25_index, load_embedding_index
 
@@ -33,7 +36,7 @@ class LoadedFinderIndex:
 
 
 def load_finder_index(index_dir: str | Path) -> LoadedFinderIndex:
-    base_dir = Path(index_dir).resolve()
+    base_dir = _materialize_index_dir(index_dir)
     manifest = _load_manifest(base_dir)
     catalog_records = tuple(load_catalog_records(base_dir / _artifact_path(manifest, "catalog", "catalog.jsonl")))
     tree_root = load_tree_root(base_dir / _artifact_path(manifest, "tree_index", "tree_index.yaml"), catalog_records=catalog_records)
@@ -58,6 +61,93 @@ def load_finder_index(index_dir: str | Path) -> LoadedFinderIndex:
         bm25_index=bm25_index,
         manifest=manifest,
     )
+
+
+def _materialize_index_dir(index_dir: str | Path) -> Path:
+    raw = str(index_dir).strip()
+    if not raw.startswith("obs://"):
+        return Path(index_dir).resolve()
+
+    parsed = _parse_obs_dir_uri(raw)
+    cache_root = Path(tempfile.gettempdir()) / "finder-obs-index-cache"
+    cache_root.mkdir(parents=True, exist_ok=True)
+    cache_key = sha1(raw.encode("utf-8")).hexdigest()[:16]
+    local_dir = cache_root / cache_key
+    local_dir.mkdir(parents=True, exist_ok=True)
+
+    manifest_key = _join_obs_key(parsed["key_prefix"], "manifest.json")
+    _download_obs_object_to_path(bucket=parsed["bucket"], key=manifest_key, target=local_dir / "manifest.json")
+    manifest = json.loads((local_dir / "manifest.json").read_text(encoding="utf-8"))
+    artifacts = manifest.get("artifacts") if isinstance(manifest, dict) else {}
+    if isinstance(artifacts, dict):
+        for value in artifacts.values():
+            artifact = str(value or "").strip()
+            if not artifact:
+                continue
+            key = _join_obs_key(parsed["key_prefix"], artifact)
+            _download_obs_object_to_path(bucket=parsed["bucket"], key=key, target=local_dir / artifact)
+    return local_dir
+
+
+def _download_obs_object_to_path(*, bucket: str, key: str, target: Path) -> None:
+    client = _create_obs_s3_client()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    response = client.get_object(Bucket=bucket, Key=key)
+    body = response.get("Body")
+    if body is None:
+        raise RuntimeError(f"OBS object body is empty: obs://{bucket}/{key}")
+    try:
+        target.write_bytes(body.read())
+    finally:
+        try:
+            body.close()
+        except Exception:
+            pass
+
+
+def _create_obs_s3_client():
+    try:
+        import boto3  # type: ignore
+        from botocore.config import Config  # type: ignore
+    except Exception as exc:  # pragma: no cover
+        raise RuntimeError("boto3/botocore is required for obs:// index loading") from exc
+    import os
+
+    endpoint = (os.getenv("MARKET_S3_ENDPOINT") or os.getenv("OBS_ENDPOINT") or "").strip()
+    access_key = (os.getenv("MARKET_S3_ACCESS_KEY") or os.getenv("OBS_ACCESS_KEY") or "").strip()
+    secret_key = (os.getenv("MARKET_S3_SECRET_KEY") or os.getenv("OBS_SECRET_KEY") or "").strip()
+    region = (os.getenv("MARKET_S3_REGION") or os.getenv("OBS_REGION") or "us-east-1").strip()
+    if not endpoint:
+        raise RuntimeError("MARKET_S3_ENDPOINT (or OBS_ENDPOINT) is required for obs:// index loading")
+    if not access_key or not secret_key:
+        raise RuntimeError("MARKET_S3_ACCESS_KEY and MARKET_S3_SECRET_KEY are required for obs:// index loading")
+    use_ssl = endpoint.startswith("https://")
+    config = Config(signature_version="s3v4", s3={"addressing_style": "virtual", "payload_signing_enabled": False})
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=access_key,
+        aws_secret_access_key=secret_key,
+        region_name=region,
+        use_ssl=use_ssl,
+        config=config,
+    )
+
+
+def _parse_obs_dir_uri(uri: str) -> Dict[str, str]:
+    parsed = urlparse(uri)
+    bucket = (parsed.netloc or "").strip()
+    key_prefix = (parsed.path or "").lstrip("/").rstrip("/")
+    if parsed.scheme != "obs" or not bucket:
+        raise ValueError(f"Invalid OBS directory uri: {uri}")
+    return {"bucket": bucket, "key_prefix": key_prefix}
+
+
+def _join_obs_key(prefix: str, name: str) -> str:
+    clean_name = str(name).lstrip("/")
+    if not prefix:
+        return clean_name
+    return f"{prefix.rstrip('/')}/{clean_name}"
 
 
 def load_catalog_records(path: str | Path) -> List[CatalogRecord]:

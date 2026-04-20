@@ -145,9 +145,13 @@ class _FakeEmbeddingClient:
 class _FakeObsClient:
     def __init__(self, source_zip: Path) -> None:
         self._source_zip = source_zip
+        self.uploads: list[tuple[str, str]] = []
 
     def download_file(self, bucket: str, key: str, destination: str) -> None:
         Path(destination).write_bytes(self._source_zip.read_bytes())
+
+    def put_object(self, *, Bucket: str, Key: str, Body: bytes) -> None:  # noqa: N803
+        self.uploads.append((Bucket, Key))
 
 
 class IndexBuilderTests(unittest.TestCase):
@@ -224,6 +228,81 @@ class IndexBuilderTests(unittest.TestCase):
             self.assertEqual(manifest["source_stats"]["local_zip"], 1)
             self.assertEqual(manifest["source_stats"]["obs_zip"], 1)
 
+    def test_build_uploads_artifacts_when_output_is_obs_uri(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            alpha = _write_item_dir(root, "alpha", "alpha description")
+            fake_embedding_index = EmbeddingIndex(model_name="fake-embedding-model", dimensions=2, records=())
+            fake_obs = _FakeObsClient(root / "unused.zip")
+            with patch.object(index_builder_module, "build_tree", side_effect=_fake_build_tree):
+                with patch.object(index_builder_module, "create_openai_embedding_client", return_value=_FakeEmbeddingClient()):
+                    with patch.object(index_builder_module, "build_embedding_index", return_value=fake_embedding_index):
+                        with patch.object(index_builder_module, "_create_obs_s3_client", return_value=fake_obs):
+                            output = IndexBuilder.build([str(alpha)], "obs://bucket/plugins/index", item_type="skill")
+            self.assertEqual(output, "obs://bucket/plugins/index/skills")
+            uploaded_keys = [item[1] for item in fake_obs.uploads]
+            self.assertIn("plugins/index/skills/manifest.json", uploaded_keys)
+
+    def test_obs_upload_retries_with_toggled_payload_signing_on_sha256_mismatch(self) -> None:
+        class _FakeMismatchError(Exception):
+            def __init__(self) -> None:
+                super().__init__("XAmzContentSHA256Mismatch")
+                self.response = {"Error": {"Code": "XAmzContentSHA256Mismatch"}}
+
+        class _FailingClient:
+            def put_object(self, *, Bucket: str, Key: str, Body: bytes) -> None:  # noqa: N803
+                raise _FakeMismatchError()
+
+        class _SuccessClient:
+            def __init__(self) -> None:
+                self.uploads: list[tuple[str, str]] = []
+
+            def put_object(self, *, Bucket: str, Key: str, Body: bytes) -> None:  # noqa: N803
+                self.uploads.append((Bucket, Key))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            local_dir = Path(tmpdir) / "skills"
+            local_dir.mkdir(parents=True, exist_ok=True)
+            (local_dir / "manifest.json").write_text("{}", encoding="utf-8")
+
+            success = _SuccessClient()
+            with patch.object(index_builder_module, "_create_obs_s3_client", side_effect=[_FailingClient(), success]) as mocked:
+                index_builder_module._upload_local_dir_to_obs(local_dir, "obs://bucket/index/skills")
+
+            self.assertEqual(len(success.uploads), 1)
+            self.assertEqual(success.uploads[0][1], "index/skills/manifest.json")
+            self.assertEqual(mocked.call_count, 2)
+
+    def test_obs_upload_retries_on_virtual_host_domain_required(self) -> None:
+        class _VirtualHostRequiredError(Exception):
+            def __init__(self) -> None:
+                super().__init__("VirtualHostDomainRequired")
+                self.response = {"Error": {"Code": "VirtualHostDomainRequired"}}
+
+        class _FailingClient:
+            def put_object(self, *, Bucket: str, Key: str, Body: bytes) -> None:  # noqa: N803
+                raise _VirtualHostRequiredError()
+
+        class _SuccessClient:
+            def __init__(self) -> None:
+                self.uploads: list[tuple[str, str]] = []
+
+            def put_object(self, *, Bucket: str, Key: str, Body: bytes) -> None:  # noqa: N803
+                self.uploads.append((Bucket, Key))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            local_dir = Path(tmpdir) / "skills"
+            local_dir.mkdir(parents=True, exist_ok=True)
+            (local_dir / "manifest.json").write_text("{}", encoding="utf-8")
+
+            success = _SuccessClient()
+            with patch.object(index_builder_module, "_create_obs_s3_client", side_effect=[_FailingClient(), success]) as mocked:
+                index_builder_module._upload_local_dir_to_obs(local_dir, "obs://bucket/index/skills")
+
+            self.assertEqual(len(success.uploads), 1)
+            self.assertEqual(success.uploads[0][1], "index/skills/manifest.json")
+            self.assertEqual(mocked.call_count, 2)
+
 
 
     def test_extract_zip_accepts_deeply_nested_skill_md(self) -> None:
@@ -295,6 +374,48 @@ class IndexBuilderTests(unittest.TestCase):
         cfg = captured_kwargs["config"]
         self.assertEqual(getattr(cfg, "signature_version", None), "s3v4")
         self.assertEqual(cfg.s3.get("addressing_style"), "virtual")
+        self.assertFalse(cfg.s3.get("payload_signing_enabled"))
+
+    def test_obs_client_can_disable_payload_signing_via_env(self) -> None:
+        boto3_module = types.ModuleType("boto3")
+        botocore_module = types.ModuleType("botocore")
+        botocore_config_module = types.ModuleType("botocore.config")
+        captured_kwargs = {}
+
+        class _FakeConfig:
+            def __init__(self, *, signature_version=None, s3=None):
+                self.signature_version = signature_version
+                self.s3 = dict(s3 or {})
+
+        def _fake_client(*args, **kwargs):
+            captured_kwargs.update(kwargs)
+            return object()
+
+        boto3_module.client = _fake_client  # type: ignore[attr-defined]
+        botocore_config_module.Config = _FakeConfig  # type: ignore[attr-defined]
+
+        with patch.dict(
+            "sys.modules",
+            {
+                "boto3": boto3_module,
+                "botocore": botocore_module,
+                "botocore.config": botocore_config_module,
+            },
+            clear=False,
+        ):
+            with patch.dict(
+                "os.environ",
+                {
+                    "MARKET_S3_ENDPOINT": "https://obs.ap-southeast-1.myhuaweicloud.com",
+                    "MARKET_S3_ACCESS_KEY": "ak",
+                    "MARKET_S3_SECRET_KEY": "sk",
+                    "MARKET_S3_PAYLOAD_SIGNING_ENABLED": "false",
+                },
+                clear=False,
+            ):
+                index_builder_module._create_obs_s3_client()
+
+        cfg = captured_kwargs["config"]
         self.assertFalse(cfg.s3.get("payload_signing_enabled"))
 
     def test_add_and_delete_rebuild_from_manifest(self) -> None:
