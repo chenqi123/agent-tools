@@ -60,7 +60,11 @@ def _collect_skill_dirs(skills_dir: Path) -> list[str]:
 def main() -> None:
     args = parse_args()
     skills_dir = Path(args.skills_dir).resolve()
-    output_dir = Path(args.output_dir).resolve()
+    output_dir_raw = str(args.output_dir).strip()
+    if output_dir_raw.startswith("obs://"):
+        output_dir: str | Path = output_dir_raw
+    else:
+        output_dir = Path(output_dir_raw).resolve()
 
     item_paths = [str(path) for path in args.item_paths if str(path).strip()]
     if not item_paths:

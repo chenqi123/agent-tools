@@ -375,11 +375,19 @@ class Retriever:
 
 
 
-def _resolve_typed_index_dir(*, index_dir: str | Path, item_type: str) -> Path:
-    base_dir = Path(index_dir).resolve()
+def _resolve_typed_index_dir(*, index_dir: str | Path, item_type: str) -> str | Path:
+    raw_dir = str(index_dir).strip()
     normalized_type = str(item_type or "skill").strip().lower()
     if normalized_type not in {"skill", "plugin"}:
         raise ValueError("item_type must be one of: skill, plugin")
+
+    if raw_dir.startswith("obs://"):
+        cleaned = raw_dir.rstrip("/")
+        if cleaned.endswith(f"/{normalized_type}s"):
+            return cleaned
+        return f"{cleaned}/{normalized_type}s"
+
+    base_dir = Path(index_dir).resolve()
 
     direct_manifest = base_dir / "manifest.json"
     if direct_manifest.exists():

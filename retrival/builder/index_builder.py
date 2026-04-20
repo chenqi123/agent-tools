@@ -59,11 +59,19 @@ class ResolvedItemPath:
 
 class IndexBuilder:
     @staticmethod
-    def build(item_paths: List[str], output_dir: str | Path, *, item_type: ItemType = "skill") -> Path:
+    def build(item_paths: List[str], output_dir: str | Path, *, item_type: ItemType = "skill") -> str | Path:
+        normalized_output = str(output_dir).strip()
+        resolved_item_type = _normalize_item_type(item_type)
+        if _is_obs_uri(normalized_output):
+            return _build_and_upload_obs_index(
+                item_paths=_normalize_item_paths(item_paths),
+                output_uri=normalized_output,
+                item_type=resolved_item_type,
+            )
         builder = _IndexBuildWorkflow(
             item_paths=_normalize_item_paths(item_paths),
             output_dir=Path(output_dir),
-            item_type=_normalize_item_type(item_type),
+            item_type=resolved_item_type,
         )
         return builder.build()
 
@@ -74,10 +82,9 @@ class IndexBuilder:
         output_dir: str | Path,
         *,
         item_type: ItemType = "skill",
-    ) -> Path:
+    ) -> str | Path:
         resolved_item_type = _normalize_item_type(item_type)
-        base_dir = _resolve_typed_index_dir(Path(base_index_dir), resolved_item_type)
-        manifest = _load_manifest(base_dir)
+        manifest = _load_manifest_from_any(base_index_dir, resolved_item_type)
         existing = [str(path) for path in manifest.get("item_paths") or ()]
         combined = _normalize_item_paths([*existing, *item_paths])
         return IndexBuilder.build(combined, output_dir, item_type=resolved_item_type)
@@ -89,10 +96,9 @@ class IndexBuilder:
         output_dir: str | Path,
         *,
         item_type: ItemType = "skill",
-    ) -> Path:
+    ) -> str | Path:
         resolved_item_type = _normalize_item_type(item_type)
-        base_dir = _resolve_typed_index_dir(Path(base_index_dir), resolved_item_type)
-        manifest = _load_manifest(base_dir)
+        manifest = _load_manifest_from_any(base_index_dir, resolved_item_type)
         existing = [str(path) for path in manifest.get("item_paths") or ()]
         removed = set(_normalize_item_paths(item_paths))
         remaining = [path for path in existing if path not in removed]
@@ -358,7 +364,11 @@ def _download_obs_zip(obs_uri: str, destination_path: Path) -> Path:
     return destination_path
 
 
-def _create_obs_s3_client():
+def _create_obs_s3_client(
+    *,
+    payload_signing_enabled: bool | None = None,
+    addressing_style: str | None = None,
+):
     try:
         import boto3  # type: ignore
         from botocore.config import Config  # type: ignore
@@ -382,11 +392,22 @@ def _create_obs_s3_client():
     else:
         use_ssl = endpoint.startswith("https://")
 
+    resolved_payload_signing = payload_signing_enabled
+    if resolved_payload_signing is None:
+        payload_signing_raw = (
+            os.getenv("MARKET_S3_PAYLOAD_SIGNING_ENABLED")
+            or os.getenv("OBS_S3_PAYLOAD_SIGNING_ENABLED")
+            or "false"
+        ).strip().lower()
+        resolved_payload_signing = payload_signing_raw in {"1", "true", "yes", "on"}
+
+    resolved_addressing_style = addressing_style or _resolve_obs_addressing_style_from_env()
+
     s3_subconfig: Dict[str, object] = {
-        "addressing_style": "virtual",
-        "payload_signing_enabled": False,
+        "addressing_style": resolved_addressing_style,
+        "payload_signing_enabled": resolved_payload_signing,
     }
-    botocore_config = Config(signature_version="s3v4", s3=s3_subconfig)
+    botocore_config = _new_obs_botocore_config(Config, s3_subconfig=s3_subconfig)
 
     return boto3.client(
         "s3",
@@ -397,6 +418,18 @@ def _create_obs_s3_client():
         use_ssl=use_ssl,
         config=botocore_config,
     )
+
+
+def _new_obs_botocore_config(config_cls, *, s3_subconfig: Dict[str, object]):
+    try:
+        return config_cls(
+            signature_version="s3v4",
+            s3=s3_subconfig,
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        )
+    except TypeError:
+        return config_cls(signature_version="s3v4", s3=s3_subconfig)
 
 
 def _parse_obs_uri(uri: str) -> Dict[str, str]:
@@ -494,6 +527,115 @@ def _resolve_typed_output_dir(*, output_dir: Path, item_type: ItemType) -> Path:
     return output_dir / f"{item_type}s"
 
 
+def _is_obs_uri(value: str | Path) -> bool:
+    return str(value).strip().startswith("obs://")
+
+
+def _build_and_upload_obs_index(*, item_paths: List[str], output_uri: str, item_type: ItemType) -> str:
+    with tempfile.TemporaryDirectory(prefix=f"finder-{item_type}-obs-output-") as tmpdir:
+        local_out_root = Path(tmpdir) / "index-output"
+        builder = _IndexBuildWorkflow(
+            item_paths=item_paths,
+            output_dir=local_out_root,
+            item_type=item_type,
+        )
+        local_typed_dir = builder.build()
+        typed_output_uri = _typed_obs_output_uri(output_uri, item_type=item_type)
+        _upload_local_dir_to_obs(local_typed_dir, typed_output_uri)
+        return typed_output_uri
+
+
+def _typed_obs_output_uri(output_uri: str, *, item_type: ItemType) -> str:
+    cleaned = output_uri.rstrip("/")
+    if cleaned.endswith(f"/{item_type}s"):
+        return cleaned
+    return f"{cleaned}/{item_type}s"
+
+
+def _upload_local_dir_to_obs(local_dir: Path, output_uri: str) -> None:
+    parsed = _parse_obs_dir_uri(output_uri)
+    primary_signing = _resolve_payload_signing_enabled_from_env()
+    primary_addressing = _resolve_obs_addressing_style_from_env()
+    alternative_addressing = "path" if primary_addressing == "virtual" else "virtual"
+    clients: Dict[tuple[bool, str], object] = {}
+
+    def _get_client(signing: bool, style: str):
+        key = (signing, style)
+        if key not in clients:
+            clients[key] = _create_obs_s3_client(payload_signing_enabled=signing, addressing_style=style)
+        return clients[key]
+
+    for path in sorted(local_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = str(path.relative_to(local_dir)).replace("\\", "/")
+        key = _join_obs_key(parsed["key_prefix"], rel)
+        body = path.read_bytes()
+        attempts = [
+            (primary_signing, primary_addressing),
+            (not primary_signing, primary_addressing),
+            (primary_signing, alternative_addressing),
+            (not primary_signing, alternative_addressing),
+        ]
+        last_error: Exception | None = None
+        for signing, style in attempts:
+            client = _get_client(signing, style)
+            try:
+                client.put_object(Bucket=parsed["bucket"], Key=key, Body=body)
+                last_error = None
+                break
+            except Exception as exc:
+                if not _is_retryable_obs_put_error(exc):
+                    raise
+                last_error = exc
+        if last_error is not None:
+            raise last_error
+
+
+def _resolve_payload_signing_enabled_from_env() -> bool:
+    payload_signing_raw = (
+        os.getenv("MARKET_S3_PAYLOAD_SIGNING_ENABLED")
+        or os.getenv("OBS_S3_PAYLOAD_SIGNING_ENABLED")
+        or "false"
+    ).strip().lower()
+    return payload_signing_raw in {"1", "true", "yes", "on"}
+
+
+def _resolve_obs_addressing_style_from_env() -> str:
+    raw = (os.getenv("MARKET_S3_ADDRESSING_STYLE") or os.getenv("OBS_S3_ADDRESSING_STYLE") or "virtual").strip().lower()
+    if raw not in {"virtual", "path"}:
+        return "virtual"
+    return raw
+
+
+def _is_retryable_obs_put_error(exc: Exception) -> bool:
+    response = getattr(exc, "response", None)
+    if isinstance(response, dict):
+        error = response.get("Error")
+        if isinstance(error, dict):
+            code = str(error.get("Code") or "").strip()
+            if code in {"XAmzContentSHA256Mismatch", "VirtualHostDomainRequired"}:
+                return True
+    text = str(exc)
+    return "XAmzContentSHA256Mismatch" in text or "VirtualHostDomainRequired" in text
+
+
+def _parse_obs_dir_uri(uri: str) -> Dict[str, str]:
+    parsed = urlparse(uri)
+    bucket = (parsed.netloc or "").strip()
+    key_prefix = (parsed.path or "").lstrip("/").rstrip("/")
+    if parsed.scheme != "obs" or not bucket:
+        raise ValueError(f"Invalid OBS directory uri: {uri}")
+    return {"bucket": bucket, "key_prefix": key_prefix}
+
+
+def _join_obs_key(prefix: str, name: str) -> str:
+    clean_name = str(name).lstrip("/")
+    if not prefix:
+        return clean_name
+    return f"{prefix.rstrip('/')}/{clean_name}"
+
+
 def _resolve_typed_index_dir(base_dir: Path, item_type: ItemType) -> Path:
     resolved = base_dir.resolve()
     direct_manifest = resolved / INDEX_MANIFEST_FILENAME
@@ -509,6 +651,44 @@ def _resolve_typed_index_dir(base_dir: Path, item_type: ItemType) -> Path:
     if typed_manifest.exists():
         return typed_dir
     raise FileNotFoundError(f"Index manifest not found: {direct_manifest} or {typed_manifest}")
+
+
+def _resolve_typed_obs_index_uri(base_uri: str, item_type: ItemType) -> str:
+    cleaned = base_uri.rstrip("/")
+    if cleaned.endswith(f"/{item_type}s"):
+        return cleaned
+    return f"{cleaned}/{item_type}s"
+
+
+def _load_manifest_from_any(base_index_dir: str | Path, item_type: ItemType) -> Dict[str, object]:
+    raw = str(base_index_dir).strip()
+    if _is_obs_uri(raw):
+        typed_uri = _resolve_typed_obs_index_uri(raw, item_type)
+        parsed = _parse_obs_dir_uri(typed_uri)
+        key = _join_obs_key(parsed["key_prefix"], INDEX_MANIFEST_FILENAME)
+        payload = _download_obs_object_text(bucket=parsed["bucket"], key=key)
+        manifest = json.loads(payload)
+        manifest_type = _normalize_item_type(str(manifest.get("item_type") or "skill"))
+        if manifest_type != item_type:
+            raise ValueError(f"Base index item_type={manifest_type} does not match requested item_type={item_type}")
+        return manifest
+    base_dir = _resolve_typed_index_dir(Path(base_index_dir), item_type)
+    return _load_manifest(base_dir)
+
+
+def _download_obs_object_text(*, bucket: str, key: str) -> str:
+    client = _create_obs_s3_client()
+    response = client.get_object(Bucket=bucket, Key=key)
+    body = response.get("Body")
+    if body is None:
+        raise RuntimeError(f"OBS object body is empty: obs://{bucket}/{key}")
+    try:
+        return body.read().decode("utf-8")
+    finally:
+        try:
+            body.close()
+        except Exception:
+            pass
 
 
 def _build_retrieval_text(*, skill_id: str, name: str, description: str, content: str, cid: str) -> str:
