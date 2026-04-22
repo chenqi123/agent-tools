@@ -81,6 +81,12 @@ class Settings(BaseSettings):
         ),
     )
 
+    # 接口日志开关（默认开启）
+    interface_log_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("MARKET_INTERFACE_LOG_ENABLED", "INTERFACE_LOG_ENABLED"),
+    )
+
     @field_validator("system_admin_user", mode="before")
     @classmethod
     def _normalize_system_admin_user(cls, v: object) -> str:
