@@ -90,3 +90,7 @@ uv.lock
 
 # Trae IDE
 .trae/
+
+# Claude
+CLAUDE.md
+.claude/
