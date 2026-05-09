@@ -44,6 +44,11 @@ class WorkerManager:
         self.kv_cache_manager = kv_cache_manager
         self._workload_manager = None
         self._load_store = AtomicLoadStore()  # 线程安全的负载存储
+        self._on_worker_discovered_callbacks: list = []
+
+    def on_worker_discovered(self, callback) -> None:
+        """注册 worker 发现回调，callback(worker: WorkerInfo)"""
+        self._on_worker_discovered_callbacks.append(callback)
 
     def set_workload_manager(self, workload_manager):
         """设置 workload_manager 引用"""
@@ -489,6 +494,13 @@ class WorkerManager:
 
                 # 添加到group
                 self._add_to_group(worker)
+
+                # 通知回调
+                for cb in self._on_worker_discovered_callbacks:
+                    try:
+                        cb(worker)
+                    except Exception as e:
+                        logger.error(f"Worker discovered callback error: {e}")
             else:
                 # 更新现有工作器信息
                 old_worker = self.workers[worker.worker_id]

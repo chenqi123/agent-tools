@@ -40,6 +40,7 @@ event_generator: KVEventGenerator | None = None
 kvcache_manager: KVCacheManager | None = None
 worker_manager: WorkerManager | None = None
 workload_manager: WorkloadManager | None = None
+kv_event_subscriber = None
 scheduler: Scheduler | None = None
 router: Router | None = None
 circuit_breaker: CircuitBreaker | None = None
@@ -628,6 +629,7 @@ def create_app(cfg: Settings) -> FastAPI:
         kvcache_manager, \
         worker_manager, \
         workload_manager, \
+        kv_event_subscriber, \
         scheduler, \
         router, \
         circuit_breaker, \
@@ -659,6 +661,19 @@ def create_app(cfg: Settings) -> FastAPI:
 
     # 注册事件处理器
     worker_manager.register_event_handlers()
+
+    # worker_event 模式：初始化 ZMQ 事件订阅器
+    if settings.kv_event_mode == "worker_event":
+        from openjiuwentools.infer_router.kv_cache.kv_event_subscriber import KVEventSubscriber
+        kv_event_subscriber = KVEventSubscriber(
+            event_manager=event_manager,
+            kvcache_manager=kvcache_manager,
+        )
+        worker_manager.on_worker_discovered(
+            lambda w: kv_event_subscriber.subscribe(w.worker_id, w.kv_event_endpoint)
+            if w.kv_event_endpoint else None
+        )
+        logger.info("KVEventSubscriber initialized for worker_event mode")
 
     scheduler = Scheduler(kvcache_manager)
     router = Router(kvcache_manager, worker_manager)
@@ -693,7 +708,7 @@ def create_app(cfg: Settings) -> FastAPI:
             if exception:
                 log_line += f"\n{exception}"
 
-            log_dir = "/home/xrx/agent-tools/packages/infer_router/logs"
+            log_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "logs")
             os.makedirs(log_dir, exist_ok=True)
             with open(f"{log_dir}/router.log", "a", encoding="utf-8") as f:
                 f.write(log_line + "\n")
@@ -732,11 +747,20 @@ def create_app(cfg: Settings) -> FastAPI:
         metrics.start_metrics_server()
         await performance_stats.start()
 
+        # worker_event 模式：为已发现的 worker 启动 ZMQ 订阅
+        if kv_event_subscriber is not None:
+            for wid, worker in worker_manager.get_all_workers().items():
+                if worker.kv_event_endpoint:
+                    kv_event_subscriber.subscribe(wid, worker.kv_event_endpoint)
+            logger.info("KVEventSubscriber: subscribed to discovered workers")
+
         logger.info("Jiuwen Agent Router started successfully")
 
         yield
 
         logger.info("Shutting down Jiuwen Agent Router...")
+        if kv_event_subscriber is not None:
+            await kv_event_subscriber.stop()
         await worker_manager.stop()
         await performance_stats.stop()
         logger.info("Jiuwen Agent Router shutdown completed")

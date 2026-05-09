@@ -1,0 +1,39 @@
+workers:
+  - worker_id: worker-1-prefill
+    model: Qwen3-0.6B
+    url: http://127.0.0.1:8010
+    available_memory: 16000000000
+    current_load: 0
+    cached_prefixes: []
+    engine_type: vllm
+    worker_type: prefill
+    group: group1
+    kv_event_endpoint: tcp://127.0.0.1:9010
+  - worker_id: worker-2-decode
+    model: Qwen3-0.6B
+    url: http://127.0.0.1:8020
+    available_memory: 16000000000
+    current_load: 0
+    cached_prefixes: []
+    engine_type: vllm
+    worker_type: decode
+    group: group1
+  - worker_id: worker-4-prefill
+    model: Qwen3-0.6B
+    url: http://127.0.0.1:8030
+    available_memory: 16000000000
+    current_load: 0
+    cached_prefixes: []
+    engine_type: vllm
+    worker_type: prefill
+    group: group2
+    kv_event_endpoint: tcp://127.0.0.1:9030
+  - worker_id: worker-5-decode
+    model: Qwen3-0.6B
+    url: http://127.0.0.1:8040
+    available_memory: 16000000000
+    current_load: 0
+    cached_prefixes: []
+    engine_type: vllm
+    worker_type: decode
+    group: group2

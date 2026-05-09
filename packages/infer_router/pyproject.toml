@@ -35,6 +35,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+zmq = [
+    "pyzmq>=25.0",
+    "msgspec>=0.18.0",
+]
 dev = [
     "pytest>=7.0",
     "pytest-asyncio>=0.21",

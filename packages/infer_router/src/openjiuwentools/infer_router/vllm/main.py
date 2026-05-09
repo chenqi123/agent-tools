@@ -1,0 +1,290 @@
+import asyncio
+import json
+import logging
+import signal
+
+import uvloop
+
+from args import parse_args
+from engine_monitor import EngineMonitor
+from worker_publisher import KvEventPublisher, MetricsPublisher, WorkerPublisher
+from prometheus_logger import JiuwenBackendMetrics, StatLoggerFactory
+from registry import EtcdRegistry
+from snapshot import prepare_snapshot_engine
+from transport import serve_http, serve_tcp
+
+logger = logging.getLogger("jiuwen.worker")
+
+_DEFAULT_GRACE_PERIOD_SECS = 5.0
+
+
+async def kv_event_listener(endpoint: str, topic: str = "") -> None:
+    """通过 ZMQ SUB 订阅 vLLM 发布的 KV cache 事件（BlockStored/BlockRemoved/AllBlocksCleared）并记录到日志。"""
+    import msgspec
+    import zmq
+    import zmq.asyncio
+    from vllm.distributed.kv_events import KVEventBatch
+
+    ctx = zmq.asyncio.Context()
+    sub = ctx.socket(zmq.SUB)
+    sub.connect(endpoint)
+    sub.setsockopt(zmq.SUBSCRIBE, topic.encode())
+
+    decoder = msgspec.msgpack.Decoder(KVEventBatch)
+    logger.info("KV event listener started, subscribing to %s", endpoint)
+
+    try:
+        while True:
+            topic_bytes, seq_bytes, payload = await sub.recv_multipart()
+            seq = int.from_bytes(seq_bytes, "big")
+            batch: KVEventBatch = decoder.decode(payload)
+            for event in batch.events:
+                logger.info("KV event seq=%d ts=%s type=%s event=%s",
+                            seq, batch.ts, type(event).__name__, event)
+    finally:
+        sub.close()
+        ctx.term()
+
+
+def _build_engine(args):
+    from vllm.config.kv_events import KVEventsConfig
+    from vllm.engine.arg_utils import AsyncEngineArgs
+    from vllm.v1.engine.async_llm import AsyncLLM
+
+    kv_cfg_dict = json.loads(args.kv_events_config) if args.kv_events_config else None
+    kv_cfg = KVEventsConfig(**kv_cfg_dict) if kv_cfg_dict else None
+
+    kv_transfer_cfg = json.loads(args.kv_transfer_config) if args.kv_transfer_config else None
+
+    extra_kwargs = {}
+    if getattr(args, "enable_sleep_mode", False):
+        extra_kwargs["enable_sleep_mode"] = True
+    if kv_transfer_cfg is not None:
+        extra_kwargs["kv_transfer_config"] = kv_transfer_cfg
+
+    engine_args = AsyncEngineArgs(
+        model=args.model,
+        served_model_name=[args.served_model_name or args.model],
+        tensor_parallel_size=args.tensor_parallel_size,
+        pipeline_parallel_size=args.pipeline_parallel_size,
+        gpu_memory_utilization=args.gpu_memory_utilization,
+        max_model_len=args.max_model_len,
+        max_num_seqs=args.max_num_seqs,
+        dtype=args.dtype,
+        quantization=args.quantization,
+        trust_remote_code=args.trust_remote_code,
+        enable_prefix_caching=args.enable_prefix_caching,
+        kv_events_config=kv_cfg,
+        **extra_kwargs,
+    )
+
+    model_name = args.served_model_name or args.model
+    component_gauges = JiuwenBackendMetrics(model_name=model_name, component_name="vllm-worker")
+    stat_logger_factory = StatLoggerFactory(component_gauges=component_gauges)
+
+    engine = AsyncLLM.from_engine_args(engine_args, stat_loggers=[stat_logger_factory])
+    return engine, kv_cfg_dict, stat_logger_factory
+
+
+async def _start_worker_publisher(
+    kv_cfg: dict | None,
+    relay_endpoint: str | None = None,
+    worker_id: str = "",
+    worker_mode: str = "aggregated",
+    metrics_interval: float = 5.0,
+) -> tuple[WorkerPublisher | None, KvEventPublisher | None, MetricsPublisher | None]:
+    """启动 WorkerPublisher 及其子发布器。
+
+    返回 (worker_publisher, kv_event_publisher, metrics_publisher)。
+    decode 节点不上报 KV 事件，但仍上报负载指标。
+    """
+    if not relay_endpoint:
+        # 无 relay_endpoint 时仅本地监听 KV 事件日志
+        if kv_cfg and kv_cfg.get("enable_kv_cache_events") and worker_mode != "decode":
+            vllm_pub = kv_cfg.get("endpoint", "tcp://*:5557")
+            sub_endpoint = vllm_pub.replace("tcp://*:", "tcp://127.0.0.1:").replace("tcp://:", "tcp://127.0.0.1:").replace("tcp://0.0.0.0:", "tcp://127.0.0.1:")
+            topic = kv_cfg.get("topic", "")
+            task = asyncio.create_task(kv_event_listener(sub_endpoint, topic))
+
+            def _on_listener_done(t):
+                if t.cancelled():
+                    return
+                exc = t.exception()
+                if exc:
+                    logger.error("KV event listener crashed: %s", exc, exc_info=exc)
+
+            task.add_done_callback(_on_listener_done)
+        return None, None, None
+
+    # 启动 WorkerPublisher（ZMQ PUB socket）
+    worker_pub = WorkerPublisher(relay_endpoint)
+    await worker_pub.start()
+
+    # 启动 KvEventPublisher（仅 prefill/aggregated 节点）
+    kv_pub = None
+    if worker_mode != "decode" and kv_cfg and kv_cfg.get("enable_kv_cache_events"):
+        vllm_pub = kv_cfg.get("endpoint", "tcp://*:5557")
+        sub_endpoint = vllm_pub.replace("tcp://*:", "tcp://127.0.0.1:").replace("tcp://:", "tcp://127.0.0.1:").replace("tcp://0.0.0.0:", "tcp://127.0.0.1:")
+        topic = kv_cfg.get("topic", "")
+        kv_pub = KvEventPublisher(
+            worker_publisher=worker_pub,
+            sub_endpoint=sub_endpoint,
+            topic=topic,
+            worker_id=worker_id,
+        )
+        kv_pub.start()
+
+    # 启动 MetricsPublisher（所有节点都上报负载）
+    metrics_pub = MetricsPublisher(
+        worker_publisher=worker_pub,
+        worker_id=worker_id,
+        interval=metrics_interval,
+    )
+    metrics_pub.start()
+
+    return worker_pub, kv_pub, metrics_pub
+
+
+# ---------------------------------------------------------------------------
+# Graceful shutdown
+# ---------------------------------------------------------------------------
+
+async def _graceful_shutdown(server_close, engine, shutdown_event,
+                             registry=None, worker_publisher=None,
+                             kv_publisher=None, metrics_publisher=None,
+                             grace_period_s=None):
+    if shutdown_event.is_set():
+        return
+    shutdown_event.set()
+
+    if grace_period_s is None:
+        grace_period_s = _DEFAULT_GRACE_PERIOD_SECS
+
+    if registry:
+        await registry.deregister()
+
+    if metrics_publisher:
+        await metrics_publisher.stop()
+    if kv_publisher:
+        await kv_publisher.stop()
+    if worker_publisher:
+        await worker_publisher.stop()
+
+    logger.info("Shutdown signal received, grace period %.2fs for in-flight requests", grace_period_s)
+    if grace_period_s > 0:
+        await asyncio.sleep(grace_period_s)
+
+    logger.info("Grace period ended, stopping server")
+    server_close()
+
+    if hasattr(engine, "shutdown"):
+        engine.shutdown()
+    logger.info("Shutdown complete")
+
+
+def _install_signal_handlers(loop, server_close, engine, shutdown_event,
+                             registry=None, worker_publisher=None,
+                             kv_publisher=None, metrics_publisher=None):
+    shutdown_task = None
+
+    def _on_done(task):
+        nonlocal shutdown_task
+        try:
+            task.result()
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            logger.exception("Graceful shutdown failed")
+        finally:
+            if shutdown_task is task:
+                shutdown_task = None
+
+    def _handler():
+        nonlocal shutdown_task
+        if shutdown_task is not None and not shutdown_task.done():
+            logger.debug("Shutdown already in progress, ignoring duplicate signal")
+            return
+        shutdown_task = asyncio.create_task(
+            _graceful_shutdown(server_close, engine, shutdown_event,
+                               registry=registry,
+                               worker_publisher=worker_publisher,
+                               kv_publisher=kv_publisher,
+                               metrics_publisher=metrics_publisher)
+        )
+        shutdown_task.add_done_callback(_on_done)
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, _handler)
+    logger.info("Signal handlers installed for graceful shutdown (grace=%.1fs)", _DEFAULT_GRACE_PERIOD_SECS)
+
+
+# ---------------------------------------------------------------------------
+# Worker entry
+# ---------------------------------------------------------------------------
+
+async def worker() -> None:
+    args = parse_args()
+
+    snapshot_result = await prepare_snapshot_engine(args, _build_engine)
+    if snapshot_result is not None:
+        engine, kv_cfg, stat_logger_factory = snapshot_result
+    else:
+        engine, kv_cfg, stat_logger_factory = _build_engine(args)
+
+    shutdown_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    if args.request_plane == "tcp":
+        close_fn, serve_coro = await serve_tcp(args, engine, shutdown_event)
+    else:
+        close_fn, serve_coro = await serve_http(args, engine, shutdown_event)
+
+    registry = None
+    if args.etcd_endpoints:
+        model_name = args.served_model_name or args.model
+        registry = EtcdRegistry(
+            etcd_endpoints=args.etcd_endpoints,
+            service_name=args.service_name or model_name,
+            host=args.host,
+            port=args.port,
+            ttl=args.registry_ttl,
+            metadata={
+                "model": model_name,
+                "request_plane": args.request_plane,
+                "worker_mode": args.worker_mode,
+            },
+        )
+        await registry.register()
+
+    worker_id = registry.worker_id if registry else ""
+    worker_publisher, kv_publisher, metrics_publisher = await _start_worker_publisher(
+        kv_cfg,
+        relay_endpoint=args.kv_relay_endpoint,
+        worker_id=worker_id,
+        worker_mode=args.worker_mode,
+    )
+
+    monitor = EngineMonitor(engine, shutdown_event)
+    if metrics_publisher:
+        metrics_publisher.set_metrics_source(stat_logger_factory)
+
+    _install_signal_handlers(loop, close_fn, engine, shutdown_event,
+                             registry=registry,
+                             worker_publisher=worker_publisher,
+                             kv_publisher=kv_publisher,
+                             metrics_publisher=metrics_publisher)
+    await serve_coro
+    monitor.stop()
+    logger.info("Worker exited")
+
+
+def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+    )
+    uvloop.run(worker())
+
+
+if __name__ == "__main__":
+    main()

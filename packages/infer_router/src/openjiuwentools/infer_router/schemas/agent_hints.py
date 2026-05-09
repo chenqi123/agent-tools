@@ -81,6 +81,7 @@ class WorkerInfo(BaseModel):
     worker_type: WorkerType = WorkerType.COMBINED
     group: str = "default"
     kv_addr: str = Field(default="", description="KV存储地址，用于P2P disagg connector")
+    kv_event_endpoint: str = Field(default="", description="ZMQ PUB endpoint for KV cache events from worker")
 
     @property
     def available_memory(self) -> int:

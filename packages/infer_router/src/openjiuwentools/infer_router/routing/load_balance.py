@@ -252,7 +252,10 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
     ) -> tuple[WorkerInfo, WorkerInfo]:
         from openjiuwentools.infer_router.schemas.agent_hints import WorkerType
 
-        logger.info(f"[ALGO: CTS] Starting worker pair selection for {len(groups)} groups")
+        logger.info(
+            f"[ALGO: CTS] Starting worker pair selection for {len(groups)} groups, "
+            f"prefix_id={route_hint.prefix_id}"
+        )
 
         if not groups:
             raise ValueError("No groups available")
@@ -309,6 +312,20 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 for w in decode_workers
             }
 
+            # decode_scores = {
+            #     w.worker_id: self.calculate_score(
+            #         w,
+            #         decode_workers,
+            #         route_hint,
+            #         overlap_scores,
+            #         None,
+            #         0,
+            #         decode_cost,
+            #         iat_factor,
+            #     )
+            #     for w in decode_workers
+            # }
+
             prefill_best_id = max(prefill_scores, key=prefill_scores.get)
             decode_best_id = max(decode_scores, key=decode_scores.get)
 
@@ -318,6 +335,12 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
             average_score = (2 * prefill_best_score * decode_best_score) / (
                 prefill_best_score + decode_best_score
             )
+
+            # score_sum = prefill_best_score + decode_best_score
+            # if prefill_best_score > 0 and decode_best_score > 0 and score_sum > 0:
+            #     average_score = (2 * prefill_best_score * decode_best_score) / score_sum
+            # else:
+            #     average_score = score_sum / 2.0
 
             logger.info(
                 f"[ALGO: CTS] Group {group_name}: prefill={prefill_best_id}({prefill_best_score:.3f}), "
@@ -622,14 +645,15 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
 
         # 3.5 LinTS 评分
         lints_score = self._lints_sample(worker.worker_id, x)
-        logger.debug(f"[ALGO: CTS] {worker.worker_id}: lints_score={lints_score:.3f}")
+        logger.info(f"[ALGO: CTS] {worker.worker_id}: lints_score={lints_score:.3f}")
 
         # 3.6 探索奖励
         explore_w = self.base_ts_weight / (1.0 + float(reuse_after) * iat_factor)
         explore_bonus = explore_w * self._ts_sample(worker.worker_id)
-        logger.debug(f"[ALGO: CTS] {worker.worker_id}: explore_bonus={explore_bonus:.3f}")
+        logger.info(f"[ALGO: CTS] {worker.worker_id}: explore_bonus={explore_bonus:.3f}")
 
         val = lints_score + explore_bonus
+        logger.info(f"[ALGO: CTS] {worker.worker_id}: val_before_modifiers={val:.3f}, last_w={last_w}, reuse_after={reuse_after}")
 
         # 3.7 亲和性奖励
         if last_w == worker.worker_id and reuse_after > 0:
@@ -639,24 +663,30 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 + self.affinity_iat_weight * iat_factor
             ) * (0.5 + 0.5 * overlap)
             val += affinity_bonus
-            logger.debug(f"[ALGO: CTS] {worker.worker_id}: affinity_bonus={affinity_bonus:.3f}")
+            logger.info(f"[ALGO: CTS] {worker.worker_id}: affinity_bonus={affinity_bonus:.3f}")
 
-        # 3.8 切换惩罚
+        # 3.8 切换惩罚（KV缓存重叠高时折扣：重叠越大，切换到该worker越值得）
         if last_w is not None and worker.worker_id != last_w and reuse_after > 0:
-            switch_penalty = (
+            raw_switch_penalty = (
                 self.switch_cost_base
                 + self.switch_cost_reuse * float(reuse_after)
                 + self.switch_cost_iat * iat_factor
             )
-            val -= switch_penalty
-            logger.debug(f"[ALGO: CTS] {worker.worker_id}: switch_penalty={switch_penalty:.3f}")
+            # switch_penalty = raw_switch_penalty * (1.0 - overlap)
+            
+            val -= raw_switch_penalty
+            logger.info(
+                f"[ALGO: CTS] {worker.worker_id}: raw_switch_penalty={raw_switch_penalty:.3f}, "
+                f"overlap_discount={overlap:.3f}, effective_switch_penalty={raw_switch_penalty:.3f}, "
+                f"val_after_penalty={val:.3f}"
+            )
 
         # 3.9 负载平衡
         load_mod = self._load_score(worker, job_cost_total)
         if last_w == worker.worker_id and reuse_after > 0:
             load_mod = max(load_mod, self.sticky_load_floor)
         val *= load_mod
-        logger.debug(
+        logger.info(
             f"[ALGO: CTS] {worker.worker_id}: load_mod={load_mod:.3f}, final_score={val:.3f}"
         )
 
