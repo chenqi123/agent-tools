@@ -25,7 +25,7 @@ class EtcdRegistry:
         group: str = "default",
         engine_type: str = "vllm",
         kv_addr: str = "",
-        kv_event_endpoint: str = "",
+        publisher_endpoint: str = "",
         api_key: str | None = None,
         total_tokens: int = 1000000,
         metadata: dict | None = None,
@@ -39,7 +39,7 @@ class EtcdRegistry:
         self.group = group
         self.engine_type = engine_type
         self.kv_addr = kv_addr
-        self.kv_event_endpoint = kv_event_endpoint
+        self.publisher_endpoint = publisher_endpoint
         self.api_key = api_key
         self.total_tokens = total_tokens
         self.metadata = metadata or {}
@@ -72,7 +72,7 @@ class EtcdRegistry:
             "current_load": 0,
             "cached_prefixes": [],
             "kv_addr": self.kv_addr,
-            "kv_event_endpoint": self.kv_event_endpoint,
+            "publisher_endpoint": self.publisher_endpoint,
             "host": self.host,
             "port": self.port,
             "instance_id": self.instance_id,

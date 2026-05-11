@@ -74,6 +74,8 @@ class WorkerInfo(BaseModel):
     model: str
     total_tokens: int = Field(default=1000000, description="工作器可以承载的token个数")
     current_load: float = 0.0
+    queue_depth: int = 0
+    running_requests: int = 0
     cached_prefixes: list[str] = []
     engine_type: str = "vllm"
     url: str = ""
@@ -81,7 +83,7 @@ class WorkerInfo(BaseModel):
     worker_type: WorkerType = WorkerType.COMBINED
     group: str = "default"
     kv_addr: str = Field(default="", description="KV存储地址，用于P2P disagg connector")
-    kv_event_endpoint: str = Field(default="", description="ZMQ PUB endpoint for KV cache events from worker")
+    publisher_endpoint: str = Field(default="", description="ZMQ PUB endpoint for KV cache events from worker")
 
     @property
     def available_memory(self) -> int:

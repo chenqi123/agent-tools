@@ -73,26 +73,33 @@ class JiuwenStatLogger(StatLoggerBase):
 
     def __init__(
         self,
+        vllm_config: VllmConfig,
         dp_rank: int = 0,
         component_gauges: Optional[JiuwenBackendMetrics] = None,
     ) -> None:
+        self.vllm_config = vllm_config
         self.dp_rank = dp_rank
         self.component_gauges = component_gauges or JiuwenBackendMetrics()
         self.num_gpu_block = 1
         self.kv_cache_usage = 0.0
+        self.num_running_reqs = 0
+        self.num_waiting_reqs = 0
 
     def set_num_gpu_block(self, num_blocks: int) -> None:
         self.num_gpu_block = num_blocks
 
     def record(
         self,
-        scheduler_stats: SchedulerStats,
-        iteration_stats: Optional[IterationStats],
+        scheduler_stats: SchedulerStats | None = None,
+        iteration_stats: IterationStats | None = None,
+        mm_cache_stats=None,
         engine_idx: int = 0,
-        *args: object,
-        **kwargs: object,
     ) -> None:
+        if scheduler_stats is None:
+            return
         self.kv_cache_usage = scheduler_stats.kv_cache_usage
+        self.num_running_reqs = scheduler_stats.num_running_reqs
+        self.num_waiting_reqs = scheduler_stats.num_waiting_reqs
         dp_rank_str = str(self.dp_rank)
         self.component_gauges.set_total_blocks(dp_rank_str, self.num_gpu_block)
         self.component_gauges.set_gpu_cache_usage(
@@ -105,6 +112,8 @@ class JiuwenStatLogger(StatLoggerBase):
             "num_gpu_block": self.num_gpu_block,
             "kv_cache_usage": self.kv_cache_usage,
             "active_decode_blocks": active_decode_blocks,
+            "num_running_reqs": self.num_running_reqs,
+            "num_waiting_reqs": self.num_waiting_reqs,
         }
 
     def init_publish(self) -> None:
@@ -113,7 +122,13 @@ class JiuwenStatLogger(StatLoggerBase):
         self.component_gauges.set_gpu_cache_usage(dp_rank_str, 0.0)
 
     def log_engine_initialized(self) -> None:
-        logger.info("JiuwenStatLogger ready, Prometheus metrics active")
+        num_gpu_blocks = self.vllm_config.cache_config.num_gpu_blocks
+        if num_gpu_blocks:
+            self.num_gpu_block = num_gpu_blocks
+        logger.info(
+            "JiuwenStatLogger ready, num_gpu_blocks=%d, Prometheus metrics active",
+            self.num_gpu_block,
+        )
 
 
 class StatLoggerFactory:
@@ -128,6 +143,7 @@ class StatLoggerFactory:
 
     def __call__(self, vllm_config: VllmConfig, dp_rank: int) -> StatLoggerBase:
         stat_logger = JiuwenStatLogger(
+            vllm_config=vllm_config,
             dp_rank=dp_rank,
             component_gauges=self.component_gauges,
         )

@@ -262,6 +262,7 @@ async def worker() -> None:
         relay_endpoint=args.kv_relay_endpoint,
         worker_id=worker_id,
         worker_mode=args.worker_mode,
+        metrics_interval=args.metrics_interval,
     )
 
     monitor = EngineMonitor(engine, shutdown_event)

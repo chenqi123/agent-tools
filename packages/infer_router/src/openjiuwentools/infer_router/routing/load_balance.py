@@ -476,12 +476,12 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         prefill_cost: float,
         iat_factor: float,
     ) -> list[float]:
-        """构建特征向量（9维），与 Dynamo 对齐"""
+        """构建特征向量（11维）"""
         import math
 
-        # 计算负载惩罚
-        npu_usage = worker.current_load / 100.0  # 归一化到 0-1
-        queue_depth = 0.0  # 可以从 worker 信息中获取
+        npu_usage = worker.current_load / 100.0
+        queue_depth = float(worker.queue_depth)
+        running_requests = float(worker.running_requests)
         _, work_out = self._worker_outstanding(worker.worker_id)
 
         penalties = (
@@ -493,26 +493,25 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         inverse_load = 1.0 / (1.0 + penalties)
         affinity = 1.0 if last_w == worker.worker_id else 0.0
 
-        # 归一化成本 - 与 Dynamo 对齐
         normalized_decode_cost = min(decode_cost / 3.0, 1.0)
-        normalized_prefill_cost = math.tanh(prefill_cost)  # 使用 tanh 而非 min
-
-        # 归一化 outstanding_work - 使用 tanh 归一化到 [0, 1)
+        normalized_prefill_cost = math.tanh(prefill_cost)
         outstanding_norm = math.tanh(0.1 * work_out)
-
-        # 归一化 reuse - 使用 tanh
         reuse_norm = math.tanh(0.25 * float(max(reuse_after, 0)))
+        queue_norm = math.tanh(0.1 * queue_depth)
+        running_norm = math.tanh(0.05 * running_requests)
 
         return [
-            1.0,  # 偏置项
+            1.0,
             inverse_load,
             overlap,
             affinity,
             outstanding_norm,
             normalized_decode_cost,
             normalized_prefill_cost,
-            min(iat_factor / 1.5, 1.0),  # IAT 因子归一化到 [0, 1]
+            min(iat_factor / 1.5, 1.0),
             reuse_norm,
+            queue_norm,
+            running_norm,
         ]
 
     def _lints_sample(self, worker_id: str, x: list[float]) -> float:
@@ -567,7 +566,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
     def _load_score(self, worker: WorkerInfo, job_cost_total: float) -> float:
         """计算负载得分"""
         npu_usage = worker.current_load / 100.0
-        queue_depth = 0.0
+        queue_depth = float(worker.queue_depth)
         outstanding_work = worker.current_load / 100.0
 
         penalty = (
@@ -606,7 +605,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         Returns:
             工作器的分数（越高越好）
         """
-        logger.info(f"[ALGO: CTS] Calculating score for worker {worker.worker_id}")
+        logger.debug(f"[ALGO: CTS] Calculating score for worker {worker.worker_id}")
 
         token_ids = route_hint.token_ids or []
 
@@ -645,15 +644,15 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
 
         # 3.5 LinTS 评分
         lints_score = self._lints_sample(worker.worker_id, x)
-        logger.info(f"[ALGO: CTS] {worker.worker_id}: lints_score={lints_score:.3f}")
+        logger.debug(f"[ALGO: CTS] {worker.worker_id}: lints_score={lints_score:.3f}")
 
         # 3.6 探索奖励
         explore_w = self.base_ts_weight / (1.0 + float(reuse_after) * iat_factor)
         explore_bonus = explore_w * self._ts_sample(worker.worker_id)
-        logger.info(f"[ALGO: CTS] {worker.worker_id}: explore_bonus={explore_bonus:.3f}")
+        logger.debug(f"[ALGO: CTS] {worker.worker_id}: explore_bonus={explore_bonus:.3f}")
 
         val = lints_score + explore_bonus
-        logger.info(f"[ALGO: CTS] {worker.worker_id}: val_before_modifiers={val:.3f}, last_w={last_w}, reuse_after={reuse_after}")
+        logger.debug(f"[ALGO: CTS] {worker.worker_id}: val_before_modifiers={val:.3f}, last_w={last_w}, reuse_after={reuse_after}")
 
         # 3.7 亲和性奖励
         if last_w == worker.worker_id and reuse_after > 0:
@@ -663,7 +662,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 + self.affinity_iat_weight * iat_factor
             ) * (0.5 + 0.5 * overlap)
             val += affinity_bonus
-            logger.info(f"[ALGO: CTS] {worker.worker_id}: affinity_bonus={affinity_bonus:.3f}")
+            logger.debug(f"[ALGO: CTS] {worker.worker_id}: affinity_bonus={affinity_bonus:.3f}")
 
         # 3.8 切换惩罚（KV缓存重叠高时折扣：重叠越大，切换到该worker越值得）
         if last_w is not None and worker.worker_id != last_w and reuse_after > 0:
@@ -673,9 +672,9 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 + self.switch_cost_iat * iat_factor
             )
             # switch_penalty = raw_switch_penalty * (1.0 - overlap)
-            
+
             val -= raw_switch_penalty
-            logger.info(
+            logger.debug(
                 f"[ALGO: CTS] {worker.worker_id}: raw_switch_penalty={raw_switch_penalty:.3f}, "
                 f"overlap_discount={overlap:.3f}, effective_switch_penalty={raw_switch_penalty:.3f}, "
                 f"val_after_penalty={val:.3f}"
@@ -686,7 +685,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         if last_w == worker.worker_id and reuse_after > 0:
             load_mod = max(load_mod, self.sticky_load_floor)
         val *= load_mod
-        logger.info(
+        logger.debug(
             f"[ALGO: CTS] {worker.worker_id}: load_mod={load_mod:.3f}, final_score={val:.3f}"
         )
 
@@ -695,7 +694,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
             val = -1e9
             logger.warning(f"[ALGO: CTS] {worker.worker_id}: Invalid score, set to -1e9")
 
-        logger.info(f"[ALGO: CTS] Worker {worker.worker_id} score: {val:.3f}")
+        logger.debug(f"[ALGO: CTS] Worker {worker.worker_id} score: {val:.3f}")
 
         return float(val)
 
@@ -713,10 +712,10 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
             self._prepare_shared_context(route_hint)
         )
 
-        logger.info(
+        logger.debug(
             f"[ALGO: CTS] Request params: osl={osl}, reuse_after={reuse_after}, last_worker={last_w}"
         )
-        logger.info(f"[ALGO: CTS] Temperature: {temp:.3f}")
+        logger.debug(f"[ALGO: CTS] Temperature: {temp:.3f}")
 
         # 步骤3：为每个工作器计算负载 (pending_tokens + pending_osl * 4)
         loads = []
@@ -771,10 +770,10 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         chosen_worker = workers[chosen_idx]
         chosen_worker_id = chosen_worker.worker_id
 
-        logger.info("[ALGO: CTS] Worker loads and probabilities:")
+        logger.debug("[ALGO: CTS] Worker loads and probabilities:")
         for _i, (worker, load, prob) in enumerate(zip(workers, loads, probs, strict=False)):
             ctx = per_worker_ctx[worker.worker_id]
-            logger.info(
+            logger.debug(
                 f"[ALGO: CTS]   {worker.worker_id}: pending_tokens={ctx['pending_tokens']}, pending_osl={ctx['pending_osl']}, load={load}, prob={prob:.3f}{' <- SELECTED' if worker.worker_id == chosen_worker_id else ''}"
             )
 

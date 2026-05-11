@@ -37,6 +37,8 @@ def _add_jiuwen_args(parser: argparse.ArgumentParser) -> None:
     group.add_argument("--worker-mode", type=str, default="aggregated",
                         choices=["aggregated", "prefill", "decode"],
                         help="Worker mode: aggregated (full inference), prefill only, or decode only")
+    group.add_argument("--metrics-interval", type=float, default=5.0,
+                        help="Interval in seconds for publishing worker metrics (default: 5.0)")
 
 
 def parse_args() -> argparse.Namespace:

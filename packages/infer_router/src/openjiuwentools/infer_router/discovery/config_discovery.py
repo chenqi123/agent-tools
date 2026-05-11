@@ -95,7 +95,7 @@ class ConfigDiscovery(WorkerDiscovery):
                         "worker_type": worker_type,
                         "group": worker_data.get("group", "default"),
                         "kv_addr": worker_data.get("kv_addr", ""),
-                        "kv_event_endpoint": worker_data.get("kv_event_endpoint", ""),
+                        "publisher_endpoint": worker_data.get("publisher_endpoint", ""),
                     }
                     if total_tokens > 0:
                         worker_kwargs["total_tokens"] = total_tokens

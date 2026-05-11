@@ -40,7 +40,7 @@ event_generator: KVEventGenerator | None = None
 kvcache_manager: KVCacheManager | None = None
 worker_manager: WorkerManager | None = None
 workload_manager: WorkloadManager | None = None
-kv_event_subscriber = None
+event_subscriber = None
 scheduler: Scheduler | None = None
 router: Router | None = None
 circuit_breaker: CircuitBreaker | None = None
@@ -629,7 +629,7 @@ def create_app(cfg: Settings) -> FastAPI:
         kvcache_manager, \
         worker_manager, \
         workload_manager, \
-        kv_event_subscriber, \
+        event_subscriber, \
         scheduler, \
         router, \
         circuit_breaker, \
@@ -664,16 +664,22 @@ def create_app(cfg: Settings) -> FastAPI:
 
     # worker_event 模式：初始化 ZMQ 事件订阅器
     if settings.kv_event_mode == "worker_event":
-        from openjiuwentools.infer_router.kv_cache.kv_event_subscriber import KVEventSubscriber
-        kv_event_subscriber = KVEventSubscriber(
-            event_manager=event_manager,
-            kvcache_manager=kvcache_manager,
+        from openjiuwentools.infer_router.kv_cache.kv_event_handler import KVEventHandler
+        from openjiuwentools.infer_router.worker.metrics_handler import MetricsHandler
+        from openjiuwentools.infer_router.worker.worker_event_subscriber import WorkerEventSubscriber
+
+        event_subscriber = WorkerEventSubscriber()
+        event_subscriber.register_handler(
+            "kv_events", KVEventHandler(event_manager, kvcache_manager)
+        )
+        event_subscriber.register_handler(
+            "kv_metrics", MetricsHandler(worker_manager)
         )
         worker_manager.on_worker_discovered(
-            lambda w: kv_event_subscriber.subscribe(w.worker_id, w.kv_event_endpoint)
-            if w.kv_event_endpoint else None
+            lambda w: event_subscriber.subscribe(w.worker_id, w.publisher_endpoint)
+            if w.publisher_endpoint else None
         )
-        logger.info("KVEventSubscriber initialized for worker_event mode")
+        logger.info("WorkerEventSubscriber initialized for worker_event mode")
 
     scheduler = Scheduler(kvcache_manager)
     router = Router(kvcache_manager, worker_manager)
@@ -748,19 +754,19 @@ def create_app(cfg: Settings) -> FastAPI:
         await performance_stats.start()
 
         # worker_event 模式：为已发现的 worker 启动 ZMQ 订阅
-        if kv_event_subscriber is not None:
+        if event_subscriber is not None:
             for wid, worker in worker_manager.get_all_workers().items():
-                if worker.kv_event_endpoint:
-                    kv_event_subscriber.subscribe(wid, worker.kv_event_endpoint)
-            logger.info("KVEventSubscriber: subscribed to discovered workers")
+                if worker.publisher_endpoint:
+                    event_subscriber.subscribe(wid, worker.publisher_endpoint)
+            logger.info("WorkerEventSubscriber: subscribed to discovered workers")
 
         logger.info("Jiuwen Agent Router started successfully")
 
         yield
 
         logger.info("Shutting down Jiuwen Agent Router...")
-        if kv_event_subscriber is not None:
-            await kv_event_subscriber.stop()
+        if event_subscriber is not None:
+            await event_subscriber.stop()
         await worker_manager.stop()
         await performance_stats.stop()
         logger.info("Jiuwen Agent Router shutdown completed")
