@@ -43,6 +43,7 @@ class ChatCompletionRequest(BaseModel):
     top_p: float | None = Field(default=1.0)
     n: int | None = Field(default=1)
     stream: bool | None = Field(default=False)
+    stream_options: dict[str, Any] | None = Field(default=None)
 
 
 class RouteHint(BaseModel):

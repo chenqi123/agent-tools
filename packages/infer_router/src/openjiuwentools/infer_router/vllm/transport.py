@@ -11,8 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST
 
-from health_check import HealthChecker
-from prometheus_logger import collect_all_metrics
+from openjiuwentools.infer_router.vllm.health_check import HealthChecker
+from openjiuwentools.infer_router.vllm.prometheus_logger import collect_all_metrics
 
 logger = logging.getLogger("jiuwen.transport")
 

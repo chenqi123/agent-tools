@@ -11,7 +11,7 @@ api_key: your-api-key
 default_scheduling_strategy: FCFS  # FCFS, LCFS, WSPT, PRIORITY
 
 # 负载均衡配置
-load_balancing_algorithm: weighted  # weighted, least_connection, kv_cache_aware
+load_balancing_algorithm: weighted  # weighted, round_robin, least_connection, kv_cache_aware
 
 # KV缓存配置
 kv_cache_max_blocks: 1000
@@ -19,9 +19,10 @@ kv_cache_aging_block_factor: 0.3
 kv_cache_decay_factor: 0.9
 kv_cache_block_size: 16
 kv_cache_enable_session_affinity: true
+kv_cache_enable_radix_tree: true
 
 # kv_event 配置
-kv_event_mode: worker_event  # worker_event, scheduler_polling
+kv_event_mode: worker_event  # worker_event, inner_event, scheduler_polling
 
 # 工作器发现配置
 worker_discovery_type: config  # config, etcd

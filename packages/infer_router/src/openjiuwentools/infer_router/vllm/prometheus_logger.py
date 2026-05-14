@@ -7,23 +7,23 @@ from vllm.config import VllmConfig
 from vllm.v1.metrics.loggers import StatLoggerBase
 from vllm.v1.metrics.stats import IterationStats, SchedulerStats
 
-logger = logging.getLogger("jiuwen.metrics")
+logger = logging.getLogger("worker.metrics")
 
-JIUWEN_COMPONENT_REGISTRY = CollectorRegistry()
+WORKER_COMPONENT_REGISTRY = CollectorRegistry()
 
 _VLLM_PREFIX_RE = re.compile(r"^(# (HELP|TYPE) )?(vllm:)")
 
 _LABEL_MODEL = "model"
-_LABEL_COMPONENT = "jiuwen_component"
+_LABEL_COMPONENT = "worker_component"
 _LABEL_DP_RANK = "dp_rank"
 
 
-class JiuwenBackendMetrics:
-    """Prometheus metrics for Jiuwen vLLM backend."""
+class WorkerBackendMetrics:
+    """Prometheus metrics for Worker vLLM backend."""
 
     def __init__(
         self,
-        registry: Optional[CollectorRegistry] = JIUWEN_COMPONENT_REGISTRY,
+        registry: Optional[CollectorRegistry] = WORKER_COMPONENT_REGISTRY,
         model_name: str = "",
         component_name: str = "",
     ) -> None:
@@ -31,19 +31,19 @@ class JiuwenBackendMetrics:
         self.component_name = component_name
 
         self.total_blocks = Gauge(
-            "jiuwen_component_kv_cache_total_blocks",
+            "worker_component_kv_cache_total_blocks",
             "Total number of KV cache blocks available on the worker.",
             labelnames=[_LABEL_MODEL, _LABEL_COMPONENT, _LABEL_DP_RANK],
             registry=registry,
         )
         self.gpu_cache_usage_percent = Gauge(
-            "jiuwen_component_gpu_cache_usage_percent",
+            "worker_component_gpu_cache_usage_percent",
             "GPU cache usage as a percentage (0.0-1.0).",
             labelnames=[_LABEL_MODEL, _LABEL_COMPONENT, _LABEL_DP_RANK],
             registry=registry,
         )
         self.model_load_time = Gauge(
-            "jiuwen_component_model_load_time_seconds",
+            "worker_component_model_load_time_seconds",
             "Model load time in seconds.",
             labelnames=[_LABEL_MODEL, _LABEL_COMPONENT],
             registry=registry,
@@ -68,18 +68,18 @@ class JiuwenBackendMetrics:
         ).set(value)
 
 
-class JiuwenStatLogger(StatLoggerBase):
+class WorkerStatLogger(StatLoggerBase):
     """Stat logger that publishes KV cache metrics to Prometheus."""
 
     def __init__(
         self,
         vllm_config: VllmConfig,
         dp_rank: int = 0,
-        component_gauges: Optional[JiuwenBackendMetrics] = None,
+        component_gauges: Optional[WorkerBackendMetrics] = None,
     ) -> None:
         self.vllm_config = vllm_config
         self.dp_rank = dp_rank
-        self.component_gauges = component_gauges or JiuwenBackendMetrics()
+        self.component_gauges = component_gauges or WorkerBackendMetrics()
         self.num_gpu_block = 1
         self.kv_cache_usage = 0.0
         self.num_running_reqs = 0
@@ -126,7 +126,7 @@ class JiuwenStatLogger(StatLoggerBase):
         if num_gpu_blocks:
             self.num_gpu_block = num_gpu_blocks
         logger.info(
-            "JiuwenStatLogger ready, num_gpu_blocks=%d, Prometheus metrics active",
+            "WorkerStatLogger ready, num_gpu_blocks=%d, Prometheus metrics active",
             self.num_gpu_block,
         )
 
@@ -136,13 +136,13 @@ class StatLoggerFactory:
 
     def __init__(
         self,
-        component_gauges: Optional[JiuwenBackendMetrics] = None,
+        component_gauges: Optional[WorkerBackendMetrics] = None,
     ) -> None:
         self.component_gauges = component_gauges
-        self.created_logger: Optional[JiuwenStatLogger] = None
+        self.created_logger: Optional[WorkerStatLogger] = None
 
     def __call__(self, vllm_config: VllmConfig, dp_rank: int) -> StatLoggerBase:
-        stat_logger = JiuwenStatLogger(
+        stat_logger = WorkerStatLogger(
             vllm_config=vllm_config,
             dp_rank=dp_rank,
             component_gauges=self.component_gauges,
@@ -165,8 +165,8 @@ class StatLoggerFactory:
 
 
 def collect_all_metrics() -> bytes:
-    """收集 jiuwen 自定义指标 + vLLM 内置指标（vllm: 前缀），合并返回。"""
-    jiuwen_output = generate_latest(JIUWEN_COMPONENT_REGISTRY)
+    """收集 worker 自定义指标 + vLLM 内置指标（vllm: 前缀），合并返回。"""
+    worker_output = generate_latest(WORKER_COMPONENT_REGISTRY)
 
     vllm_raw = generate_latest(REGISTRY).decode("utf-8")
     vllm_lines = [
@@ -175,4 +175,4 @@ def collect_all_metrics() -> bytes:
     ]
     vllm_output = ("\n".join(vllm_lines) + "\n").encode("utf-8") if vllm_lines else b""
 
-    return jiuwen_output + vllm_output
+    return worker_output + vllm_output

@@ -1,3 +1,5 @@
+import time
+
 from loguru import logger
 
 from openjiuwentools.infer_router.kv_cache.kv_cache import KVCacheManager
@@ -31,12 +33,13 @@ class LoadBalancingAlgorithm:
 
 
 class RoundRobinAlgorithm(LoadBalancingAlgorithm):
-    """加权轮询算法"""
+    """轮询算法 — 按 group 轮询，组内 prefill/decode 各自轮询"""
 
     def __init__(self):
         self.current_index = -1
-        self.current_prefill = None
-        self.current_decode = None
+        self.group_index = -1
+        self.prefill_indices: dict[str, int] = {}
+        self.decode_indices: dict[str, int] = {}
 
     def select_worker(self, workers: list[WorkerInfo], route_hint: RouteHint) -> WorkerInfo:
         self.current_index = (self.current_index + 1) % len(workers)
@@ -54,96 +57,30 @@ class RoundRobinAlgorithm(LoadBalancingAlgorithm):
         if not group_list:
             raise ValueError("No groups available")
 
-        if self.current_decode is None:
-            first_group = group_list[0]
-            workers_in_group = [workers[wid] for wid in groups[first_group] if wid in workers]
+        attempts = len(group_list)
+        while attempts > 0:
+            self.group_index = (self.group_index + 1) % len(group_list)
+            group_name = group_list[self.group_index]
+            workers_in_group = [workers[wid] for wid in groups[group_name] if wid in workers]
+
             prefill_workers = [w for w in workers_in_group if w.worker_type == WorkerType.PREFILL]
             decode_workers = [w for w in workers_in_group if w.worker_type == WorkerType.DECODE]
 
-            if prefill_workers:
-                self.current_prefill = prefill_workers[0].worker_id
-            if decode_workers:
-                self.current_decode = decode_workers[0].worker_id
+            if not prefill_workers or not decode_workers:
+                attempts -= 1
+                continue
 
-            if self.current_prefill is None or self.current_decode is None:
-                raise ValueError("No valid prefill or decode workers available")
+            pi = self.prefill_indices.get(group_name, -1)
+            pi = (pi + 1) % len(prefill_workers)
+            self.prefill_indices[group_name] = pi
 
-            return workers[self.current_prefill], workers[self.current_decode]
+            di = self.decode_indices.get(group_name, -1)
+            di = (di + 1) % len(decode_workers)
+            self.decode_indices[group_name] = di
 
-        current_decode_worker = workers.get(self.current_decode)
-        if not current_decode_worker:
-            self.current_decode = None
-            return self.select_worker_pair(workers, groups, route_hint)
+            return prefill_workers[pi], decode_workers[di]
 
-        current_group = None
-        for group_name, worker_ids in groups.items():
-            if self.current_decode in worker_ids:
-                current_group = group_name
-                break
-
-        if current_group is None:
-            self.current_decode = None
-            return self.select_worker_pair(workers, groups, route_hint)
-
-        workers_in_group = [workers[wid] for wid in groups[current_group] if wid in workers]
-        prefill_workers = [w for w in workers_in_group if w.worker_type == WorkerType.PREFILL]
-        decode_workers = [w for w in workers_in_group if w.worker_type == WorkerType.DECODE]
-
-        if not prefill_workers or not decode_workers:
-            self.current_decode = None
-            return self.select_worker_pair(workers, groups, route_hint)
-
-        decode_worker_names = [w.worker_id for w in decode_workers]
-        prefill_worker_names = [w.worker_id for w in prefill_workers]
-
-        current_decode_idx = decode_worker_names.index(self.current_decode)
-        next_decode_idx = (current_decode_idx + 1) % len(decode_worker_names)
-        next_decode_name = decode_worker_names[next_decode_idx]
-
-        if self.current_prefill not in prefill_worker_names:
-            self.current_prefill = prefill_worker_names[0]
-
-        current_prefill_worker = workers[self.current_prefill]
-
-        if current_decode_idx == len(decode_worker_names) - 1:
-            current_group_idx = group_list.index(current_group)
-            next_group_idx = (current_group_idx + 1) % len(group_list)
-            next_group = group_list[next_group_idx]
-
-            next_group_workers = [workers[wid] for wid in groups[next_group] if wid in workers]
-            next_prefill_workers = [
-                w for w in next_group_workers if w.worker_type == WorkerType.PREFILL
-            ]
-            next_decode_workers = [
-                w for w in next_group_workers if w.worker_type == WorkerType.DECODE
-            ]
-
-            if next_prefill_workers and next_decode_workers:
-                self.current_prefill = next_prefill_workers[0].worker_id
-                next_decode_name = next_decode_workers[0].worker_id
-            else:
-                next_group_idx = (next_group_idx + 1) % len(group_list)
-                while next_group_idx != current_group_idx:
-                    next_group = group_list[next_group_idx]
-                    next_group_workers = [
-                        workers[wid] for wid in groups[next_group] if wid in workers
-                    ]
-                    next_prefill_workers = [
-                        w for w in next_group_workers if w.worker_type == WorkerType.PREFILL
-                    ]
-                    next_decode_workers = [
-                        w for w in next_group_workers if w.worker_type == WorkerType.DECODE
-                    ]
-                    if next_prefill_workers and next_decode_workers:
-                        self.current_prefill = next_prefill_workers[0].worker_id
-                        next_decode_name = next_decode_workers[0].worker_id
-                        break
-                    next_group_idx = (next_group_idx + 1) % len(group_list)
-
-        next_decode_worker = workers[next_decode_name]
-        self.current_decode = next_decode_name
-
-        return current_prefill_worker, next_decode_worker
+        raise ValueError("No valid prefill or decode workers available")
 
 
 class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
@@ -196,7 +133,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         self.beta_params = {}  # worker_id -> (alpha, beta)
 
         # 前缀跟踪
-        self.prefix_tracking = {}  # prefix_id -> (last_worker, reuse_budget)
+        self.prefix_tracking = {}  # prefix_id -> (last_worker, last_group, reuse_budget)
         self.prefix_meta = {}  # prefix_id -> {decode_cost, prefill_cost, iat_factor}
 
     def _get_worker_workload(self, worker_id: str):
@@ -211,11 +148,11 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
 
     def _prepare_shared_context(
         self, route_hint: RouteHint
-    ) -> tuple[dict, str, str, str | None, int, float, float, float]:
+    ) -> tuple[dict, str, str, str | None, str | None, int, float, float, float]:
         """计算所有 worker 共享的上下文参数
 
         Returns:
-            (overlap_scores, osl, iat, last_w, reuse_after, decode_cost, iat_factor, temp)
+            (overlap_scores, osl, iat, last_w, last_group, reuse_after, decode_cost, iat_factor, temp)
         """
         # 步骤1：提取请求参数（所有 worker 共享）
         prefix_id = route_hint.prefix_id
@@ -227,7 +164,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         osl = self._norm_level(estimated_osl, "MEDIUM")
         iat = self._norm_level(estimated_iat, "MEDIUM")
 
-        last_w, reuse_budget = self._get_prefix(prefix_id)
+        last_w, last_group, reuse_budget = self._get_prefix(prefix_id)
         reuse_after = max(int(reuse_budget), 0)
         decode_cost = self._decode_cost(osl)
         iat_factor = self._iat_factor(iat)
@@ -241,8 +178,9 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
             token_ids=token_ids,
             model=route_hint.model,
         )
+        logger.info(f"overlap_scores: {overlap_scores}, len tokens ids={len(token_ids)}, osl={osl}, iat={iat}, last_w={last_w}, last_group={last_group}, reuse_after={reuse_after}, decode_cost={decode_cost:.2f}, iat_factor={iat_factor:.2f}, temp={temp:.2f}:")
 
-        return overlap_scores, osl, iat, last_w, reuse_after, decode_cost, iat_factor, temp
+        return overlap_scores, osl, iat, last_w, last_group, reuse_after, decode_cost, iat_factor, temp
 
     def select_worker_pair(
         self,
@@ -260,11 +198,14 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         if not groups:
             raise ValueError("No groups available")
 
-        # 预计算共享上下文（只计算一次）
-        overlap_scores, osl, _, last_w, reuse_after, decode_cost, iat_factor, _ = (
+        # 阶段1：预计算共享上下文（find_matches + 参数计算）
+        t0 = time.perf_counter()
+        overlap_scores, osl, _, last_w, last_group, reuse_after, decode_cost, iat_factor, _ = (
             self._prepare_shared_context(route_hint)
         )
+        t_context = time.perf_counter()
 
+        # 阶段2：per-group 打分
         best_pair = None
         best_score = float("-inf")
 
@@ -295,6 +236,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                     reuse_after,
                     decode_cost,
                     iat_factor,
+                    last_group=last_group,
                 )
                 for w in prefill_workers
             }
@@ -308,23 +250,10 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                     reuse_after,
                     decode_cost,
                     iat_factor,
+                    last_group=last_group,
                 )
                 for w in decode_workers
             }
-
-            # decode_scores = {
-            #     w.worker_id: self.calculate_score(
-            #         w,
-            #         decode_workers,
-            #         route_hint,
-            #         overlap_scores,
-            #         None,
-            #         0,
-            #         decode_cost,
-            #         iat_factor,
-            #     )
-            #     for w in decode_workers
-            # }
 
             prefill_best_id = max(prefill_scores, key=prefill_scores.get)
             decode_best_id = max(decode_scores, key=decode_scores.get)
@@ -336,12 +265,6 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 prefill_best_score + decode_best_score
             )
 
-            # score_sum = prefill_best_score + decode_best_score
-            # if prefill_best_score > 0 and decode_best_score > 0 and score_sum > 0:
-            #     average_score = (2 * prefill_best_score * decode_best_score) / score_sum
-            # else:
-            #     average_score = score_sum / 2.0
-
             logger.info(
                 f"[ALGO: CTS] Group {group_name}: prefill={prefill_best_id}({prefill_best_score:.3f}), "
                 f"decode={decode_best_id}({decode_best_score:.3f}), avg_score={average_score:.3f}"
@@ -351,15 +274,12 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 best_score = average_score
                 best_pair = (workers[prefill_best_id], workers[decode_best_id])
 
+        t_scoring = time.perf_counter()
+
         if not best_pair:
             raise ValueError("No valid worker pair found")
 
-        logger.info(
-            f"[ALGO: CTS] Selected best worker pair: {best_pair[0].worker_id} + {best_pair[1].worker_id}, "
-            f"score={best_score:.3f}"
-        )
-
-        # 更新前缀跟踪（使用预计算的参数）
+        # 阶段3：前缀跟踪更新
         prefix_id = route_hint.prefix_id
         if prefix_id:
             token_ids = route_hint.token_ids or []
@@ -371,6 +291,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
             chosen_prefill_cost = self._prefill_cost_for_worker(token_ids, prefill_overlap)
             chosen_decode_cost = self._decode_cost(osl)
 
+            chosen_group = best_pair[0].group
             self._update_prefix(
                 prefix_id,
                 best_pair[0].worker_id,
@@ -378,7 +299,22 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 chosen_decode_cost,
                 chosen_prefill_cost,
                 iat_factor,
+                group_id=chosen_group,
             )
+
+        t_end = time.perf_counter()
+
+        context_ms = (t_context - t0) * 1000
+        scoring_ms = (t_scoring - t_context) * 1000
+        prefix_ms = (t_end - t_scoring) * 1000
+        total_ms = (t_end - t0) * 1000
+
+        logger.info(
+            f"[ALGO: CTS] Selected {best_pair[0].worker_id} + {best_pair[1].worker_id}, "
+            f"score={best_score:.3f} | "
+            f"context(find_matches)={context_ms:.2f}ms, scoring={scoring_ms:.2f}ms, "
+            f"prefix_update={prefix_ms:.2f}ms, total={total_ms:.2f}ms"
+        )
 
         return best_pair
 
@@ -403,13 +339,18 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         factor_map = {"LOW": 1.5, "MEDIUM": 1.0, "HIGH": 0.6}
         return factor_map.get(iat, 1.0)
 
-    def _get_prefix(self, prefix_id: str | None) -> tuple[str | None, int]:
+    def _get_prefix(self, prefix_id: str | None) -> tuple[str | None, str | None, int]:
         """获取前缀跟踪信息"""
         if not prefix_id or prefix_id not in self.prefix_tracking:
-            return None, 0
+            return None, None, 0
 
-        last_worker, reuse_budget = self.prefix_tracking[prefix_id]
-        return last_worker, reuse_budget
+        entry = self.prefix_tracking[prefix_id]
+        if len(entry) == 3:
+            last_worker, last_group, reuse_budget = entry
+        else:
+            last_worker, reuse_budget = entry
+            last_group = None
+        return last_worker, last_group, reuse_budget
 
     def _update_prefix(
         self,
@@ -419,6 +360,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         decode_cost: float = 2.0,
         prefill_cost: float = 0.0,
         iat_factor: float = 1.0,
+        group_id: str | None = None,
     ):
         """更新前缀跟踪信息"""
         if not prefix_id:
@@ -427,8 +369,8 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         if initial_reuse_budget is not None and prefix_id not in self.prefix_tracking:
             reuse_budget = initial_reuse_budget
         else:
-            _, reuse_budget = self._get_prefix(prefix_id)
-        self.prefix_tracking[prefix_id] = (worker_id, max(0, reuse_budget - 1))
+            _, _, reuse_budget = self._get_prefix(prefix_id)
+        self.prefix_tracking[prefix_id] = (worker_id, group_id, max(0, reuse_budget - 1))
         self.prefix_meta[prefix_id] = {
             "decode_cost": float(decode_cost),
             "prefill_cost": float(prefill_cost),
@@ -452,7 +394,10 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         for pid, info in self.prefix_tracking.items():
             if not isinstance(info, tuple) or len(info) < 2:
                 continue
-            last_worker, reuse_budget = info
+            if len(info) == 3:
+                last_worker, _, reuse_budget = info
+            else:
+                last_worker, reuse_budget = info
             if last_worker != worker_id:
                 continue
             r = int(reuse_budget) if reuse_budget else 0
@@ -475,6 +420,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         decode_cost: float,
         prefill_cost: float,
         iat_factor: float,
+        last_group: str | None = None,
     ) -> list[float]:
         """构建特征向量（11维）"""
         import math
@@ -491,7 +437,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         )
 
         inverse_load = 1.0 / (1.0 + penalties)
-        affinity = 1.0 if last_w == worker.worker_id else 0.0
+        affinity = 1.0 if (last_group and last_group == worker.group) else 0.0
 
         normalized_decode_cost = min(decode_cost / 3.0, 1.0)
         normalized_prefill_cost = math.tanh(prefill_cost)
@@ -589,6 +535,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         reuse_after: int | None = None,
         decode_cost: float | None = None,
         iat_factor: float | None = None,
+        last_group: str | None = None,
     ) -> float:
         """计算单个工作器的分数
 
@@ -601,6 +548,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
             reuse_after: 预计算的重用预算（可选）
             decode_cost: 预计算的解码成本（可选）
             iat_factor: 预计算的 IAT 因子（可选）
+            last_group: 预计算的上一个 group（可选）
 
         Returns:
             工作器的分数（越高越好）
@@ -617,7 +565,7 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
             or decode_cost is None
             or iat_factor is None
         ):
-            overlap_scores, _, _, last_w, reuse_after, decode_cost, iat_factor, _ = (
+            overlap_scores, _, _, last_w, last_group, reuse_after, decode_cost, iat_factor, _ = (
                 self._prepare_shared_context(route_hint)
             )
 
@@ -638,7 +586,8 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
 
         # 3.4 特征向量
         x = self._feature_vector(
-            worker, overlap, last_w, reuse_after, decode_cost, prefill_cost, iat_factor
+            worker, overlap, last_w, reuse_after, decode_cost, prefill_cost, iat_factor,
+            last_group=last_group,
         )
         logger.debug(f"[ALGO: CTS] {worker.worker_id}: features={[f'{v:.3f}' for v in x]}")
 
@@ -652,37 +601,38 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         logger.debug(f"[ALGO: CTS] {worker.worker_id}: explore_bonus={explore_bonus:.3f}")
 
         val = lints_score + explore_bonus
-        logger.debug(f"[ALGO: CTS] {worker.worker_id}: val_before_modifiers={val:.3f}, last_w={last_w}, reuse_after={reuse_after}")
+        logger.debug(f"[ALGO: CTS] {worker.worker_id}: val_before_modifiers={val:.3f}, last_group={last_group}, reuse_after={reuse_after}")
 
-        # 3.7 亲和性奖励
-        if last_w == worker.worker_id and reuse_after > 0:
+        is_same_group = last_group is not None and worker.group == last_group
+
+        # 3.7 亲和性奖励（group 级别）
+        if is_same_group and reuse_after > 0:
             affinity_bonus = (
                 self.affinity_base
                 + self.affinity_reuse_weight * float(reuse_after)
                 + self.affinity_iat_weight * iat_factor
             ) * (0.5 + 0.5 * overlap)
             val += affinity_bonus
-            logger.debug(f"[ALGO: CTS] {worker.worker_id}: affinity_bonus={affinity_bonus:.3f}")
+            logger.debug(f"[ALGO: CTS] {worker.worker_id}: affinity_bonus={affinity_bonus:.3f} (group={worker.group})")
 
-        # 3.8 切换惩罚（KV缓存重叠高时折扣：重叠越大，切换到该worker越值得）
-        if last_w is not None and worker.worker_id != last_w and reuse_after > 0:
+        # 3.8 切换惩罚（group 级别）
+        if last_group is not None and not is_same_group and reuse_after > 0:
             raw_switch_penalty = (
                 self.switch_cost_base
                 + self.switch_cost_reuse * float(reuse_after)
                 + self.switch_cost_iat * iat_factor
             )
-            # switch_penalty = raw_switch_penalty * (1.0 - overlap)
 
             val -= raw_switch_penalty
             logger.debug(
-                f"[ALGO: CTS] {worker.worker_id}: raw_switch_penalty={raw_switch_penalty:.3f}, "
-                f"overlap_discount={overlap:.3f}, effective_switch_penalty={raw_switch_penalty:.3f}, "
+                f"[ALGO: CTS] {worker.worker_id}: switch_penalty={raw_switch_penalty:.3f}, "
+                f"worker_group={worker.group}, last_group={last_group}, "
                 f"val_after_penalty={val:.3f}"
             )
 
         # 3.9 负载平衡
         load_mod = self._load_score(worker, job_cost_total)
-        if last_w == worker.worker_id and reuse_after > 0:
+        if is_same_group and reuse_after > 0:
             load_mod = max(load_mod, self.sticky_load_floor)
         val *= load_mod
         logger.debug(
@@ -707,10 +657,13 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         if not workers:
             raise ValueError("No workers available")
 
+        t0 = time.perf_counter()
+
         # 预计算共享上下文（只计算一次）
-        overlap_scores, osl, _, last_w, reuse_after, decode_cost, iat_factor, temp = (
+        overlap_scores, osl, _, last_w, last_group, reuse_after, decode_cost, iat_factor, temp = (
             self._prepare_shared_context(route_hint)
         )
+        t_context = time.perf_counter()
 
         logger.debug(
             f"[ALGO: CTS] Request params: osl={osl}, reuse_after={reuse_after}, last_worker={last_w}"
@@ -718,11 +671,13 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         logger.debug(f"[ALGO: CTS] Temperature: {temp:.3f}")
 
         # 步骤3：为每个工作器计算负载 (pending_tokens + pending_osl * 4)
+        import math
+        import random
+
         loads = []
         per_worker_ctx = {}
 
         for worker in workers:
-            # 获取 worker 的 workload 信息
             workload = self._get_worker_workload(worker.worker_id)
             try:
                 pending_tokens = int(workload.pending_tokens) if workload else 0
@@ -737,7 +692,6 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 prompt_ratio = 1.0
                 completion_ratio = 1.0
 
-            # 计算负载：pending_tokens / prompt_ratio + pending_osl / completion_ratio
             load = pending_tokens / prompt_ratio + pending_osl / completion_ratio
             loads.append(load)
             per_worker_ctx[worker.worker_id] = {
@@ -746,17 +700,11 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 "load": load,
             }
 
-        # 步骤4：Softmax 选择（负载越小越容易被选中，所以使用 -load 作为分数）
-        import math
-
-        # 使用 -load 作为分数，这样负载小的worker分数更高
         scores = [-load for load in loads]
         max_score = max(scores)
         exp_scores = [math.exp((s - max_score) / temp) for s in scores]
         sum_exp = sum(exp_scores)
         probs = [exp / sum_exp for exp in exp_scores]
-
-        import random
 
         r = random.random()
         cum = 0.0
@@ -766,6 +714,8 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
             if r <= cum:
                 chosen_idx = i
                 break
+
+        t_scoring = time.perf_counter()
 
         chosen_worker = workers[chosen_idx]
         chosen_worker_id = chosen_worker.worker_id
@@ -777,7 +727,6 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 f"[ALGO: CTS]   {worker.worker_id}: pending_tokens={ctx['pending_tokens']}, pending_osl={ctx['pending_osl']}, load={load}, prob={prob:.3f}{' <- SELECTED' if worker.worker_id == chosen_worker_id else ''}"
             )
 
-        # 计算选中的 worker 的 prefill_cost 用于前缀跟踪（使用预计算的 overlap_scores）
         token_ids = route_hint.token_ids or []
         overlap = (
             float(overlap_scores.get(chosen_worker_id, 0.0)) / len(token_ids) if token_ids else 0.0
@@ -785,7 +734,6 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         chosen_prefill_cost = self._prefill_cost_for_worker(token_ids, overlap)
         chosen_decode_cost = self._decode_cost(osl)
 
-        # 步骤5：更新前缀跟踪
         prefix_id = route_hint.prefix_id
         if prefix_id:
             self._update_prefix(
@@ -795,9 +743,20 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
                 chosen_decode_cost,
                 chosen_prefill_cost,
                 iat_factor,
+                group_id=chosen_worker.group,
             )
 
-        logger.info(f"[ALGO: CTS] Selected worker {chosen_worker_id}")
+        t_end = time.perf_counter()
+
+        context_ms = (t_context - t0) * 1000
+        scoring_ms = (t_scoring - t_context) * 1000
+        total_ms = (t_end - t0) * 1000
+
+        logger.info(
+            f"[ALGO: CTS] Selected worker {chosen_worker_id} | "
+            f"context(find_matches)={context_ms:.2f}ms, scoring={scoring_ms:.2f}ms, "
+            f"total={total_ms:.2f}ms"
+        )
         return chosen_worker
 
     def _estimate_osl(self, estimated_output_tokens: int | None) -> str:

@@ -281,7 +281,7 @@ async def _handle_disagg_workers(
             event_manager.process_event(event)
 
     if chat_request.stream:
-        response = await worker_manager.forward_request_stream(
+        response = worker_manager.forward_request_stream(
             worker_id=decode_worker.worker_id,
             endpoint="/v1/chat/completions",
             method="POST",
@@ -476,6 +476,8 @@ def register_routes(app: FastAPI):
 
             logger.info(f"[REQUEST] Request {request_id} completed in {duration:.3f}s")
 
+            if isinstance(response_data, StreamingResponse):
+                return response_data
             return JSONResponse(response_data)
 
         except (httpx.TimeoutException, asyncio.TimeoutError) as e:

@@ -14,10 +14,20 @@ try:
 except ImportError:
     pass
 
-from openjiuwentools.infer_router.config.config import settings
-from openjiuwentools.infer_router.kv_cache.kv_cache import KVCacheManager
-from openjiuwentools.infer_router.routing.router import Router
-from openjiuwentools.infer_router.worker.worker_manager import WorkerManager
+def __getattr__(name):
+    if name == "settings":
+        from openjiuwentools.infer_router.config.config import settings
+        return settings
+    if name == "KVCacheManager":
+        from openjiuwentools.infer_router.kv_cache.kv_cache import KVCacheManager
+        return KVCacheManager
+    if name == "Router":
+        from openjiuwentools.infer_router.routing.router import Router
+        return Router
+    if name == "WorkerManager":
+        from openjiuwentools.infer_router.worker.worker_manager import WorkerManager
+        return WorkerManager
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 __all__ = [
     "__version__",

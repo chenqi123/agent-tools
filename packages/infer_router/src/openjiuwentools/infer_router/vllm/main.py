@@ -5,13 +5,7 @@ import signal
 
 import uvloop
 
-from args import parse_args
-from engine_monitor import EngineMonitor
-from worker_publisher import KvEventPublisher, MetricsPublisher, WorkerPublisher
-from prometheus_logger import JiuwenBackendMetrics, StatLoggerFactory
-from registry import EtcdRegistry
-from snapshot import prepare_snapshot_engine
-from transport import serve_http, serve_tcp
+from openjiuwentools.infer_router.vllm.args import parse_args
 
 logger = logging.getLogger("jiuwen.worker")
 
@@ -78,8 +72,10 @@ def _build_engine(args):
         **extra_kwargs,
     )
 
+    from openjiuwentools.infer_router.vllm.prometheus_logger import WorkerBackendMetrics, StatLoggerFactory
+
     model_name = args.served_model_name or args.model
-    component_gauges = JiuwenBackendMetrics(model_name=model_name, component_name="vllm-worker")
+    component_gauges = WorkerBackendMetrics(model_name=model_name, component_name="vllm-worker")
     stat_logger_factory = StatLoggerFactory(component_gauges=component_gauges)
 
     engine = AsyncLLM.from_engine_args(engine_args, stat_loggers=[stat_logger_factory])
@@ -92,12 +88,14 @@ async def _start_worker_publisher(
     worker_id: str = "",
     worker_mode: str = "aggregated",
     metrics_interval: float = 5.0,
-) -> tuple[WorkerPublisher | None, KvEventPublisher | None, MetricsPublisher | None]:
+) -> tuple:
     """启动 WorkerPublisher 及其子发布器。
 
     返回 (worker_publisher, kv_event_publisher, metrics_publisher)。
     decode 节点不上报 KV 事件，但仍上报负载指标。
     """
+    from openjiuwentools.infer_router.vllm.worker_publisher import KvEventPublisher, MetricsPublisher, WorkerPublisher
+
     if not relay_endpoint:
         # 无 relay_endpoint 时仅本地监听 KV 事件日志
         if kv_cfg and kv_cfg.get("enable_kv_cache_events") and worker_mode != "decode":
@@ -222,8 +220,13 @@ def _install_signal_handlers(loop, server_close, engine, shutdown_event,
 # Worker entry
 # ---------------------------------------------------------------------------
 
-async def worker() -> None:
-    args = parse_args()
+async def worker(args=None) -> None:
+    if args is None:
+        args = parse_args()
+
+    from openjiuwentools.infer_router.vllm.engine_monitor import EngineMonitor
+    from openjiuwentools.infer_router.vllm.snapshot import prepare_snapshot_engine
+    from openjiuwentools.infer_router.vllm.transport import serve_http, serve_tcp
 
     snapshot_result = await prepare_snapshot_engine(args, _build_engine)
     if snapshot_result is not None:
@@ -241,6 +244,8 @@ async def worker() -> None:
 
     registry = None
     if args.etcd_endpoints:
+        from openjiuwentools.infer_router.vllm.registry import EtcdRegistry
+
         model_name = args.served_model_name or args.model
         registry = EtcdRegistry(
             etcd_endpoints=args.etcd_endpoints,

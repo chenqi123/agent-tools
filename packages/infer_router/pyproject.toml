@@ -54,6 +54,7 @@ openjiuwentools_infer_router = "openjiuwentools.infer_router.api.server:app"
 
 [project.scripts]
 jiuwen-infer-router = "openjiuwentools.infer_router.api.server:main"
+jiuwen-infer-worker = "openjiuwentools.infer_router.vllm.cli:main"
 
 [project.urls]
 Homepage = "https://gitcode.com/openJiuwen/agent-tools"

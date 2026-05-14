@@ -596,7 +596,7 @@ class KVCacheManager:
         if worker_id:
             # 清空工作器的缓存
             self._clear_worker_cache(worker_id)
-            logger.debug(f"Cleared cache for worker {worker_id}")
+            logger.info(f"[KV_CACHE] Cleared cache for worker {worker_id}")
 
     def _handle_evict_event(self, event):
         """处理 evict 事件
@@ -946,7 +946,7 @@ class KVCacheManager:
                 self.index.prefix_index[block_hash].discard(worker_id)
 
         if expired_blocks:
-            logger.debug(f"Cleaned {len(expired_blocks)} expired blocks from worker {worker_id}")
+            logger.info(f"[KV_CACHE] Cleaned {len(expired_blocks)} expired blocks from worker {worker_id}")
 
         return len(expired_blocks)
 
@@ -991,8 +991,9 @@ class KVCacheManager:
                 trimmed += 1
 
         if trimmed > 0:
-            logger.debug(
-                f"Trimmed {trimmed} blocks from worker {worker_id}, new size: {len(pod_state.cached_blocks)}"
+            logger.info(
+                f"[KV_CACHE] Trimmed {trimmed} blocks from worker {worker_id}, "
+                f"new size: {len(pod_state.cached_blocks)}"
             )
 
         return trimmed

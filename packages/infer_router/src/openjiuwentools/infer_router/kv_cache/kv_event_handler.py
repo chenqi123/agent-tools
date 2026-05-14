@@ -35,7 +35,7 @@ class KVEventHandler:
 
     def __call__(self, worker_id: str, msg: dict) -> None:
         events = msg.get("events", [])
-        logger.info(f"[KV_EVENT] Received {len(events)} events from {worker_id}")
+        logger.debug(f"[KV_EVENT] Received {len(events)} events from {worker_id}")
         for event_data in events:
             event_type_name = event_data.get("type", "")
             data = event_data.get("data", {})

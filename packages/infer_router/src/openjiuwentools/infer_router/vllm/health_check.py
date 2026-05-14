@@ -69,7 +69,7 @@ class HealthChecker:
 
     async def check(self) -> tuple[bool, str]:
         """执行一次健康检查，返回 (healthy, detail)。"""
-        from transport import do_chat_completion
+        from openjiuwentools.infer_router.vllm.transport import do_chat_completion
 
         try:
             result = await asyncio.wait_for(

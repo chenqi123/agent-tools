@@ -21,10 +21,9 @@ class MetricsHandler:
 
     def __call__(self, worker_id: str, msg: dict) -> None:
         kv_cache_usage = msg.get("kv_cache_usage", 0.0)
-        if kv_cache_usage > 0:
-            logger.info(f"[METRICS] Received kv_metrics from worker {worker_id}: {msg}")
 
         if worker_id not in self.worker_manager.workers:
+            logger.warning(f"[METRICS] Unknown worker {worker_id}, skipping metrics update")
             return
 
         worker = self.worker_manager.workers[worker_id]
@@ -36,3 +35,9 @@ class MetricsHandler:
             worker.queue_depth = msg["num_waiting_reqs"]
         if "num_running_reqs" in msg:
             worker.running_requests = msg["num_running_reqs"]
+
+        logger.info(
+            f"[METRICS] {worker_id}: load={worker.current_load:.1f}%, "
+            f"running={worker.running_requests}, waiting={worker.queue_depth}, "
+            f"kv_usage={kv_cache_usage:.3f}"
+        )
