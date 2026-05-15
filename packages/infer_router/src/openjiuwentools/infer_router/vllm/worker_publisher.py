@@ -1,3 +1,17 @@
+"""Worker 端 ZMQ 消息发布模块，负责将 KV cache 事件和负载指标推送给 router。
+
+包含三个核心组件：
+- WorkerPublisher: 管理 ZMQ PUB socket，提供统一的消息发布接口
+- KvEventPublisher: 订阅 vLLM 的 KV cache 事件并通过 WorkerPublisher 转发
+- MetricsPublisher: 周期性采集并上报 worker 负载指标
+
+数据流::
+
+    vLLM PUB (msgpack) → [SUB] KvEventPublisher ─┐
+                                                  ├→ WorkerPublisher [PUB] → router
+                          MetricsPublisher ───────┘
+"""
+
 import asyncio
 import logging
 
@@ -10,11 +24,11 @@ TOPIC_KV_METRICS = "kv_metrics"
 
 
 class WorkerPublisher:
-    """管理 ZMQ PUB socket，提供统一的消息发布接口。
+    """ZMQ PUB socket 管理器，提供统一的消息发布接口。
 
-    所有消息类型共享同一个 PUB socket（同一端口），通过 topic 区分：
-      - kv_events: KV cache 事件
-      - kv_metrics: 负载指标
+    - 所有消息类型共享同一个 PUB socket（同一端口），通过 topic 前缀区分
+    - 支持两种 topic: kv_events（KV cache 事件）、kv_metrics（负载指标）
+    - 使用 msgspec msgpack 编码，保证高效序列化
     """
 
     def __init__(self, pub_endpoint: str) -> None:
@@ -49,10 +63,11 @@ class WorkerPublisher:
 
 
 class KvEventPublisher:
-    """订阅 vLLM 的 ZMQ PUB 端点，解码 KV cache 事件，
-    通过 WorkerPublisher 以 kv_events topic 转发给 router。
+    """vLLM KV cache 事件中继器。
 
-    vLLM PUB (msgpack) → [SUB] KvEventPublisher → WorkerPublisher [PUB] → router
+    - 订阅 vLLM 内部的 ZMQ PUB 端点，接收 KVEventBatch 消息
+    - 将事件解码后转为可序列化的 dict，以 kv_events topic 通过 WorkerPublisher 转发
+    - 每个实例对应一个 vLLM 引擎的 KV 事件流
     """
 
     def __init__(
@@ -132,7 +147,12 @@ class KvEventPublisher:
 
 
 class MetricsPublisher:
-    """通过 WorkerPublisher 以 kv_metrics topic 上报负载指标。"""
+    """Worker 负载指标发布器。
+
+    - 按固定间隔采集 worker 运行时指标（如 KV cache 使用率、请求数等）
+    - 通过 WorkerPublisher 以 kv_metrics topic 推送给 router
+    - 指标来源通过 set_metrics_source() 注入（如 WorkerStatLogger）
+    """
 
     def __init__(
         self,
@@ -147,7 +167,7 @@ class MetricsPublisher:
         self._metrics_source = None
 
     def set_metrics_source(self, source) -> None:
-        """设置指标采集源（如 EngineMonitor）"""
+        """设置指标采集源（如 WorkerStatLogger），需实现 get_metrics() 方法。"""
         self._metrics_source = source
 
     def start(self) -> None:
@@ -178,7 +198,7 @@ class MetricsPublisher:
             await asyncio.sleep(self.interval)
 
     def _collect_metrics(self) -> dict:
-        """采集当前负载指标"""
+        """采集当前负载指标，合并 metrics_source 提供的运行时数据。"""
         data = {
             "worker_id": self.worker_id,
             "type": "worker_metrics",

@@ -1,3 +1,16 @@
+"""Worker 端 Prometheus 指标采集模块，对接 vLLM StatLogger 接口。
+
+提供三个核心组件：
+- WorkerBackendMetrics: 定义并管理 worker 级别的 Prometheus Gauge 指标
+- WorkerStatLogger: 实现 vLLM StatLoggerBase，在每次调度迭代后更新指标
+- StatLoggerFactory: vLLM 要求的工厂类，负责创建 WorkerStatLogger 实例
+
+指标流向::
+
+    vLLM Scheduler → WorkerStatLogger.record() → WorkerBackendMetrics (Prometheus Gauge)
+                                                → MetricsPublisher (ZMQ) → router
+"""
+
 import logging
 import re
 from typing import Optional
@@ -19,7 +32,12 @@ _LABEL_DP_RANK = "dp_rank"
 
 
 class WorkerBackendMetrics:
-    """Prometheus metrics for Worker vLLM backend."""
+    """Worker vLLM 后端的 Prometheus 指标集合。
+
+    - 管理 KV cache 总块数、GPU 缓存使用率、模型加载时间等 Gauge 指标
+    - 每个指标按 model、component、dp_rank 标签区分
+    - 使用独立的 CollectorRegistry 避免与 vLLM 内置指标冲突
+    """
 
     def __init__(
         self,
@@ -69,7 +87,12 @@ class WorkerBackendMetrics:
 
 
 class WorkerStatLogger(StatLoggerBase):
-    """Stat logger that publishes KV cache metrics to Prometheus."""
+    """vLLM StatLogger 实现，在每次调度迭代后采集 KV cache 和请求指标。
+
+    - 实现 vLLM 的 StatLoggerBase 接口，通过 record() 接收调度统计
+    - 更新 Prometheus Gauge 指标（KV cache 使用率、总块数等）
+    - 通过 get_metrics() 向 MetricsPublisher 提供运行时指标快照
+    """
 
     def __init__(
         self,
@@ -132,7 +155,11 @@ class WorkerStatLogger(StatLoggerBase):
 
 
 class StatLoggerFactory:
-    """Factory for creating stat logger instances. Required by vLLM."""
+    """WorkerStatLogger 的工厂类，供 vLLM 引擎初始化时调用。
+
+    - vLLM 通过 __call__(vllm_config, dp_rank) 创建 stat logger 实例
+    - 保留已创建的 logger 引用，供外部组件查询指标和设置参数
+    """
 
     def __init__(
         self,
@@ -165,7 +192,7 @@ class StatLoggerFactory:
 
 
 def collect_all_metrics() -> bytes:
-    """收集 worker 自定义指标 + vLLM 内置指标（vllm: 前缀），合并返回。"""
+    """收集 worker 自定义指标与 vLLM 内置指标（vllm: 前缀），合并为 Prometheus 文本格式返回。"""
     worker_output = generate_latest(WORKER_COMPONENT_REGISTRY)
 
     vllm_raw = generate_latest(REGISTRY).decode("utf-8")

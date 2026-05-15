@@ -1,3 +1,15 @@
+"""vLLM Worker 进程入口，负责引擎初始化、消息发布、服务注册和优雅关闭。
+
+启动流程::
+
+    main() → worker()
+      1. 构建 vLLM AsyncLLM 引擎（含 snapshot 恢复）
+      2. 启动 HTTP/TCP 请求服务
+      3. 注册到 etcd（可选）
+      4. 启动 WorkerPublisher 上报 KV 事件和负载指标
+      5. 安装信号处理器，等待退出
+"""
+
 import asyncio
 import json
 import logging
@@ -13,7 +25,7 @@ _DEFAULT_GRACE_PERIOD_SECS = 5.0
 
 
 async def kv_event_listener(endpoint: str, topic: str = "") -> None:
-    """通过 ZMQ SUB 订阅 vLLM 发布的 KV cache 事件（BlockStored/BlockRemoved/AllBlocksCleared）并记录到日志。"""
+    """本地 KV 事件监听器，订阅 vLLM ZMQ PUB 并将事件记录到日志（调试用）。"""
     import msgspec
     import zmq
     import zmq.asyncio
@@ -41,6 +53,7 @@ async def kv_event_listener(endpoint: str, topic: str = "") -> None:
 
 
 def _build_engine(args):
+    """构建 vLLM AsyncLLM 引擎，配置 KV 事件、StatLogger 和推理参数。"""
     from vllm.config.kv_events import KVEventsConfig
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.v1.engine.async_llm import AsyncLLM
@@ -89,10 +102,11 @@ async def _start_worker_publisher(
     worker_mode: str = "aggregated",
     metrics_interval: float = 5.0,
 ) -> tuple:
-    """启动 WorkerPublisher 及其子发布器。
+    """启动 WorkerPublisher 及其子发布器，返回 (worker_pub, kv_pub, metrics_pub)。
 
-    返回 (worker_publisher, kv_event_publisher, metrics_publisher)。
-    decode 节点不上报 KV 事件，但仍上报负载指标。
+    - 无 relay_endpoint 时退化为本地 KV 事件日志监听（调试模式）
+    - decode 节点不上报 KV 事件，但仍上报负载指标
+    - prefill/aggregated 节点同时上报 KV 事件和负载指标
     """
     from openjiuwentools.infer_router.vllm.worker_publisher import KvEventPublisher, MetricsPublisher, WorkerPublisher
 
@@ -143,14 +157,11 @@ async def _start_worker_publisher(
     return worker_pub, kv_pub, metrics_pub
 
 
-# ---------------------------------------------------------------------------
-# Graceful shutdown
-# ---------------------------------------------------------------------------
-
 async def _graceful_shutdown(server_close, engine, shutdown_event,
                              registry=None, worker_publisher=None,
                              kv_publisher=None, metrics_publisher=None,
                              grace_period_s=None):
+    """优雅关闭：注销服务 → 停止发布器 → 等待宽限期 → 关闭服务和引擎。"""
     if shutdown_event.is_set():
         return
     shutdown_event.set()
@@ -183,6 +194,7 @@ async def _graceful_shutdown(server_close, engine, shutdown_event,
 def _install_signal_handlers(loop, server_close, engine, shutdown_event,
                              registry=None, worker_publisher=None,
                              kv_publisher=None, metrics_publisher=None):
+    """注册 SIGTERM/SIGINT 信号处理器，触发优雅关闭流程。"""
     shutdown_task = None
 
     def _on_done(task):
@@ -216,11 +228,8 @@ def _install_signal_handlers(loop, server_close, engine, shutdown_event,
     logger.info("Signal handlers installed for graceful shutdown (grace=%.1fs)", _DEFAULT_GRACE_PERIOD_SECS)
 
 
-# ---------------------------------------------------------------------------
-# Worker entry
-# ---------------------------------------------------------------------------
-
 async def worker(args=None) -> None:
+    """Worker 主协程：初始化引擎、启动服务、注册发现、上报指标，阻塞直到退出。"""
     if args is None:
         args = parse_args()
 
