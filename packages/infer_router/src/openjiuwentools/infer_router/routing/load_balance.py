@@ -649,9 +649,9 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         return float(val)
 
     def select_worker(self, workers: list[WorkerInfo], route_hint: RouteHint) -> WorkerInfo:
-        """Contextual Thompson Sampling 路由算法"""
+        """Combined 模式路由：优先 overlap+affinity，overlap 差别 <10% 时回退到负载选择"""
         logger.info(
-            f"[ALGO: CTS] Starting Contextual Thompson Sampling selection for {len(workers)} workers"
+            f"[ALGO: CTS] Starting combined-mode selection for {len(workers)} workers"
         )
 
         if not workers:
@@ -659,79 +659,104 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
 
         t0 = time.perf_counter()
 
-        # 预计算共享上下文（只计算一次）
         overlap_scores, osl, _, last_w, last_group, reuse_after, decode_cost, iat_factor, temp = (
             self._prepare_shared_context(route_hint)
         )
         t_context = time.perf_counter()
 
-        logger.debug(
-            f"[ALGO: CTS] Request params: osl={osl}, reuse_after={reuse_after}, last_worker={last_w}"
-        )
-        logger.debug(f"[ALGO: CTS] Temperature: {temp:.3f}")
+        token_ids = route_hint.token_ids or []
+        token_len = len(token_ids) if token_ids else 1
 
-        # 步骤3：为每个工作器计算负载 (pending_tokens + pending_osl * 4)
-        import math
-        import random
-
-        loads = []
-        per_worker_ctx = {}
-
-        for worker in workers:
-            workload = self._get_worker_workload(worker.worker_id)
-            try:
-                pending_tokens = int(workload.pending_tokens) if workload else 0
-                pending_osl = int(workload.pending_osl) if workload else 0
-                prompt_ratio = float(getattr(workload, "prompt_ratio", 1.0)) if workload else 1.0
-                completion_ratio = (
-                    float(getattr(workload, "completion_ratio", 1.0)) if workload else 1.0
-                )
-            except (TypeError, ValueError):
-                pending_tokens = 0
-                pending_osl = 0
-                prompt_ratio = 1.0
-                completion_ratio = 1.0
-
-            load = pending_tokens / prompt_ratio + pending_osl / completion_ratio
-            loads.append(load)
-            per_worker_ctx[worker.worker_id] = {
-                "pending_tokens": pending_tokens,
-                "pending_osl": pending_osl,
-                "load": load,
+        worker_scores = {}
+        for w in workers:
+            score = self.calculate_score(
+                w, workers, route_hint,
+                overlap_scores=overlap_scores,
+                last_w=last_w,
+                reuse_after=reuse_after,
+                decode_cost=decode_cost,
+                iat_factor=iat_factor,
+                last_group=last_group,
+            )
+            raw_overlap = float(overlap_scores.get(w.worker_id, 0.0))
+            overlap_ratio = raw_overlap / token_len
+            worker_scores[w.worker_id] = {
+                "score": score,
+                "overlap": raw_overlap,
+                "overlap_ratio": overlap_ratio,
             }
 
-        scores = [-load for load in loads]
-        max_score = max(scores)
-        exp_scores = [math.exp((s - max_score) / temp) for s in scores]
-        sum_exp = sum(exp_scores)
-        probs = [exp / sum_exp for exp in exp_scores]
+        max_overlap = max(s["overlap"] for s in worker_scores.values())
 
-        r = random.random()
-        cum = 0.0
-        chosen_idx = 0
-        for i, p in enumerate(probs):
-            cum += p
-            if r <= cum:
-                chosen_idx = i
-                break
+        # overlap 差值在 token_len 的 10% 以内视为"差别不大"
+        overlap_threshold = token_len * 0.10
+        top_overlap_workers = [
+            w for w in workers
+            if max_overlap - worker_scores[w.worker_id]["overlap"] <= overlap_threshold
+        ]
+
+        if len(top_overlap_workers) > 1:
+            import math
+            import random
+
+            loads = []
+            for w in top_overlap_workers:
+                workload = self._get_worker_workload(w.worker_id)
+                try:
+                    pending_tokens = int(workload.pending_tokens) if workload else 0
+                    pending_osl = int(workload.pending_osl) if workload else 0
+                    prompt_ratio = float(getattr(workload, "prompt_ratio", 1.0)) if workload else 1.0
+                    completion_ratio = (
+                        float(getattr(workload, "completion_ratio", 1.0)) if workload else 1.0
+                    )
+                except (TypeError, ValueError):
+                    pending_tokens = 0
+                    pending_osl = 0
+                    prompt_ratio = 1.0
+                    completion_ratio = 1.0
+                loads.append(pending_tokens / prompt_ratio + pending_osl / completion_ratio)
+
+            neg_loads = [-ld for ld in loads]
+            max_neg = max(neg_loads)
+            exp_scores = [math.exp((s - max_neg) / temp) for s in neg_loads]
+            sum_exp = sum(exp_scores)
+            probs = [e / sum_exp for e in exp_scores]
+
+            r = random.random()
+            cum = 0.0
+            chosen_idx = 0
+            for i, p in enumerate(probs):
+                cum += p
+                if r <= cum:
+                    chosen_idx = i
+                    break
+            chosen_worker = top_overlap_workers[chosen_idx]
+            selection_reason = "load_tiebreak"
+        else:
+            chosen_worker = max(workers, key=lambda w: worker_scores[w.worker_id]["score"])
+            selection_reason = "overlap_affinity"
 
         t_scoring = time.perf_counter()
 
-        chosen_worker = workers[chosen_idx]
         chosen_worker_id = chosen_worker.worker_id
+        chosen_info = worker_scores[chosen_worker_id]
 
-        logger.debug("[ALGO: CTS] Worker loads and probabilities:")
-        for _i, (worker, load, prob) in enumerate(zip(workers, loads, probs, strict=False)):
-            ctx = per_worker_ctx[worker.worker_id]
+        logger.debug("[ALGO: CTS] Worker scores (combined mode):")
+        for w in workers:
+            s = worker_scores[w.worker_id]
             logger.debug(
-                f"[ALGO: CTS]   {worker.worker_id}: pending_tokens={ctx['pending_tokens']}, pending_osl={ctx['pending_osl']}, load={load}, prob={prob:.3f}{' <- SELECTED' if worker.worker_id == chosen_worker_id else ''}"
+                f"[ALGO: CTS]   {w.worker_id}: score={s['score']:.3f}, "
+                f"overlap={s['overlap']:.0f}/{token_len} ({s['overlap_ratio']:.2%})"
+                f"{' <- SELECTED' if w.worker_id == chosen_worker_id else ''}"
             )
-
-        token_ids = route_hint.token_ids or []
-        overlap = (
-            float(overlap_scores.get(chosen_worker_id, 0.0)) / len(token_ids) if token_ids else 0.0
+        logger.debug(
+            f"[ALGO: CTS] Selection reason: {selection_reason}, "
+            f"max_overlap={max_overlap:.0f}, threshold={overlap_threshold:.0f}, "
+            f"top_overlap_count={len(top_overlap_workers)}"
         )
-        chosen_prefill_cost = self._prefill_cost_for_worker(token_ids, overlap)
+
+        overlap_ratio = chosen_info["overlap_ratio"]
+        chosen_prefill_cost = self._prefill_cost_for_worker(token_ids, overlap_ratio)
         chosen_decode_cost = self._decode_cost(osl)
 
         prefix_id = route_hint.prefix_id
@@ -753,9 +778,9 @@ class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
         total_ms = (t_end - t0) * 1000
 
         logger.info(
-            f"[ALGO: CTS] Selected worker {chosen_worker_id} | "
-            f"context(find_matches)={context_ms:.2f}ms, scoring={scoring_ms:.2f}ms, "
-            f"total={total_ms:.2f}ms"
+            f"[ALGO: CTS] Selected {chosen_worker_id} ({selection_reason}) | "
+            f"score={chosen_info['score']:.3f}, overlap={chosen_info['overlap']:.0f}, "
+            f"context={context_ms:.2f}ms, scoring={scoring_ms:.2f}ms, total={total_ms:.2f}ms"
         )
         return chosen_worker
 
