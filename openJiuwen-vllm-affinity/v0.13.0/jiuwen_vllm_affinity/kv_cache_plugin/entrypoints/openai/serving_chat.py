@@ -43,6 +43,22 @@ logger = init_logger(__name__)
 
 
 class OpenAIServingChatEx(OpenAIServingChat):
+    def _invalid_auto_tool_choice(
+        self,
+        request: ChatCompletionRequest | ReleaseKvCacheRequest,
+        tokenizer,
+        tool_parser,
+    ) -> bool:
+        """Return True if 'auto' tool choice lacks required server configuration."""
+        if request.tool_choice != "auto":
+            return False
+        if self.use_harmony:
+            return False
+        if isinstance(tokenizer, MistralTokenizer):
+            return False
+        auto_tools_ready = self.enable_auto_tools and tool_parser is not None
+        return not auto_tools_ready
+
     async def create_chat_completion(
         self,
         request: ChatCompletionRequest,
@@ -81,12 +97,7 @@ class OpenAIServingChatEx(OpenAIServingChat):
                 truncate_tool_call_ids(request)
                 validate_request_params(request)
 
-            if (
-                request.tool_choice == "auto"
-                and not (self.enable_auto_tools and tool_parser is not None)
-                and not isinstance(tokenizer, MistralTokenizer)
-                and not self.use_harmony
-            ):
+            if self._invalid_auto_tool_choice(request, tokenizer, tool_parser):
                 # for hf tokenizers, "auto" tools requires
                 # --enable-auto-tool-choice and --tool-call-parser
                 return self.create_error_response(
@@ -237,7 +248,6 @@ class OpenAIServingChatEx(OpenAIServingChat):
 
                 generators.append(generator)
         except ValueError as e:
-            # TODO: Use a vllm-specific Validation Error
             return self.create_error_response(str(e))
 
         assert len(generators) == 1
@@ -268,7 +278,6 @@ class OpenAIServingChatEx(OpenAIServingChat):
         except GenerationError as e:
             return self._convert_generation_error_to_response(e)
         except ValueError as e:
-            # TODO: Use a vllm-specific Validation Error
             return self.create_error_response(str(e))
 
     async def release_kv_cache(
@@ -302,12 +311,7 @@ class OpenAIServingChatEx(OpenAIServingChat):
                 truncate_tool_call_ids(request)
                 validate_request_params(request)
 
-            if (
-                request.tool_choice == "auto"
-                and not (self.enable_auto_tools and tool_parser is not None)
-                and not isinstance(tokenizer, MistralTokenizer)
-                and not self.use_harmony
-            ):
+            if self._invalid_auto_tool_choice(request, tokenizer, tool_parser):
                 # for hf tokenizers, "auto" tools requires
                 # --enable-auto-tool-choice and --tool-call-parser
                 return self.create_error_response(
@@ -520,7 +524,6 @@ class OpenAIServingChatEx(OpenAIServingChat):
                 elapsed_tokens += len(engine_prompt[prompt_token_ids_key])
                 released_token_index = elapsed_tokens
         except ValueError as e:
-            # TODO: Use a vllm-specific Validation Error
             return self.create_error_response(str(e))
         released_num = await self.engine_client.release_kv_cache(
             request.cache_salt, request_params

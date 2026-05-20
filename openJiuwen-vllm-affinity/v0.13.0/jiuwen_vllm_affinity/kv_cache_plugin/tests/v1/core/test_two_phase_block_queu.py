@@ -4,7 +4,8 @@ from jiuwen_vllm_affinity.kv_cache_plugin.v1.core.two_phase_block_queue import T
 
 
 def create_two_phase_queue(queue_len: int) -> TwoPhaseBlockQueue:
-    blocks: list[KVCacheBlock] = [KVCacheBlock[idx] for idx in range(queue_len)]
+    blocks: list[KVCacheBlock] = [KVCacheBlock(idx) for idx in range(queue_len)]
+    return TwoPhaseBlockQueue(blocks)
 
 
 def test_two_phase_queue():

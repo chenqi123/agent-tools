@@ -26,9 +26,10 @@ class SingleTypeKVCacheManagerEx(SingleTypeKVCacheManager):
     def aging_block(self, session_id, block_hashes) -> int:
         aging_blocks = []
         for block_hash in block_hashes:
-            if cached_block := self.block_pool.get_cached_block(
+            cached_block = self.block_pool.get_cached_block(
                 block_hash, [self.kv_cache_group_id]
-            ):
+            )
+            if cached_block:
                 aging_blocks.append(cached_block[0])
             else:
                 break

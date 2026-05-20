@@ -61,7 +61,7 @@ class KVCacheManagerEx(KVCacheManager):
             return None
 
         sharing_salt = request_get_sharing_cache_salt(request)
-        self.coordinator._jiuwen_sharing_session_id = sharing_salt
+        self.coordinator.set_jiuwen_sharing_session_id(sharing_salt)
         try:
             if (
                 new_computed_block_list is not self.empty_kv_cache_blocks.blocks
@@ -81,7 +81,7 @@ class KVCacheManagerEx(KVCacheManager):
                 num_encoder_tokens,
             )
         finally:
-            self.coordinator._jiuwen_sharing_session_id = None
+            self.coordinator.clear_jiuwen_sharing_session_id()
 
         if not self.enable_caching or delay_cache_blocks:
             return self.create_kv_cache_blocks(new_blocks)

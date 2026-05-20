@@ -20,14 +20,18 @@ def allocate_new_computed_blocks_jiuwen(
     num_local_computed_tokens: int,
     num_external_computed_tokens: int,
 ) -> None:
-    session_id = getattr(self, "_jiuwen_sharing_session_id", None)
+    session_id = self.get_jiuwen_sharing_session_id()
 
     if request_id in self.num_cached_block:
-        assert len(new_computed_blocks) == 0
+        if len(new_computed_blocks) != 0:
+            raise ValueError(
+                "Running request should not have new computed blocks"
+            )
         return
 
     req_blocks = self.req_to_blocks[request_id]
-    assert len(req_blocks) == 0
+    if len(req_blocks) != 0:
+        raise ValueError("New request should have no allocated blocks yet")
     num_total_computed_tokens = (
         num_local_computed_tokens + num_external_computed_tokens
     )
@@ -42,12 +46,12 @@ def allocate_new_computed_blocks_jiuwen(
 
     if self.enable_caching:
         self.block_pool.touch(new_computed_blocks)
-    else:
-        assert not any(new_computed_blocks), (
+    elif any(new_computed_blocks):
+        raise ValueError(
             "Computed blocks should be empty when prefix caching is disabled"
         )
 
-    req_blocks.extend([self._null_block] * num_skipped_blocks)
+    req_blocks.extend([self.block_pool.null_block] * num_skipped_blocks)
     req_blocks.extend(new_computed_blocks)
     self.num_cached_block[request_id] = len(req_blocks)
 
@@ -67,7 +71,7 @@ def allocate_new_blocks_jiuwen(
     self, request_id: str, num_tokens: int, num_tokens_main_model: int
 ):
     blocks = _allocate_new_orig(self, request_id, num_tokens, num_tokens_main_model)
-    session_id = getattr(self, "_jiuwen_sharing_session_id", None)
+    session_id = self.get_jiuwen_sharing_session_id()
     if len(blocks) > 0 and session_id is not None:
         self.kv_cache_session_manager.reset_blocks(blocks, session_id)
         logger.debug("new block cnt %s", len(blocks))
@@ -75,12 +79,22 @@ def allocate_new_blocks_jiuwen(
 
 
 class SingleTypeKVCacheManagerEx(SingleTypeKVCacheManager):
+    def set_jiuwen_sharing_session_id(self, session_id: str | None) -> None:
+        self.jiuwen_sharing_session_id = session_id
+
+    def get_jiuwen_sharing_session_id(self) -> str | None:
+        return getattr(self, "jiuwen_sharing_session_id", None)
+
+    def clear_jiuwen_sharing_session_id(self) -> None:
+        self.jiuwen_sharing_session_id = None
+
     def aging_block(self, session_id, block_hashes) -> int:
         aging_blocks = []
         for block_hash in block_hashes:
-            if cached_block := self.block_pool.get_cached_block(
+            cached_block = self.block_pool.get_cached_block(
                 block_hash, [self.kv_cache_group_id]
-            ):
+            )
+            if cached_block:
                 aging_blocks.append(cached_block[0])
             else:
                 break
@@ -118,6 +132,15 @@ def replace_single_type_kv_cache_manager_init():
 
 def register_single_type_kv_cache_manager():
     replace_single_type_kv_cache_manager_init()
+    SingleTypeKVCacheManager.set_jiuwen_sharing_session_id = (
+        SingleTypeKVCacheManagerEx.set_jiuwen_sharing_session_id
+    )
+    SingleTypeKVCacheManager.get_jiuwen_sharing_session_id = (
+        SingleTypeKVCacheManagerEx.get_jiuwen_sharing_session_id
+    )
+    SingleTypeKVCacheManager.clear_jiuwen_sharing_session_id = (
+        SingleTypeKVCacheManagerEx.clear_jiuwen_sharing_session_id
+    )
     SingleTypeKVCacheManager.aging_block = SingleTypeKVCacheManagerEx.aging_block
     SingleTypeKVCacheManager.allocate_new_computed_blocks = (
         allocate_new_computed_blocks_jiuwen
