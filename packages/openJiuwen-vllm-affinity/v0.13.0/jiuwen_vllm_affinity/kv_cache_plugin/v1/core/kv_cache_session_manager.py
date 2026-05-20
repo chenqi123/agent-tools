@@ -46,10 +46,10 @@ class KvCacheSessionManager:
 
     def release_blocks(
         self, blocks: list[KVCacheBlock], session_id: Optional[str] = None
-    ) -> list[KVCacheBlock] | None:
+    ) -> list[KVCacheBlock]:
         logger.debug("release %s blocks with session %s", len(blocks), session_id)
         if session_id is None:
-            return
+            return []
         aging_blocks: list[KVCacheBlock] = []
         block_num = len(self.block_to_sessions)
         for blk in blocks:
