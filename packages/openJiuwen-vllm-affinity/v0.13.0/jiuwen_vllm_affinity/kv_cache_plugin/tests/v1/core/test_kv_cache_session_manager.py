@@ -2,6 +2,7 @@ import pytest
 from vllm.v1.core.kv_cache_utils import KVCacheBlock
 from jiuwen_vllm_affinity.kv_cache_plugin.v1.core.kv_cache_session_manager import KvCacheSessionManager
 
+
 def test_kv_cache_session_manager_basic():
     block_count = 3
     blocks: list[KVCacheBlock] = [
@@ -13,6 +14,7 @@ def test_kv_cache_session_manager_basic():
     session_mgr.reset_blocks(blocks, sessions[0])
     released = session_mgr.release_blocks(blocks, sessions[0])
     assert len(released) == block_count
+
 
 def test_kv_cache_session_manager():
     block_count = 3
