@@ -81,6 +81,70 @@ async def do_chat_completion(engine, body: dict, model_name: str) -> dict:
     }
 
 
+async def do_completion(engine, body: dict, model_name: str) -> dict:
+    """执行 text completion 推理，返回 OpenAI 兼容的响应 dict。"""
+    from vllm.sampling_params import SamplingParams
+
+    prompt = body.get("prompt", "")
+
+    if isinstance(prompt, list):
+        tokenizer = engine.get_tokenizer()
+        if inspect.isawaitable(tokenizer):
+            tokenizer = await tokenizer
+        prompt_text = tokenizer.decode(prompt)
+    else:
+        prompt_text = prompt
+
+    sampling_params = SamplingParams(
+        max_tokens=body.get("max_tokens", 128),
+        temperature=body.get("temperature", 1.0),
+        top_p=body.get("top_p", 1.0),
+        n=body.get("n", 1),
+    )
+    if body.get("stop"):
+        sampling_params.stop = body["stop"] if isinstance(body["stop"], list) else [body["stop"]]
+
+    request_id = f"cmpl-{id(body)}"
+    generator = engine.generate(
+        prompt=prompt_text,
+        sampling_params=sampling_params,
+        request_id=request_id,
+    )
+
+    final_output = None
+    async for output in generator:
+        final_output = output
+
+    if final_output is None:
+        return {"error": "No output generated"}
+
+    echo = body.get("echo", False)
+    choices = []
+    for i, out in enumerate(final_output.outputs):
+        text = (prompt_text + out.text) if echo else out.text
+        choices.append({
+            "index": i,
+            "text": text,
+            "finish_reason": out.finish_reason,
+            "logprobs": None,
+        })
+
+    prompt_tokens = len(final_output.prompt_token_ids)
+    completion_tokens = sum(len(o.token_ids) for o in final_output.outputs)
+
+    return {
+        "id": request_id,
+        "object": "text_completion",
+        "model": model_name,
+        "choices": choices,
+        "usage": {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        },
+    }
+
+
 # ---------------------------------------------------------------------------
 # HTTP server (FastAPI + uvicorn)
 # ---------------------------------------------------------------------------
@@ -151,6 +215,45 @@ def create_http_app(args, engine) -> FastAPI:
         status = 500 if "error" in result else 200
         return JSONResponse(result, status_code=status)
 
+    @app.post("/v1/completions")
+    async def completions(raw_request: Request):
+        body = await raw_request.json()
+
+        if body.get("stream", False):
+            request_id = f"cmpl-{id(raw_request)}"
+            from vllm.sampling_params import SamplingParams
+
+            prompt = body.get("prompt", "")
+            if isinstance(prompt, list):
+                tokenizer = engine.get_tokenizer()
+                if inspect.isawaitable(tokenizer):
+                    tokenizer = await tokenizer
+                prompt_text = tokenizer.decode(prompt)
+            else:
+                prompt_text = prompt
+
+            sampling_params = SamplingParams(
+                max_tokens=body.get("max_tokens", 128),
+                temperature=body.get("temperature", 1.0),
+                top_p=body.get("top_p", 1.0),
+                n=body.get("n", 1),
+            )
+            if body.get("stop"):
+                sampling_params.stop = body["stop"] if isinstance(body["stop"], list) else [body["stop"]]
+            generator = engine.generate(
+                prompt=prompt_text,
+                sampling_params=sampling_params,
+                request_id=request_id,
+            )
+            return StreamingResponse(
+                _stream_completion_response(generator, model_name, request_id),
+                media_type="text/event-stream",
+            )
+
+        result = await do_completion(engine, body, model_name)
+        status = 500 if "error" in result else 200
+        return JSONResponse(result, status_code=status)
+
     return app
 
 
@@ -167,6 +270,26 @@ async def _stream_response(
                     "index": out.index,
                     "delta": {"content": out.text},
                     "finish_reason": out.finish_reason,
+                }],
+            }
+            yield f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"
+    yield "data: [DONE]\n\n"
+
+
+async def _stream_completion_response(
+    generator: AsyncGenerator, model_name: str, request_id: str,
+):
+    async for output in generator:
+        for out in output.outputs:
+            chunk = {
+                "id": request_id,
+                "object": "text_completion",
+                "model": model_name,
+                "choices": [{
+                    "index": out.index,
+                    "text": out.text,
+                    "finish_reason": out.finish_reason,
+                    "logprobs": None,
                 }],
             }
             yield f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"
