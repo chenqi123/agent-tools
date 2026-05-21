@@ -46,6 +46,23 @@ class ChatCompletionRequest(BaseModel):
     stream_options: dict[str, Any] | None = Field(default=None)
 
 
+class CompletionRequest(BaseModel):
+    """文本完成请求模型（/v1/completions）"""
+
+    model: str = Field(description="模型名称")
+    prompt: str | list[int] = Field(description="提示文本或token ID列表")
+    jiuwenext: JWExt | None = Field(default=None, description="Jiuwen扩展字段")
+    max_tokens: int | None = Field(default=128)
+    temperature: float | None = Field(default=1.0)
+    top_p: float | None = Field(default=1.0)
+    n: int | None = Field(default=1)
+    stream: bool | None = Field(default=False)
+    stream_options: dict[str, Any] | None = Field(default=None)
+    echo: bool | None = Field(default=False)
+    stop: str | list[str] | None = Field(default=None)
+    suffix: str | None = Field(default=None)
+
+
 class RouteHint(BaseModel):
     """内部路由提示模型"""
 

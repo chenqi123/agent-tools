@@ -29,7 +29,7 @@ from openjiuwentools.infer_router.monitoring.performance_stats import performanc
 from openjiuwentools.infer_router.preprocess.preprocessor import Preprocessor
 from openjiuwentools.infer_router.routing.router import Router
 from openjiuwentools.infer_router.schedule.scheduler import Scheduler
-from openjiuwentools.infer_router.schemas.agent_hints import ChatCompletionRequest
+from openjiuwentools.infer_router.schemas.agent_hints import ChatCompletionRequest, CompletionRequest
 from openjiuwentools.infer_router.worker.worker_manager import WorkerManager
 from openjiuwentools.infer_router.worker.workload_manager import WorkloadManager
 
@@ -67,7 +67,7 @@ def _build_kv_headers(
     return headers
 
 
-def _parse_agent_hints(chat_request: ChatCompletionRequest) -> tuple:
+def _parse_agent_hints(chat_request: ChatCompletionRequest | CompletionRequest) -> tuple:
     """解析Agent Hints和Cache Control"""
     agent_hints = None
     cache_control = None
@@ -527,6 +527,280 @@ def register_routes(app: FastAPI):
                     content={"error": {"message": "Request timeout", "type": "gateway_timeout"}},
                 )
 
+            return JSONResponse(
+                status_code=500,
+                content={"error": {"message": error_message, "type": "internal_server_error"}},
+            )
+
+    @app.post("/v1/completions")
+    async def completions(comp_request: CompletionRequest):
+        """文本完成API（/v1/completions）
+
+        与 /v1/chat/completions 共享路由和调度逻辑，
+        区别在于请求格式（prompt 而非 messages）和转发端点。
+        """
+        start_time = time.time()
+        endpoint = "/v1/completions"
+        method = "POST"
+        try:
+            request_id = f"cmpl-{uuid.uuid4()}"
+            prompt_desc = (
+                f"prompt_tokens={len(comp_request.prompt)}"
+                if isinstance(comp_request.prompt, list)
+                else f"prompt_len={len(comp_request.prompt)}"
+            )
+            logger.info(
+                f"[REQUEST] Received completion request {request_id}: model={comp_request.model}, {prompt_desc}, max_tokens={comp_request.max_tokens}"
+            )
+
+            agent_hints, cache_control = _parse_agent_hints(comp_request)
+
+            route_hint = preprocessor.process_completion(comp_request, agent_hints, request_id)
+
+            overlap_scores = None
+            if route_hint.token_ids:
+                overlap_scores = kvcache_manager.find_matches(
+                    token_ids=route_hint.token_ids,
+                    model=route_hint.model,
+                )
+
+            scheduler.submit(route_hint, overlap_scores)
+
+            from openjiuwentools.infer_router.fault_tolerance import retry
+
+            @retry(max_attempts=3, delay=0.1, circuit_breaker=circuit_breaker)
+            def dispatch_request():
+                scheduled = scheduler.get_next_request()
+                if not scheduled:
+                    raise RuntimeError("No request available from scheduler")
+                prefill_id, decode_id = router.route_to_workers(scheduled.route_hint)
+                return scheduled, prefill_id, decode_id
+
+            scheduled_request, prefill_id, decode_id = dispatch_request()
+            router_dispatch_end_time = time.time()
+
+            max_tokens = comp_request.max_tokens or 128
+            prefill_start_time = time.time()
+            request_data = comp_request.model_dump(exclude_none=True, exclude={"jiuwenext"})
+
+            if decode_id is None:
+                combined_worker = worker_manager.get_worker(prefill_id)
+                if not combined_worker:
+                    raise ValueError(f"Combined worker {prefill_id} not found")
+
+                estimated_tokens = max_tokens
+                if comp_request.jiuwenext and comp_request.jiuwenext.agent_hints:
+                    estimated_tokens = comp_request.jiuwenext.agent_hints.estimated_output_tokens or max_tokens
+
+                if event_generator:
+                    event_manager.process_event(CacheEvent(
+                        event_type="decode_start",
+                        token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
+                        worker_id=combined_worker.worker_id,
+                        engine_specific={"worker_id": combined_worker.worker_id, "osl": estimated_tokens},
+                    ))
+
+                if event_generator and route_hint.token_ids:
+                    for event in event_generator.generate_events(combined_worker.worker_id, route_hint.token_ids):
+                        event_manager.process_event(event)
+
+                prefill_end_time = time.time()
+                response_data = await worker_manager.forward_request(
+                    worker_id=combined_worker.worker_id,
+                    endpoint="/v1/completions",
+                    method="POST",
+                    data=request_data,
+                )
+                decode_end_time = time.time()
+            else:
+                prefill_worker = worker_manager.get_worker(prefill_id)
+                decode_worker = worker_manager.get_worker(decode_id)
+                if not prefill_worker:
+                    raise ValueError(f"Prefill worker {prefill_id} not found")
+                if not decode_worker:
+                    raise ValueError(f"Decode worker {decode_id} not found")
+
+                prefill_kv_addr = getattr(prefill_worker, "kv_addr", "")
+                decode_kv_addr = getattr(decode_worker, "kv_addr", "")
+                dp_rank = getattr(prefill_worker, "dp_rank", 0)
+                kv_headers = _build_kv_headers(prefill_kv_addr, decode_kv_addr, decode_worker.url, dp_rank)
+
+                req_data_to_prefill = copy.deepcopy(request_data)
+                req_data_to_decode = copy.deepcopy(request_data)
+                req_data_to_prefill["stream"] = False
+                req_data_to_prefill["max_tokens"] = 1
+                if "stream_options" in req_data_to_prefill:
+                    del req_data_to_prefill["stream_options"]
+
+                if event_generator:
+                    event_manager.process_event(CacheEvent(
+                        event_type="prefill_start",
+                        token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
+                        worker_id=prefill_worker.worker_id,
+                        engine_specific={"worker_id": prefill_worker.worker_id},
+                    ))
+
+                try:
+                    await worker_manager.forward_request(
+                        worker_id=prefill_worker.worker_id,
+                        endpoint="/v1/completions",
+                        method="POST",
+                        data=req_data_to_prefill,
+                        headers=kv_headers,
+                    )
+                    prefill_end_time = time.time()
+                except Exception as e:
+                    if event_generator:
+                        event_manager.process_event(CacheEvent(
+                            event_type="prefill_end",
+                            token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
+                            worker_id=prefill_worker.worker_id,
+                            engine_specific={"worker_id": prefill_worker.worker_id},
+                        ))
+                    raise
+
+                if event_generator:
+                    event_manager.process_event(CacheEvent(
+                        event_type="prefill_end",
+                        token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
+                        worker_id=prefill_worker.worker_id,
+                        engine_specific={"worker_id": prefill_worker.worker_id},
+                    ))
+
+                estimated_tokens = max_tokens
+                if comp_request.jiuwenext and comp_request.jiuwenext.agent_hints:
+                    estimated_tokens = comp_request.jiuwenext.agent_hints.estimated_output_tokens or max_tokens
+
+                if event_generator:
+                    event_manager.process_event(CacheEvent(
+                        event_type="decode_start",
+                        token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
+                        worker_id=decode_worker.worker_id,
+                        engine_specific={"worker_id": decode_worker.worker_id, "osl": estimated_tokens},
+                    ))
+
+                if event_generator and route_hint.token_ids:
+                    for event in event_generator.generate_events(prefill_worker.worker_id, route_hint.token_ids):
+                        event_manager.process_event(event)
+                    for event in event_generator.generate_events(decode_worker.worker_id, route_hint.token_ids):
+                        event_manager.process_event(event)
+
+                if comp_request.stream:
+                    response = worker_manager.forward_request_stream(
+                        worker_id=decode_worker.worker_id,
+                        endpoint="/v1/completions",
+                        method="POST",
+                        data=req_data_to_decode,
+                        headers=kv_headers,
+                    )
+                    response_data = StreamingResponse(response, media_type="text/event-stream")
+                    decode_end_time = time.time()
+                else:
+                    response_data = await worker_manager.forward_request(
+                        worker_id=decode_worker.worker_id,
+                        endpoint="/v1/completions",
+                        method="POST",
+                        data=req_data_to_decode,
+                        headers=kv_headers,
+                    )
+                    decode_end_time = time.time()
+
+            scheduler.mark_task_completed()
+
+            end_time = time.time()
+            duration = end_time - start_time
+            metrics.record_request(endpoint, method, 200)
+            metrics.record_request_duration(endpoint, method, duration)
+
+            router_dispatch_duration = router_dispatch_end_time - start_time
+            prefill_duration = prefill_end_time - prefill_start_time
+            decode_duration = decode_end_time - prefill_end_time
+            response_return_duration = end_time - decode_end_time
+
+            prompt_tokens = 0
+            completion_tokens = 0
+            total_tokens = 0
+            osl = (
+                agent_hints.estimated_output_tokens
+                if agent_hints and agent_hints.estimated_output_tokens
+                else 0
+            )
+
+            if isinstance(response_data, dict) and "usage" in response_data:
+                usage = response_data.get("usage", {})
+                prompt_tokens = usage.get("prompt_tokens", 0)
+                completion_tokens = usage.get("completion_tokens", 0)
+                total_tokens = usage.get("total_tokens", 0)
+
+                if event_generator:
+                    target_worker_id = prefill_id if decode_id is None else decode_id
+                    event_manager.process_event(CacheEvent(
+                        event_type="decode_end",
+                        token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
+                        token_ids=[],
+                        worker_id=target_worker_id,
+                        engine_specific={
+                            "worker_id": target_worker_id,
+                            "osl": osl,
+                            "completion_tokens": completion_tokens,
+                        },
+                    ))
+
+            performance_stats.record_request(
+                request_id=request_id,
+                start_time=start_time,
+                end_time=end_time,
+                router_dispatch_duration=router_dispatch_duration,
+                prefill_duration=prefill_duration,
+                decode_duration=decode_duration,
+                response_return_duration=response_return_duration,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                osl=osl,
+            )
+
+            logger.info(f"[REQUEST] Completion request {request_id} completed in {duration:.3f}s")
+
+            if isinstance(response_data, StreamingResponse):
+                return response_data
+            return JSONResponse(response_data)
+
+        except (httpx.TimeoutException, asyncio.TimeoutError) as e:
+            logger.error(f"Completion request timeout: {e}")
+            scheduler.mark_task_failed()
+            end_time = time.time()
+            duration = end_time - start_time
+            metrics.record_request(endpoint, method, 504)
+            metrics.record_request_duration(endpoint, method, duration)
+            return JSONResponse(
+                status_code=504,
+                content={"error": {"message": "Request timeout", "type": "gateway_timeout"}},
+            )
+        except HTTPException as e:
+            logger.error(f"HTTP exception: {e.status_code} - {e.detail}")
+            scheduler.mark_task_failed()
+            end_time = time.time()
+            duration = end_time - start_time
+            metrics.record_request(endpoint, method, e.status_code)
+            metrics.record_request_duration(endpoint, method, duration)
+            return JSONResponse(
+                status_code=e.status_code,
+                content={"error": {"message": e.detail, "type": "http_error"}},
+            )
+        except Exception as e:
+            logger.error(f"Error processing completion request: {e}")
+            scheduler.mark_task_failed()
+            end_time = time.time()
+            duration = end_time - start_time
+            metrics.record_request(endpoint, method, 500)
+            metrics.record_request_duration(endpoint, method, duration)
+            error_message = str(e)
+            if "timeout" in error_message.lower():
+                return JSONResponse(
+                    status_code=504,
+                    content={"error": {"message": "Request timeout", "type": "gateway_timeout"}},
+                )
             return JSONResponse(
                 status_code=500,
                 content={"error": {"message": error_message, "type": "internal_server_error"}},
