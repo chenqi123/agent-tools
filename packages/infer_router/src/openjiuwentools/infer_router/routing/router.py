@@ -1,12 +1,16 @@
 import time
+from typing import Any
 
 from loguru import logger
 
 from openjiuwentools.infer_router.config.config import settings
 from openjiuwentools.infer_router.kv_cache.kv_cache import KVCacheManager
 from openjiuwentools.infer_router.monitoring.metrics import metrics
+from openjiuwentools.infer_router.plugins.predicted_latency.manager import get_latency_manager
+from openjiuwentools.infer_router.routing.algorithms.base import LoadBalancingAlgorithm
 from openjiuwentools.infer_router.routing.load_balance import (
     RoundRobinAlgorithm,
+    WeightedPluginScorerAlgorithm,
     WorkloadWeightedAlgorithm,
 )
 from openjiuwentools.infer_router.schemas.agent_hints import RouteHint
@@ -20,13 +24,19 @@ class Router:
         self.kvcache_manager = kvcache_manager
         self.worker_manager = worker_manager
 
-        self.algorithms = {
+        self.algorithms: dict[str, LoadBalancingAlgorithm] = {
             "round_robin": RoundRobinAlgorithm(),
             "weighted": WorkloadWeightedAlgorithm(kvcache_manager, worker_manager),
+            "weighted_plugin": WeightedPluginScorerAlgorithm(
+                scorer_config=getattr(settings, "scorer_config", {}),
+                kv_cache_manager=kvcache_manager,
+            ),
         }
         self.current_algorithm = self.algorithms.get(
             settings.load_balancing_algorithm, RoundRobinAlgorithm()
         )
+
+        self._latency_predictions_cache: dict[str, dict[str, dict[str, float]]] = {}
 
     def set_algorithm(self, algorithm_name: str):
         """设置负载均衡算法"""
@@ -57,10 +67,99 @@ class Router:
         logger.info(f"Session affinity: routing to worker {affinity_worker}")
         return affinity_worker
 
-    def find_best_worker_pair(
-        self, model: str, route_hint: RouteHint
+    def _get_latency_predictions(
+        self,
+        route_hint: RouteHint,
+        workers: dict[str, Any],
+    ) -> dict[str, dict[str, float]]:
+        """获取延迟预测结果
+
+        Args:
+            route_hint: 路由提示
+            workers: 候选工作器字典
+
+        Returns:
+            {worker_id: {"ttft": ms, "tpot": ms}}
+        """
+        latency_manager = get_latency_manager()
+        if not latency_manager or not latency_manager.plugin:
+            return {}
+
+        if not route_hint.token_ids:
+            return {}
+
+        input_tokens = len(route_hint.token_ids)
+        output_tokens = route_hint.estimated_output_tokens or 128
+
+        request = {
+            "request_id": route_hint.request_id,
+            "model": route_hint.model,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "headers": {},
+        }
+
+        endpoints = []
+        for worker_id, worker in workers.items():
+            endpoints.append(
+                {
+                    "id": worker_id,
+                    "name": worker_id,
+                    "address": getattr(worker, "url", ""),
+                }
+            )
+
+        if not endpoints:
+            return {}
+
+        try:
+            result = latency_manager.produce(request, endpoints)
+            predictions = result.get("predictions", {})
+            logger.debug(f"[ROUTER] Got latency predictions for {len(predictions)} workers")
+            return predictions
+        except Exception as e:
+            logger.warning(f"[ROUTER] Failed to get latency predictions: {e}")
+            return {}
+
+    def _produce_latency_predictions(self, route_hint: RouteHint) -> dict[str, dict[str, float]]:
+        """为路由准备生成延迟预测
+
+        Args:
+            route_hint: 路由提示
+
+        Returns:
+            {worker_id: {"ttft": ms, "tpot": ms}}
+        """
+        if not route_hint.token_ids:
+            return {}
+
+        all_workers = {}
+
+        healthy_groups = self.worker_manager.get_healthy_groups(route_hint.model)
+        if healthy_groups:
+            for group in healthy_groups:
+                workers = self.worker_manager.get_workers_in_group(group)
+                for w in workers:
+                    if w.model == route_hint.model or route_hint.model == "*":
+                        all_workers[w.worker_id] = w
+
+        if not all_workers:
+            return {}
+
+        return self._get_latency_predictions(route_hint, all_workers)
+
+    def _find_best_worker_pair(
+        self,
+        model: str,
+        route_hint: RouteHint,
+        latency_predictions: dict[str, dict[str, float]] | None = None,
     ) -> tuple[str | None, str | None]:
         """筛选出可用的非组合型group的workers，由路由算法选择最佳的prefill-decode节点对
+
+        Args:
+            model: 模型名称
+            route_hint: 路由提示
+            latency_predictions: 延迟预测结果
 
         Returns:
             (prefill_worker_id, decode_worker_id) - 最佳工作器对
@@ -104,6 +203,7 @@ class Router:
                 workers=all_workers,
                 groups=filtered_groups,
                 route_hint=route_hint,
+                latency_predictions=latency_predictions,
             )
             algo_ms = (time.perf_counter() - t0) * 1000
             logger.info(
@@ -115,8 +215,22 @@ class Router:
             logger.warning(f"No valid worker pair found: {e}")
             return None, None
 
-    def find_best_combined_worker(self, model: str, route_hint: RouteHint) -> str | None:
-        """筛选出可用的组合型workers，由路由算法选择最佳的组合型worker"""
+    def _find_best_combined_worker(
+        self,
+        model: str,
+        route_hint: RouteHint,
+        latency_predictions: dict[str, dict[str, float]] | None = None,
+    ) -> str | None:
+        """筛选出可用的组合型workers，由路由算法选择最佳的组合型worker
+
+        Args:
+            model: 模型名称
+            route_hint: 路由提示
+            latency_predictions: 延迟预测结果
+
+        Returns:
+            combined_worker_id 或 None
+        """
         healthy_groups = self.worker_manager.get_healthy_groups(model)
         if not healthy_groups:
             return None
@@ -137,7 +251,11 @@ class Router:
 
         try:
             t0 = time.perf_counter()
-            best_worker = self.current_algorithm.select_worker(combined_workers, route_hint)
+            best_worker = self.current_algorithm.select_worker(
+                combined_workers,
+                route_hint,
+                latency_predictions=latency_predictions,
+            )
             algo_ms = (time.perf_counter() - t0) * 1000
             logger.info(
                 f"Selected best combined worker: {best_worker.worker_id} "
@@ -165,7 +283,11 @@ class Router:
         t_start = time.perf_counter()
         logger.info(f"[ROUTER: START] Routing request {route_hint.request_id} to worker pair")
 
-        prefill_id, decode_id = self.find_best_worker_pair(route_hint.model, route_hint)
+        latency_predictions = self._produce_latency_predictions(route_hint)
+
+        prefill_id, decode_id = self._find_best_worker_pair(
+            route_hint.model, route_hint, latency_predictions
+        )
         if prefill_id and decode_id:
             if session_id:
                 self.kvcache_manager.set_session_affinity(session_id, prefill_id)
@@ -181,7 +303,9 @@ class Router:
             logger.info(f"[ROUTER: END] Request {route_hint.request_id} routed in {total_ms:.2f}ms")
             return prefill_id, decode_id
 
-        combined_id = self.find_best_combined_worker(route_hint.model, route_hint)
+        combined_id = self._find_best_combined_worker(
+            route_hint.model, route_hint, latency_predictions
+        )
         if combined_id:
             if session_id:
                 self.kvcache_manager.set_session_affinity(session_id, combined_id)

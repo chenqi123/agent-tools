@@ -4,9 +4,9 @@ import json
 import os
 import time
 import uuid
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import AsyncGenerator, Callable
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -33,10 +33,20 @@ from openjiuwentools.infer_router.monitoring.performance_stats import (
     RequestTimings,
     performance_stats,
 )
+from openjiuwentools.infer_router.plugins.predicted_latency.manager import (
+    get_latency_manager,
+    init_latency_manager,
+)
+from openjiuwentools.infer_router.plugins.scorers.speculative_indexer import (
+    get_speculative_manager,
+)
 from openjiuwentools.infer_router.preprocess.preprocessor import Preprocessor
 from openjiuwentools.infer_router.routing.router import Router
 from openjiuwentools.infer_router.schedule.scheduler import Scheduler
-from openjiuwentools.infer_router.schemas.agent_hints import ChatCompletionRequest, CompletionRequest
+from openjiuwentools.infer_router.schemas.agent_hints import (
+    ChatCompletionRequest,
+    CompletionRequest,
+)
 from openjiuwentools.infer_router.worker.worker_manager import WorkerManager
 from openjiuwentools.infer_router.worker.workload_manager import WorkloadManager
 
@@ -52,6 +62,7 @@ scheduler: Scheduler | None = None
 router: Router | None = None
 circuit_breaker: CircuitBreaker | None = None
 settings: Settings | None = None
+latency_manager = None
 
 
 def _build_kv_headers(
@@ -191,17 +202,19 @@ def _record_stream_metrics(
     # 生成 decode_end 事件，使用实际 completion_tokens 或回退到 osl 估算值
     if event_generator:
         target_worker_id = worker_id if decode_id is None else decode_id
-        event_manager.process_event(CacheEvent(
-            event_type="decode_end",
-            token_count=token_count,
-            token_ids=[],
-            worker_id=target_worker_id,
-            engine_specific={
-                "worker_id": target_worker_id,
-                "osl": osl,
-                "completion_tokens": completion_tokens if completion_tokens else osl,
-            },
-        ))
+        event_manager.process_event(
+            CacheEvent(
+                event_type="decode_end",
+                token_count=token_count,
+                token_ids=[],
+                worker_id=target_worker_id,
+                engine_specific={
+                    "worker_id": target_worker_id,
+                    "osl": osl,
+                    "completion_tokens": completion_tokens if completion_tokens else osl,
+                },
+            )
+        )
 
     # 记录性能统计
     decode_duration = end_time - prefill_end_time
@@ -483,9 +496,8 @@ def register_routes(app: FastAPI):
         try:
             request_id = f"chatcmpl-{uuid.uuid4()}"
             logger.info(
-                "[REQUEST] Received request %s: model=%s, messages=%d, max_tokens=%s",
-                request_id, chat_request.model,
-                len(chat_request.messages), chat_request.max_tokens,
+                f"[REQUEST] Received request {request_id}: model={chat_request.model}, "
+                f"messages={len(chat_request.messages)}, max_tokens={chat_request.max_tokens}"
             )
 
             agent_hints, cache_control = _parse_agent_hints(chat_request)
@@ -526,6 +538,19 @@ def register_routes(app: FastAPI):
 
             max_tokens = chat_request.max_tokens or 128
             prefill_start_time = time.time()
+
+            speculative_manager = get_speculative_manager()
+            if speculative_manager.is_enabled() and scheduled_request.route_hint.token_ids:
+                tokens = scheduled_request.route_hint.token_ids
+                model_name = scheduled_request.route_hint.model or "default"
+                if decode_id is None:
+                    speculative_manager.pre_request_with_tokens(
+                        request_id, tokens, prefill_id, model_name, "tier-0"
+                    )
+                else:
+                    speculative_manager.pre_request_with_tokens(
+                        request_id, tokens, prefill_id, model_name, "tier-0"
+                    )
 
             if decode_id is None:
                 response_data, _, prefill_end_time, decode_end_time = await _handle_combined_worker(
@@ -599,17 +624,19 @@ def register_routes(app: FastAPI):
                 # 在响应返回后生成 decode_end 事件，包含真实的 completion_tokens
                 if event_generator:
                     target_worker_id = prefill_id if decode_id is None else decode_id
-                    event_manager.process_event(CacheEvent(
-                        event_type="decode_end",
-                        token_count=token_count,
-                        token_ids=[],
-                        worker_id=target_worker_id,
-                        engine_specific={
-                            "worker_id": target_worker_id,
-                            "osl": osl,
-                            "completion_tokens": completion_tokens,
-                        },
-                    ))
+                    event_manager.process_event(
+                        CacheEvent(
+                            event_type="decode_end",
+                            token_count=token_count,
+                            token_ids=[],
+                            worker_id=target_worker_id,
+                            engine_specific={
+                                "worker_id": target_worker_id,
+                                "osl": osl,
+                                "completion_tokens": completion_tokens,
+                            },
+                        )
+                    )
 
             performance_stats.record_request(
                 RequestTimings(
@@ -626,6 +653,29 @@ def register_routes(app: FastAPI):
                     osl=osl,
                 )
             )
+
+            latency_mgr = get_latency_manager()
+            if latency_mgr and latency_mgr.plugin:
+                ttft_ms = (
+                    (prefill_end_time - prefill_start_time) * 1000
+                    if prefill_end_time and prefill_start_time
+                    else 0.0
+                )
+                tpot_ms = (
+                    (decode_duration / completion_tokens * 1000) if completion_tokens > 0 else 0.0
+                )
+
+                record_request = {
+                    "request_id": request_id,
+                    "model": route_hint.model,
+                    "input_tokens": prompt_tokens,
+                    "output_tokens": completion_tokens,
+                }
+                record_response = {
+                    "ttft": ttft_ms,
+                    "tpot_observations": [tpot_ms] if tpot_ms > 0 else [],
+                }
+                latency_mgr.record_response(record_request, record_response)
 
             logger.info(f"[REQUEST] Request {request_id} completed in {duration:.3f}s")
             return JSONResponse(response_data)
@@ -700,10 +750,11 @@ def register_routes(app: FastAPI):
                 else f"prompt_len={len(comp_request.prompt)}"
             )
             logger.info(
-                "[REQUEST] Received completion request %s: model=%s, %s,"
-                " max_tokens=%s",
-                request_id, comp_request.model,
-                prompt_desc, comp_request.max_tokens,
+                "[REQUEST] Received completion request %s: model=%s, %s, max_tokens=%s",
+                request_id,
+                comp_request.model,
+                prompt_desc,
+                comp_request.max_tokens,
             )
 
             agent_hints, cache_control = _parse_agent_hints(comp_request)
@@ -743,18 +794,27 @@ def register_routes(app: FastAPI):
 
                 estimated_tokens = max_tokens
                 if comp_request.jiuwenext and comp_request.jiuwenext.agent_hints:
-                    estimated_tokens = comp_request.jiuwenext.agent_hints.estimated_output_tokens or max_tokens
+                    estimated_tokens = (
+                        comp_request.jiuwenext.agent_hints.estimated_output_tokens or max_tokens
+                    )
 
                 if event_generator:
-                    event_manager.process_event(CacheEvent(
-                        event_type="decode_start",
-                        token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
-                        worker_id=combined_worker.worker_id,
-                        engine_specific={"worker_id": combined_worker.worker_id, "osl": estimated_tokens},
-                    ))
+                    event_manager.process_event(
+                        CacheEvent(
+                            event_type="decode_start",
+                            token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
+                            worker_id=combined_worker.worker_id,
+                            engine_specific={
+                                "worker_id": combined_worker.worker_id,
+                                "osl": estimated_tokens,
+                            },
+                        )
+                    )
 
                 if event_generator and route_hint.token_ids:
-                    for event in event_generator.generate_events(combined_worker.worker_id, route_hint.token_ids):
+                    for event in event_generator.generate_events(
+                        combined_worker.worker_id, route_hint.token_ids
+                    ):
                         event_manager.process_event(event)
 
                 prefill_end_time = time.time()
@@ -785,7 +845,9 @@ def register_routes(app: FastAPI):
                 prefill_kv_addr = getattr(prefill_worker, "kv_addr", "")
                 decode_kv_addr = getattr(decode_worker, "kv_addr", "")
                 dp_rank = getattr(prefill_worker, "dp_rank", 0)
-                kv_headers = _build_kv_headers(prefill_kv_addr, decode_kv_addr, decode_worker.url, dp_rank)
+                kv_headers = _build_kv_headers(
+                    prefill_kv_addr, decode_kv_addr, decode_worker.url, dp_rank
+                )
 
                 req_data_to_prefill = copy.deepcopy(request_data)
                 req_data_to_decode = copy.deepcopy(request_data)
@@ -795,12 +857,14 @@ def register_routes(app: FastAPI):
                     del req_data_to_prefill["stream_options"]
 
                 if event_generator:
-                    event_manager.process_event(CacheEvent(
-                        event_type="prefill_start",
-                        token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
-                        worker_id=prefill_worker.worker_id,
-                        engine_specific={"worker_id": prefill_worker.worker_id},
-                    ))
+                    event_manager.process_event(
+                        CacheEvent(
+                            event_type="prefill_start",
+                            token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
+                            worker_id=prefill_worker.worker_id,
+                            engine_specific={"worker_id": prefill_worker.worker_id},
+                        )
+                    )
 
                 try:
                     await worker_manager.forward_request(
@@ -811,40 +875,57 @@ def register_routes(app: FastAPI):
                         headers=kv_headers,
                     )
                     prefill_end_time = time.time()
-                except Exception as e:
+                except Exception:
                     if event_generator:
-                        event_manager.process_event(CacheEvent(
+                        event_manager.process_event(
+                            CacheEvent(
+                                event_type="prefill_end",
+                                token_count=len(route_hint.token_ids)
+                                if route_hint.token_ids
+                                else 0,
+                                worker_id=prefill_worker.worker_id,
+                                engine_specific={"worker_id": prefill_worker.worker_id},
+                            )
+                        )
+                    raise
+
+                if event_generator:
+                    event_manager.process_event(
+                        CacheEvent(
                             event_type="prefill_end",
                             token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
                             worker_id=prefill_worker.worker_id,
                             engine_specific={"worker_id": prefill_worker.worker_id},
-                        ))
-                    raise
-
-                if event_generator:
-                    event_manager.process_event(CacheEvent(
-                        event_type="prefill_end",
-                        token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
-                        worker_id=prefill_worker.worker_id,
-                        engine_specific={"worker_id": prefill_worker.worker_id},
-                    ))
+                        )
+                    )
 
                 estimated_tokens = max_tokens
                 if comp_request.jiuwenext and comp_request.jiuwenext.agent_hints:
-                    estimated_tokens = comp_request.jiuwenext.agent_hints.estimated_output_tokens or max_tokens
+                    estimated_tokens = (
+                        comp_request.jiuwenext.agent_hints.estimated_output_tokens or max_tokens
+                    )
 
                 if event_generator:
-                    event_manager.process_event(CacheEvent(
-                        event_type="decode_start",
-                        token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
-                        worker_id=decode_worker.worker_id,
-                        engine_specific={"worker_id": decode_worker.worker_id, "osl": estimated_tokens},
-                    ))
+                    event_manager.process_event(
+                        CacheEvent(
+                            event_type="decode_start",
+                            token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
+                            worker_id=decode_worker.worker_id,
+                            engine_specific={
+                                "worker_id": decode_worker.worker_id,
+                                "osl": estimated_tokens,
+                            },
+                        )
+                    )
 
                 if event_generator and route_hint.token_ids:
-                    for event in event_generator.generate_events(prefill_worker.worker_id, route_hint.token_ids):
+                    for event in event_generator.generate_events(
+                        prefill_worker.worker_id, route_hint.token_ids
+                    ):
                         event_manager.process_event(event)
-                    for event in event_generator.generate_events(decode_worker.worker_id, route_hint.token_ids):
+                    for event in event_generator.generate_events(
+                        decode_worker.worker_id, route_hint.token_ids
+                    ):
                         event_manager.process_event(event)
 
                 if comp_request.stream:
@@ -922,17 +1003,19 @@ def register_routes(app: FastAPI):
 
                 if event_generator:
                     target_worker_id = prefill_id if decode_id is None else decode_id
-                    event_manager.process_event(CacheEvent(
-                        event_type="decode_end",
-                        token_count=token_count,
-                        token_ids=[],
-                        worker_id=target_worker_id,
-                        engine_specific={
-                            "worker_id": target_worker_id,
-                            "osl": osl,
-                            "completion_tokens": completion_tokens,
-                        },
-                    ))
+                    event_manager.process_event(
+                        CacheEvent(
+                            event_type="decode_end",
+                            token_count=token_count,
+                            token_ids=[],
+                            worker_id=target_worker_id,
+                            engine_specific={
+                                "worker_id": target_worker_id,
+                                "osl": osl,
+                                "completion_tokens": completion_tokens,
+                            },
+                        )
+                    )
 
             performance_stats.record_request(
                 RequestTimings(
@@ -1129,18 +1212,19 @@ def create_app(cfg: Settings) -> FastAPI:
     if settings.kv_event_mode == "worker_event":
         from openjiuwentools.infer_router.kv_cache.kv_event_handler import KVEventHandler
         from openjiuwentools.infer_router.worker.metrics_handler import MetricsHandler
-        from openjiuwentools.infer_router.worker.worker_event_subscriber import WorkerEventSubscriber
+        from openjiuwentools.infer_router.worker.worker_event_subscriber import (
+            WorkerEventSubscriber,
+        )
 
         event_subscriber = WorkerEventSubscriber()
         event_subscriber.register_handler(
             "kv_events", KVEventHandler(event_manager, kvcache_manager)
         )
-        event_subscriber.register_handler(
-            "kv_metrics", MetricsHandler(worker_manager)
-        )
+        event_subscriber.register_handler("kv_metrics", MetricsHandler(worker_manager))
         worker_manager.on_worker_discovered(
             lambda w: event_subscriber.subscribe(w.worker_id, w.publisher_endpoint)
-            if w.publisher_endpoint else None
+            if w.publisher_endpoint
+            else None
         )
         logger.info("WorkerEventSubscriber initialized for worker_event mode")
 
@@ -1177,7 +1261,9 @@ def create_app(cfg: Settings) -> FastAPI:
             if exception:
                 log_line += f"\n{exception}"
 
-            log_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "logs")
+            log_dir = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "logs"
+            )
             os.makedirs(log_dir, exist_ok=True)
             with open(f"{log_dir}/router.log", "a", encoding="utf-8") as f:
                 f.write(log_line + "\n")
@@ -1197,7 +1283,6 @@ def create_app(cfg: Settings) -> FastAPI:
                 diagnose=False,
             )
         else:
-            # 重定向到文件时，不使用颜色
             logger.add(
                 sink=sys.stdout,
                 level=loguru_level,
@@ -1206,7 +1291,6 @@ def create_app(cfg: Settings) -> FastAPI:
                 diagnose=False,
             )
 
-        # 文件输出
         logger.add(
             sink=sink_to_file,
             level=loguru_level,
@@ -1216,6 +1300,17 @@ def create_app(cfg: Settings) -> FastAPI:
         )
 
         logger.info("Starting Jiuwen Agent Router...")
+
+        global latency_manager
+        # 从配置中读取延迟预测配置
+        latency_config = getattr(settings, "latency_config", None)
+        if latency_config:
+            logger.info(f"Initializing LatencyManager with config: {latency_config}")
+        latency_manager = init_latency_manager(latency_config)
+        latency_manager.start()
+
+        speculative_manager = get_speculative_manager()
+        speculative_manager.initialize(speculative_ttl_ms=2000)
 
         await worker_manager.start()
         metrics.start_metrics_server()
@@ -1233,6 +1328,8 @@ def create_app(cfg: Settings) -> FastAPI:
         yield
 
         logger.info("Shutting down Jiuwen Agent Router...")
+        if latency_manager:
+            latency_manager.stop()
         if event_subscriber is not None:
             await event_subscriber.stop()
         await worker_manager.stop()

@@ -65,9 +65,9 @@ Issues = "https://gitcode.com/openJiuwen/agent-tools/issues"
 [tool.setuptools]
 package-dir = {"" = "src"}
 packages.find = {where = ["src"]}
+package-data = {"openjiuwentools.infer_router.plugins.scorers" = ["libscorers.so", "libscorers.dll"]}
 
 [tool.setuptools.dynamic]
-
 
 [tool.setuptools_scm]
 root = "../.."
