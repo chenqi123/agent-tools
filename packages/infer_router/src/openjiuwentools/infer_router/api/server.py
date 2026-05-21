@@ -1,9 +1,11 @@
 import asyncio
 import copy
+import json
 import os
 import time
 import uuid
 from contextlib import asynccontextmanager
+from typing import AsyncGenerator, Callable
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -99,6 +101,125 @@ def _parse_agent_hints(chat_request: ChatCompletionRequest | CompletionRequest) 
     return agent_hints, cache_control
 
 
+async def _wrap_stream_with_metrics(
+    raw_stream: AsyncGenerator[bytes, None],
+    on_stream_complete: Callable[[dict], None],
+) -> AsyncGenerator[bytes, None]:
+    """包装流式响应，在流结束后解析 usage 并回调记录指标。
+
+    非流式响应可以在收到完整 JSON 后直接提取 usage 信息并记录指标，
+    但流式响应的指标只能在 SSE 流结束后才能获取。此包装器透传所有 chunk
+    给客户端，同时解析最后一个 SSE data 行中的 usage（当 worker 启用
+    stream_options.include_usage 时会返回），流结束后通过回调延迟记录指标。
+
+    Args:
+        raw_stream: 上游 worker 返回的原始 SSE 字节流
+        on_stream_complete: 流结束后的回调，参数为解析到的 usage dict（可能为空）
+    """
+    last_data_line = ""
+    try:
+        async for chunk in raw_stream:
+            yield chunk
+            # 尝试从 SSE 行中提取最后一个有效 data 行（可能包含 usage）
+            try:
+                text = chunk.decode("utf-8", errors="ignore")
+                for line in text.split("\n"):
+                    stripped = line.strip()
+                    if stripped.startswith("data: ") and stripped != "data: [DONE]":
+                        last_data_line = stripped[6:]
+            except Exception:
+                pass
+    finally:
+        # 流结束（正常结束或客户端断开），解析 usage 并回调记录指标
+        usage = {}
+        if last_data_line:
+            try:
+                usage = json.loads(last_data_line).get("usage", {})
+            except Exception:
+                pass
+        on_stream_complete(usage)
+
+
+def _record_stream_metrics(
+    usage: dict,
+    *,
+    request_id: str,
+    start_time: float,
+    router_dispatch_duration: float,
+    prefill_end_time: float,
+    worker_id: str,
+    decode_id: str | None,
+    osl: int,
+    token_count: int,
+    endpoint: str,
+):
+    """流式响应结束后记录指标和事件，由 _wrap_stream_with_metrics 的 on_stream_complete 回调。
+
+    此函数在 SSE 流完全传输完毕后被调用，此时可以获取真实的 end_time，
+    并从 usage 中提取实际的 token 计数（如果 worker 返回了 usage 信息）。
+    若 usage 为空（worker 未启用 include_usage），completion_tokens 回退为 osl 估算值。
+
+    Args:
+        usage: 从 SSE 最后一个 data 行解析出的 usage dict，可能为空
+        request_id: 请求ID
+        start_time: 请求开始时间
+        router_dispatch_duration: 路由调度耗时
+        prefill_end_time: prefill 结束时间（combined worker 模式下即为转发开始时间）
+        worker_id: prefill worker ID（combined 模式下即为目标 worker）
+        decode_id: decode worker ID，None 表示 combined 模式
+        osl: 预估输出 token 数，当 usage 不可用时作为 completion_tokens 的回退值
+        token_count: 输入 token 数量，用于 decode_end 事件
+        endpoint: API 端点路径，用于 Prometheus 指标标签
+    """
+    # 流结束时取真实的 end_time，而非流创建时间
+    end_time = time.time()
+    duration = end_time - start_time
+
+    prompt_tokens = usage.get("prompt_tokens", 0)
+    completion_tokens = usage.get("completion_tokens", 0)
+    total_tokens = usage.get("total_tokens", 0)
+
+    # 记录 Prometheus 请求指标
+    metrics.record_request(endpoint, "POST", 200)
+    metrics.record_request_duration(endpoint, "POST", duration)
+
+    # 生成 decode_end 事件，使用实际 completion_tokens 或回退到 osl 估算值
+    if event_generator:
+        target_worker_id = worker_id if decode_id is None else decode_id
+        event_manager.process_event(CacheEvent(
+            event_type="decode_end",
+            token_count=token_count,
+            token_ids=[],
+            worker_id=target_worker_id,
+            engine_specific={
+                "worker_id": target_worker_id,
+                "osl": osl,
+                "completion_tokens": completion_tokens if completion_tokens else osl,
+            },
+        ))
+
+    # 记录性能统计
+    decode_duration = end_time - prefill_end_time
+    performance_stats.record_request(
+        request_id=request_id,
+        start_time=start_time,
+        end_time=end_time,
+        router_dispatch_duration=router_dispatch_duration,
+        prefill_duration=prefill_end_time - start_time + router_dispatch_duration,
+        decode_duration=decode_duration,
+        response_return_duration=0.0,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        total_tokens=total_tokens,
+        osl=osl,
+    )
+
+    logger.info(
+        f"[REQUEST] Stream {request_id} completed in {duration:.3f}s, "
+        f"tokens={prompt_tokens}/{completion_tokens}/{total_tokens}"
+    )
+
+
 async def _handle_combined_worker(
     worker_id: str,
     chat_request: ChatCompletionRequest,
@@ -139,16 +260,24 @@ async def _handle_combined_worker(
         f"[STEP 10] Forwarding request to {combined_worker.worker_id} with max_tokens={max_tokens}"
     )
     prefill_end_time = time.time()
-    response_data = await worker_manager.forward_request(
-        worker_id=combined_worker.worker_id,
-        endpoint="/v1/chat/completions",
-        method="POST",
-        data=request_data,
-    )
+    if chat_request.stream:
+        # 流式：返回原始 AsyncGenerator，由调用方通过 _wrap_stream_with_metrics 包装
+        # 并在流结束后延迟记录指标（decode_end 事件、performance_stats 等）
+        response_data = worker_manager.forward_request_stream(
+            worker_id=combined_worker.worker_id,
+            endpoint="/v1/chat/completions",
+            method="POST",
+            data=request_data,
+        )
+    else:
+        response_data = await worker_manager.forward_request(
+            worker_id=combined_worker.worker_id,
+            endpoint="/v1/chat/completions",
+            method="POST",
+            data=request_data,
+        )
     decode_end_time = time.time()
     logger.debug(f"[STEP 11] Received response from {combined_worker.worker_id}")
-
-    # decode_end事件将在响应返回后生成（在register_routes中处理）
 
     return response_data, prefill_start_time, prefill_end_time, decode_end_time
 
@@ -281,29 +410,15 @@ async def _handle_disagg_workers(
             event_manager.process_event(event)
 
     if chat_request.stream:
-        response = worker_manager.forward_request_stream(
+        # 流式：返回原始 AsyncGenerator，decode_end 事件由调用方在流结束后通过
+        # _record_stream_metrics 延迟生成，避免使用不准确的 estimated_tokens
+        response_data = worker_manager.forward_request_stream(
             worker_id=decode_worker.worker_id,
             endpoint="/v1/chat/completions",
             method="POST",
             data=req_data_to_decode,
             headers=kv_headers,
         )
-        response_data = StreamingResponse(response, media_type="text/event-stream")
-
-        # 对于流式响应，decode_end 事件需要在流式响应结束时生成（这里简化处理），使用estimated_tokens作为completion_tokens
-        if event_generator:
-            decode_end_event = CacheEvent(
-                event_type="decode_end",
-                token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
-                token_ids=[],
-                worker_id=decode_worker.worker_id,
-                engine_specific={
-                    "worker_id": decode_worker.worker_id,
-                    "osl": estimated_tokens,
-                    "completion_tokens": estimated_tokens,
-                },
-            )
-            event_manager.process_event(decode_end_event)
         decode_end_time = time.time()
     else:
         response_data = await worker_manager.forward_request(
@@ -404,12 +519,43 @@ def register_routes(app: FastAPI):
             scheduler.mark_task_completed()
             logger.debug("[STEP 15] Marked task as completed")
 
+            osl = (
+                agent_hints.estimated_output_tokens
+                if agent_hints and agent_hints.estimated_output_tokens
+                else 0
+            )
+            router_dispatch_duration = router_dispatch_end_time - start_time
+            token_count = len(route_hint.token_ids) if route_hint.token_ids else 0
+
+            # 流式响应：response_data 是 AsyncGenerator（非 dict），
+            # 通过 _wrap_stream_with_metrics 包装后返回 StreamingResponse，
+            # 指标和事件将在流结束后由 _record_stream_metrics 回调延迟记录
+            if not isinstance(response_data, dict):
+                return StreamingResponse(
+                    _wrap_stream_with_metrics(
+                        response_data,
+                        on_stream_complete=lambda usage: _record_stream_metrics(
+                            usage,
+                            request_id=request_id,
+                            start_time=start_time,
+                            router_dispatch_duration=router_dispatch_duration,
+                            prefill_end_time=prefill_end_time,
+                            worker_id=prefill_id,
+                            decode_id=decode_id,
+                            osl=osl,
+                            token_count=token_count,
+                            endpoint=endpoint,
+                        ),
+                    ),
+                    media_type="text/event-stream",
+                )
+
+            # 非流式响应：立即从 response dict 中提取 usage 并记录指标
             end_time = time.time()
             duration = end_time - start_time
             metrics.record_request(endpoint, method, 200)
             metrics.record_request_duration(endpoint, method, duration)
 
-            router_dispatch_duration = router_dispatch_end_time - start_time
             prefill_duration = prefill_end_time - prefill_start_time
             decode_duration = decode_end_time - prefill_end_time
             response_return_duration = end_time - decode_end_time
@@ -417,48 +563,27 @@ def register_routes(app: FastAPI):
             prompt_tokens = 0
             completion_tokens = 0
             total_tokens = 0
-            osl = (
-                agent_hints.estimated_output_tokens
-                if agent_hints and agent_hints.estimated_output_tokens
-                else 0
-            )
 
-            if isinstance(response_data, dict) and "usage" in response_data:
+            if "usage" in response_data:
                 usage = response_data.get("usage", {})
                 prompt_tokens = usage.get("prompt_tokens", 0)
                 completion_tokens = usage.get("completion_tokens", 0)
                 total_tokens = usage.get("total_tokens", 0)
 
-                # 在响应返回后生成decode_end事件，以便包含真实的completion_tokens
+                # 在响应返回后生成 decode_end 事件，包含真实的 completion_tokens
                 if event_generator:
-                    if decode_id is None:
-                        # 组合型worker
-                        decode_end_event = CacheEvent(
-                            event_type="decode_end",
-                            token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
-                            token_ids=[],
-                            worker_id=prefill_id,
-                            engine_specific={
-                                "worker_id": prefill_id,
-                                "osl": osl,
-                                "completion_tokens": completion_tokens,
-                            },
-                        )
-                        event_manager.process_event(decode_end_event)
-                    else:
-                        # 分离型worker - 更新decode worker的decode_end事件
-                        decode_end_event = CacheEvent(
-                            event_type="decode_end",
-                            token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
-                            token_ids=[],
-                            worker_id=decode_id,
-                            engine_specific={
-                                "worker_id": decode_id,
-                                "osl": osl,
-                                "completion_tokens": completion_tokens,
-                            },
-                        )
-                        event_manager.process_event(decode_end_event)
+                    target_worker_id = prefill_id if decode_id is None else decode_id
+                    event_manager.process_event(CacheEvent(
+                        event_type="decode_end",
+                        token_count=token_count,
+                        token_ids=[],
+                        worker_id=target_worker_id,
+                        engine_specific={
+                            "worker_id": target_worker_id,
+                            "osl": osl,
+                            "completion_tokens": completion_tokens,
+                        },
+                    ))
 
             performance_stats.record_request(
                 request_id=request_id,
@@ -475,9 +600,6 @@ def register_routes(app: FastAPI):
             )
 
             logger.info(f"[REQUEST] Request {request_id} completed in {duration:.3f}s")
-
-            if isinstance(response_data, StreamingResponse):
-                return response_data
             return JSONResponse(response_data)
 
         except (httpx.TimeoutException, asyncio.TimeoutError) as e:
@@ -605,12 +727,21 @@ def register_routes(app: FastAPI):
                         event_manager.process_event(event)
 
                 prefill_end_time = time.time()
-                response_data = await worker_manager.forward_request(
-                    worker_id=combined_worker.worker_id,
-                    endpoint="/v1/completions",
-                    method="POST",
-                    data=request_data,
-                )
+                if comp_request.stream:
+                    # 流式：返回原始 AsyncGenerator，由调用方包装并延迟记录指标
+                    response_data = worker_manager.forward_request_stream(
+                        worker_id=combined_worker.worker_id,
+                        endpoint="/v1/completions",
+                        method="POST",
+                        data=request_data,
+                    )
+                else:
+                    response_data = await worker_manager.forward_request(
+                        worker_id=combined_worker.worker_id,
+                        endpoint="/v1/completions",
+                        method="POST",
+                        data=request_data,
+                    )
                 decode_end_time = time.time()
             else:
                 prefill_worker = worker_manager.get_worker(prefill_id)
@@ -686,14 +817,14 @@ def register_routes(app: FastAPI):
                         event_manager.process_event(event)
 
                 if comp_request.stream:
-                    response = worker_manager.forward_request_stream(
+                    # 流式：返回原始 AsyncGenerator，decode_end 事件由调用方在流结束后延迟生成
+                    response_data = worker_manager.forward_request_stream(
                         worker_id=decode_worker.worker_id,
                         endpoint="/v1/completions",
                         method="POST",
                         data=req_data_to_decode,
                         headers=kv_headers,
                     )
-                    response_data = StreamingResponse(response, media_type="text/event-stream")
                     decode_end_time = time.time()
                 else:
                     response_data = await worker_manager.forward_request(
@@ -707,12 +838,43 @@ def register_routes(app: FastAPI):
 
             scheduler.mark_task_completed()
 
+            osl = (
+                agent_hints.estimated_output_tokens
+                if agent_hints and agent_hints.estimated_output_tokens
+                else 0
+            )
+            router_dispatch_duration = router_dispatch_end_time - start_time
+            token_count = len(route_hint.token_ids) if route_hint.token_ids else 0
+
+            # 流式响应：response_data 是 AsyncGenerator（非 dict），
+            # 通过 _wrap_stream_with_metrics 包装后返回 StreamingResponse，
+            # 指标和事件将在流结束后由 _record_stream_metrics 回调延迟记录
+            if not isinstance(response_data, dict):
+                return StreamingResponse(
+                    _wrap_stream_with_metrics(
+                        response_data,
+                        on_stream_complete=lambda usage: _record_stream_metrics(
+                            usage,
+                            request_id=request_id,
+                            start_time=start_time,
+                            router_dispatch_duration=router_dispatch_duration,
+                            prefill_end_time=prefill_end_time,
+                            worker_id=prefill_id,
+                            decode_id=decode_id,
+                            osl=osl,
+                            token_count=token_count,
+                            endpoint=endpoint,
+                        ),
+                    ),
+                    media_type="text/event-stream",
+                )
+
+            # 非流式响应：立即从 response dict 中提取 usage 并记录指标
             end_time = time.time()
             duration = end_time - start_time
             metrics.record_request(endpoint, method, 200)
             metrics.record_request_duration(endpoint, method, duration)
 
-            router_dispatch_duration = router_dispatch_end_time - start_time
             prefill_duration = prefill_end_time - prefill_start_time
             decode_duration = decode_end_time - prefill_end_time
             response_return_duration = end_time - decode_end_time
@@ -720,13 +882,8 @@ def register_routes(app: FastAPI):
             prompt_tokens = 0
             completion_tokens = 0
             total_tokens = 0
-            osl = (
-                agent_hints.estimated_output_tokens
-                if agent_hints and agent_hints.estimated_output_tokens
-                else 0
-            )
 
-            if isinstance(response_data, dict) and "usage" in response_data:
+            if "usage" in response_data:
                 usage = response_data.get("usage", {})
                 prompt_tokens = usage.get("prompt_tokens", 0)
                 completion_tokens = usage.get("completion_tokens", 0)
@@ -736,7 +893,7 @@ def register_routes(app: FastAPI):
                     target_worker_id = prefill_id if decode_id is None else decode_id
                     event_manager.process_event(CacheEvent(
                         event_type="decode_end",
-                        token_count=len(route_hint.token_ids) if route_hint.token_ids else 0,
+                        token_count=token_count,
                         token_ids=[],
                         worker_id=target_worker_id,
                         engine_specific={
@@ -761,9 +918,6 @@ def register_routes(app: FastAPI):
             )
 
             logger.info(f"[REQUEST] Completion request {request_id} completed in {duration:.3f}s")
-
-            if isinstance(response_data, StreamingResponse):
-                return response_data
             return JSONResponse(response_data)
 
         except (httpx.TimeoutException, asyncio.TimeoutError) as e:

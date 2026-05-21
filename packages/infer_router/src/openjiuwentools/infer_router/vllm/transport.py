@@ -260,15 +260,38 @@ def create_http_app(args, engine) -> FastAPI:
 async def _stream_response(
     generator: AsyncGenerator, model_name: str, request_id: str,
 ):
+    """流式输出 chat completion 的 SSE 响应。
+
+    vLLM 的 CompletionOutput.text 是累积值（每次包含从开头到当前的全部文本），
+    需要通过 previous_texts 追踪已发送内容，计算增量 delta 发送给客户端。
+    首个 chunk 的 delta 包含 role="assistant"，符合 OpenAI 流式协议规范。
+    """
+    previous_texts: dict[int, str] = {}
+    first_chunk = True
     async for output in generator:
         for out in output.outputs:
+            # 计算增量：out.text 是累积文本，减去已发送部分得到新增内容
+            prev = previous_texts.get(out.index, "")
+            delta_text = out.text[len(prev):]
+            previous_texts[out.index] = out.text
+
+            if not delta_text and out.finish_reason is None:
+                continue
+
+            delta: dict = {}
+            if first_chunk:
+                delta["role"] = "assistant"
+                first_chunk = False
+            if delta_text:
+                delta["content"] = delta_text
+
             chunk = {
                 "id": request_id,
                 "object": "chat.completion.chunk",
                 "model": model_name,
                 "choices": [{
                     "index": out.index,
-                    "delta": {"content": out.text},
+                    "delta": delta,
                     "finish_reason": out.finish_reason,
                 }],
             }
@@ -279,15 +302,28 @@ async def _stream_response(
 async def _stream_completion_response(
     generator: AsyncGenerator, model_name: str, request_id: str,
 ):
+    """流式输出 text completion 的 SSE 响应。
+
+    与 _stream_response 类似，通过 previous_texts 将 vLLM 累积文本转换为增量输出。
+    """
+    previous_texts: dict[int, str] = {}
     async for output in generator:
         for out in output.outputs:
+            # 计算增量：out.text 是累积文本，减去已发送部分得到新增内容
+            prev = previous_texts.get(out.index, "")
+            delta_text = out.text[len(prev):]
+            previous_texts[out.index] = out.text
+
+            if not delta_text and out.finish_reason is None:
+                continue
+
             chunk = {
                 "id": request_id,
                 "object": "text_completion",
                 "model": model_name,
                 "choices": [{
                     "index": out.index,
-                    "text": out.text,
+                    "text": delta_text,
                     "finish_reason": out.finish_reason,
                     "logprobs": None,
                 }],
