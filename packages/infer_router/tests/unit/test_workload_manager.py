@@ -374,7 +374,7 @@ def test_throughput_ratios_initial_values():
     """测试吞吐速率初始值"""
     wm = WorkloadManager()
 
-    workload = wm.get_or_create_workload("worker-1")
+    workload = wm._get_or_create_workload("worker-1")
     assert workload.prompt_ratio == 1000.0
     assert workload.completion_ratio == 100.0
 
@@ -403,9 +403,9 @@ def test_throughput_ratios_min_value():
     """测试吞吐速率最小值（当没有记录时使用默认值）"""
     wm = WorkloadManager()
 
-    workload = wm.get_or_create_workload("worker-1")
-    workload.throughput_records = []
-    wm.update_ratios(workload)
+    workload = wm._get_or_create_workload("worker-1")
+    workload._throughput_records = []
+    wm._update_ratios(workload)
 
     assert workload.prompt_ratio == 1000.0
     assert workload.completion_ratio == 100.0

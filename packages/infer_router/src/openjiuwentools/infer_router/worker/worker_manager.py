@@ -44,6 +44,11 @@ class WorkerManager:
         self.kv_cache_manager = kv_cache_manager
         self._workload_manager = None
         self._load_store = AtomicLoadStore()  # 线程安全的负载存储
+        self._on_worker_discovered_callbacks: list = []
+
+    def on_worker_discovered(self, callback) -> None:
+        """注册 worker 发现回调，callback(worker: WorkerInfo)"""
+        self._on_worker_discovered_callbacks.append(callback)
 
     def set_workload_manager(self, workload_manager):
         """设置 workload_manager 引用"""
@@ -118,7 +123,7 @@ class WorkerManager:
             return self.workers[worker_id].current_load
         return 0.0
 
-    def add_to_group(self, worker: WorkerInfo):
+    def _add_to_group(self, worker: WorkerInfo):
         """将工作器添加到对应的group"""
         group = worker.group
         if group not in self.groups:
@@ -126,7 +131,7 @@ class WorkerManager:
         if worker.worker_id not in self.groups[group]:
             self.groups[group].append(worker.worker_id)
 
-    def remove_from_group(self, worker: WorkerInfo):
+    def _remove_from_group(self, worker: WorkerInfo):
         """将工作器从group中移除"""
         group = worker.group
         if group in self.groups and worker.worker_id in self.groups[group]:
@@ -142,25 +147,34 @@ class WorkerManager:
         """获取指定group内的所有工作器"""
         if group not in self.groups:
             return []
-        return [self.workers[worker_id] for worker_id in self.groups[group] if worker_id in self.workers]
-
-    @staticmethod
-    def _is_prefill_worker(worker: WorkerInfo) -> bool:
-        """检查是否为prefill工作器（包括combined类型）"""
-        return worker.worker_type in (WorkerType.PREFILL, WorkerType.COMBINED)
-
-    @staticmethod
-    def _is_decode_worker(worker: WorkerInfo) -> bool:
-        """检查是否为decode工作器（包括combined类型）"""
-        return worker.worker_type in (WorkerType.DECODE, WorkerType.COMBINED)
+        return [
+            self.workers[worker_id] for worker_id in self.groups[group] if worker_id in self.workers
+        ]
 
     def get_prefill_workers_in_group(self, group: str, model: str) -> list[WorkerInfo]:
         """获取指定group内的prefill工作器（包括combined类型）"""
-        return [w for w in self.get_workers_in_group(group) if w.model == model and self._is_prefill_worker(w)]
+        workers = self.get_workers_in_group(group)
+        return [
+            worker
+            for worker in workers
+            if worker.model == model
+            and (
+                worker.worker_type == WorkerType.PREFILL
+                or worker.worker_type == WorkerType.COMBINED
+            )
+        ]
 
     def get_decode_workers_in_group(self, group: str, model: str) -> list[WorkerInfo]:
         """获取指定group内的decode工作器（包括combined类型）"""
-        return [w for w in self.get_workers_in_group(group) if w.model == model and self._is_decode_worker(w)]
+        workers = self.get_workers_in_group(group)
+        return [
+            worker
+            for worker in workers
+            if worker.model == model
+            and (
+                worker.worker_type == WorkerType.DECODE or worker.worker_type == WorkerType.COMBINED
+            )
+        ]
 
     def get_healthy_groups(self, model: str) -> list[str]:
         """获取包含指定模型健康工作器的group列表"""
@@ -173,14 +187,16 @@ class WorkerManager:
             if has_matching_model:
                 all_groups.append(group)
                 for worker in workers:
-                    worker_status = self.worker_statuses.get(worker.worker_id)
-                    if worker_status and worker_status.is_healthy and worker.model == model:
+                    status = self.worker_statuses.get(worker.worker_id)
+                    if status and status.is_healthy and worker.model == model:
                         healthy_groups.append(group)
                         break
 
         # 如果没有找到健康的 group，返回所有包含该模型的 group（降级模式）
         if not healthy_groups and all_groups:
-            logger.warning(f"No healthy groups found for model {model}, using all groups in degraded mode")
+            logger.warning(
+                f"No healthy groups found for model {model}, using all groups in degraded mode"
+            )
             return all_groups
 
         return healthy_groups
@@ -194,8 +210,8 @@ class WorkerManager:
 
         for worker in workers:
             if worker.model == model:
-                worker_status = self.worker_statuses.get(worker.worker_id)
-                if worker_status and worker_status.is_healthy:
+                status = self.worker_statuses.get(worker.worker_id)
+                if status and status.is_healthy:
                     return True
 
         # 如果没有健康的 worker，但 group 中有匹配模型的 worker，返回 True（降级模式）
@@ -231,8 +247,8 @@ class WorkerManager:
         group_model = workers_in_group[0].model
         if worker.model != group_model:
             logger.warning(
-                f"Worker {worker.worker_id} model {worker.model} "
-                f"does not match group {worker.group} model {group_model}"
+                "Worker %s model %s does not match group %s model %s",
+                worker.worker_id, worker.model, worker.group, group_model,
             )
             return False
 
@@ -240,21 +256,23 @@ class WorkerManager:
 
         if has_combined and worker.worker_type != WorkerType.COMBINED:
             logger.warning(
-                f"Worker {worker.worker_id} type {worker.worker_type} "
-                f"cannot join group {worker.group} which contains combined workers"
+                "Worker %s type %s cannot join group %s"
+                " which contains combined workers",
+                worker.worker_id, worker.worker_type, worker.group,
             )
             return False
 
         if not has_combined and worker.worker_type == WorkerType.COMBINED:
             logger.warning(
-                f"Worker {worker.worker_id} type COMBINED "
-                f"cannot join group {worker.group} which contains non-combined workers"
+                "Worker %s type COMBINED cannot join group %s"
+                " which contains non-combined workers",
+                worker.worker_id, worker.group,
             )
             return False
 
         return True
 
-    def create_discovery(self) -> WorkerDiscovery:
+    def _create_discovery(self) -> WorkerDiscovery:
         """根据配置创建工作器发现器
 
         Returns:
@@ -264,7 +282,9 @@ class WorkerManager:
         discovery_type = settings.worker_discovery_type.lower()
 
         if discovery_type == "config":
-            logger.info(f"Using config-based worker discovery with file: {settings.worker_config_path}")
+            logger.info(
+                f"Using config-based worker discovery with file: {settings.worker_config_path}"
+            )
             return ConfigDiscovery(config_path=settings.worker_config_path)
         elif discovery_type == "etcd":
             logger.info(
@@ -285,7 +305,9 @@ class WorkerManager:
 
             return discovery
         else:
-            logger.warning(f"Unknown discovery type: {discovery_type}, falling back to config-based discovery")
+            logger.warning(
+                f"Unknown discovery type: {discovery_type}, falling back to config-based discovery"
+            )
             return ConfigDiscovery(config_path=settings.worker_config_path)
 
     async def _on_worker_change(self, event_type: str, data):
@@ -320,16 +342,16 @@ class WorkerManager:
                         )
 
                     # 添加到group
-                    self.add_to_group(worker)
+                    self._add_to_group(worker)
                 else:
                     logger.info(f"Worker {worker.worker_id} updated via watch")
                     # 更新前先从旧的group移除
                     old_worker = self.workers[worker.worker_id]
                     if old_worker.group != worker.group:
-                        self.remove_from_group(old_worker)
+                        self._remove_from_group(old_worker)
                     self.workers[worker.worker_id] = worker
                     # 添加到新的group
-                    self.add_to_group(worker)
+                    self._add_to_group(worker)
 
             elif event_type == "delete":
                 # 删除工作器
@@ -338,7 +360,7 @@ class WorkerManager:
                     logger.info(f"Worker {worker_id} removed via watch")
                     worker = self.workers[worker_id]
                     # 从group移除
-                    self.remove_from_group(worker)
+                    self._remove_from_group(worker)
                     del self.workers[worker_id]
                     if worker_id in self.worker_statuses:
                         del self.worker_statuses[worker_id]
@@ -375,7 +397,7 @@ class WorkerManager:
         )
 
         # 创建工作器发现器
-        self.discovery = self.create_discovery()
+        self.discovery = self._create_discovery()
         await self.discovery.start()
 
         # 如果没有启用watch机制，启动定期发现任务
@@ -409,7 +431,7 @@ class WorkerManager:
         """工作器发现循环"""
         while True:
             try:
-                await self.discover_workers()
+                await self._discover_workers()
             except Exception as e:
                 logger.error(f"Worker discovery failed: {e}")
 
@@ -419,7 +441,7 @@ class WorkerManager:
         """健康检查循环"""
         while True:
             try:
-                await self.check_all_workers_health()
+                await self._check_all_workers_health()
                 self._check_worker_timeouts()
             except Exception as e:
                 logger.error(f"Worker health check failed: {e}")
@@ -443,7 +465,7 @@ class WorkerManager:
                 if self.kv_cache_manager:
                     self.kv_cache_manager.clear_worker_events(worker_id)
 
-    async def discover_workers(self):
+    async def _discover_workers(self):
         """发现工作器"""
         if not self.discovery:
             logger.warning("Discovery mechanism not initialized")
@@ -476,15 +498,22 @@ class WorkerManager:
                     )
 
                 # 添加到group
-                self.add_to_group(worker)
+                self._add_to_group(worker)
+
+                # 通知回调
+                for cb in self._on_worker_discovered_callbacks:
+                    try:
+                        cb(worker)
+                    except Exception as e:
+                        logger.error(f"Worker discovered callback error: {e}")
             else:
                 # 更新现有工作器信息
                 old_worker = self.workers[worker.worker_id]
                 if old_worker.group != worker.group:
-                    self.remove_from_group(old_worker)
+                    self._remove_from_group(old_worker)
                 self.workers[worker.worker_id] = worker
                 # 添加到新的group
-                self.add_to_group(worker)
+                self._add_to_group(worker)
 
         # 移除不再存在的工作器
         discovered_ids = {worker.worker_id for worker in discovered_workers}
@@ -493,7 +522,7 @@ class WorkerManager:
             logger.info(f"Worker {worker_id} no longer exists, removing")
             worker = self.workers[worker_id]
             # 从group移除
-            self.remove_from_group(worker)
+            self._remove_from_group(worker)
             del self.workers[worker_id]
             if worker_id in self.worker_statuses:
                 del self.worker_statuses[worker_id]
@@ -504,17 +533,17 @@ class WorkerManager:
 
         logger.info(f"Worker discovery completed. Total workers: {len(self.workers)}")
 
-    async def check_all_workers_health(self):
+    async def _check_all_workers_health(self):
         """检查所有工作器的健康状态"""
         logger.debug("Checking health of all workers...")
 
         tasks = []
         for worker_id in list(self.workers.keys()):
-            tasks.append(self.check_worker_health(worker_id))
+            tasks.append(self._check_worker_health(worker_id))
 
         await asyncio.gather(*tasks)
 
-    async def check_worker_health(self, worker_id: str):
+    async def _check_worker_health(self, worker_id: str):
         """检查单个工作器的健康状态"""
         start_time = time.time()
 
@@ -544,17 +573,23 @@ class WorkerManager:
                     new_consecutive_failures = 0
                     is_healthy = True
                 else:
-                    logger.warning(f"Worker {worker_id} health check failed with status {response.status_code}")
+                    logger.warning(
+                        f"Worker {worker_id} health check failed with status {response.status_code}"
+                    )
                     new_consecutive_failures = old_consecutive_failures + 1
                     # 只有连续失败次数超过阈值时才标记为不健康
-                    is_healthy = new_consecutive_failures < settings.worker_health_check_max_failures
+                    is_healthy = (
+                        new_consecutive_failures < settings.worker_health_check_max_failures
+                    )
 
             except httpx.HTTPStatusError as e:
-                logger.error(f"Worker {worker_id} health check failed: HTTP {e.response.status_code}")
+                logger.error(
+                    f"Worker {worker_id} health check failed: HTTP {e.response.status_code}"
+                )
                 new_consecutive_failures = old_consecutive_failures + 1
                 is_healthy = new_consecutive_failures < settings.worker_health_check_max_failures
             except httpx.RequestError as e:
-                logger.error(f"Worker {worker_id} health check failed: {e}")
+                logger.warning(f"Worker {worker_id} health check failed: {e}")
                 new_consecutive_failures = old_consecutive_failures + 1
                 is_healthy = new_consecutive_failures < settings.worker_health_check_max_failures
 
@@ -602,13 +637,15 @@ class WorkerManager:
         for worker_id, worker in self.workers.items():
             if worker.model == model:
                 all_workers.append(worker)
-                worker_status = self.worker_statuses.get(worker_id)
-                if worker_status and worker_status.is_healthy:
+                status = self.worker_statuses.get(worker_id)
+                if status and status.is_healthy:
                     healthy_workers.append(worker)
 
         # 如果没有找到健康的工作器，返回所有工作器（降级模式）
         if not healthy_workers and all_workers:
-            logger.warning(f"No healthy workers found for model {model}, using all workers in degraded mode")
+            logger.warning(
+                f"No healthy workers found for model {model}, using all workers in degraded mode"
+            )
             return all_workers
 
         return healthy_workers
@@ -630,12 +667,7 @@ class WorkerManager:
         return self.worker_statuses.copy()
 
     async def forward_request(
-        self,
-        worker_id: str,
-        endpoint: str,
-        method: str,
-        data: dict,
-        headers: dict | None = None,
+        self, worker_id: str, endpoint: str, method: str, data: dict, headers: dict | None = None
     ) -> dict:
         """转发请求到工作器
 
@@ -650,9 +682,7 @@ class WorkerManager:
             工作器响应
 
         """
-        logger.info(f"[WORKER: FORWARD] Forwarding request to worker {worker_id}")
-        logger.debug(f"[WORKER: FORWARD] Endpoint: {endpoint}, Method: {method}")
-        logger.debug(f"[WORKER: FORWARD] Data keys: {list(data.keys()) if data else None}")
+        logger.debug(f"[WORKER: FORWARD] Forwarding request to worker {worker_id}, endpoint={endpoint}")
 
         worker = self.workers.get(worker_id)
         if not worker:
@@ -660,31 +690,24 @@ class WorkerManager:
             raise ValueError(f"Worker {worker_id} not found")
 
         url = f"{worker.url}{endpoint}"
-        logger.info(f"[WORKER: URL] Forwarding to {url}")
 
         request_headers = {"Content-Type": "application/json"}
         if worker.api_key:
             request_headers["Authorization"] = f"Bearer {worker.api_key}"
-            logger.debug(f"[WORKER: AUTH] Using API key for worker {worker_id}")
         if headers:
             request_headers.update(headers)
 
-        logger.info(f"[WORKER: FINAL_HEADERS] {request_headers}")
-        logger.info(
-            f"[WORKER: REQUEST_DATA] model={data.get('model')}, "
-            f"max_tokens={data.get('max_tokens')}, "
-            f"messages_count={len(data.get('messages', []))}"
+        logger.debug(
+            f"[WORKER: REQUEST] {worker_id} url={url}, model={data.get('model')}, max_tokens={data.get('max_tokens')}"
         )
 
         timeout = httpx.Timeout(settings.request_forward_timeout, connect=30.0)
-        logger.debug(f"[WORKER: TIMEOUT] Request timeout: {settings.request_forward_timeout}s")
-        logger.info(f"[WORKER: REQUEST] URL: {url}")
-        logger.info(f"[WORKER: REQUEST] Headers: {request_headers}")
 
         try:
             if method.upper() == "POST":
-                logger.info(f"[WORKER: POST] Sending POST request to worker {worker_id}")
-                response = await self.http_client.post(url, json=data, headers=request_headers, timeout=timeout)
+                response = await self.http_client.post(
+                    url, json=data, headers=request_headers, timeout=timeout
+                )
             elif method.upper() == "GET":
                 response = await self.http_client.get(url, headers=request_headers, timeout=timeout)
             else:
@@ -698,7 +721,7 @@ class WorkerManager:
             try:
                 error_detail = e.response.text
             except Exception:
-                error_detail = "Unable to read response text"
+                pass
             logger.error(
                 f"Forward request failed for worker {worker_id}: HTTP {e.response.status_code}, "
                 f"response: {error_detail}"
@@ -715,12 +738,7 @@ class WorkerManager:
             raise
 
     async def forward_request_stream(
-        self,
-        worker_id: str,
-        endpoint: str,
-        method: str,
-        data: dict,
-        headers: dict | None = None,
+        self, worker_id: str, endpoint: str, method: str, data: dict, headers: dict | None = None
     ) -> AsyncGenerator[bytes, None]:
         """转发流式请求到工作器
 
@@ -735,9 +753,7 @@ class WorkerManager:
             流式响应生成器
 
         """
-        logger.info(f"[WORKER: FORWARD_STREAM] Forwarding stream request to worker {worker_id}")
-        logger.debug(f"[WORKER: FORWARD_STREAM] Endpoint: {endpoint}, Method: {method}")
-        logger.debug(f"[WORKER: FORWARD_STREAM] Data keys: {list(data.keys()) if data else None}")
+        logger.debug(f"[WORKER: FORWARD_STREAM] Forwarding stream request to worker {worker_id}, endpoint={endpoint}")
 
         worker = self.workers.get(worker_id)
         if not worker:
@@ -745,28 +761,22 @@ class WorkerManager:
             raise ValueError(f"Worker {worker_id} not found")
 
         url = f"{worker.url}{endpoint}"
-        logger.info(f"[WORKER: URL] Forwarding to {url}")
 
         request_headers = {"Content-Type": "application/json"}
         if worker.api_key:
             request_headers["Authorization"] = f"Bearer {worker.api_key}"
-            logger.debug(f"[WORKER: AUTH] Using API key for worker {worker_id}")
         if headers:
             request_headers.update(headers)
 
-        logger.info(f"[WORKER: FINAL_HEADERS] {request_headers}")
-        logger.info(
-            f"[WORKER: REQUEST_DATA] model={data.get('model')}, "
-            f"max_tokens={data.get('max_tokens')}, "
-            f"messages_count={len(data.get('messages', []))}"
+        logger.debug(
+            "[WORKER: REQUEST_STREAM] %s url=%s, model=%s, max_tokens=%s",
+            worker_id, url, data.get("model"), data.get("max_tokens"),
         )
 
         timeout = httpx.Timeout(settings.request_forward_timeout, connect=30.0)
-        logger.debug(f"[WORKER: TIMEOUT] Request timeout: {settings.request_forward_timeout}s")
 
         try:
             if method.upper() == "POST":
-                logger.info(f"[WORKER: POST_STREAM] Sending POST stream request to worker {worker_id}")
                 async with self.http_client.stream(
                     "POST", url, json=data, headers=request_headers, timeout=timeout
                 ) as response:
@@ -781,15 +791,17 @@ class WorkerManager:
             try:
                 error_detail = e.response.text
             except Exception:
-                error_detail = "Unable to read response text"
+                pass
             logger.error(
-                f"Forward stream request failed for worker {worker_id}: "
-                f"HTTP {e.response.status_code}, response: {error_detail}"
+                f"Forward stream request failed for worker {worker_id}: HTTP {e.response.status_code}, "
+                f"response: {error_detail}"
             )
             raise
         except httpx.TimeoutException as e:
             logger.error(f"Forward stream request timeout for worker {worker_id}: {e}")
             raise
         except httpx.RequestError as e:
-            logger.error(f"Forward stream request failed for worker {worker_id}: {type(e).__name__}: {e}")
+            logger.error(
+                f"Forward stream request failed for worker {worker_id}: {type(e).__name__}: {e}"
+            )
             raise

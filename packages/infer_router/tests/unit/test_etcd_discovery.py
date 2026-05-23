@@ -24,11 +24,11 @@ async def etcd_discovery():
             etcd_password=None,
         )
 
-        # 提前设置client，避免None，并保存引用
-        discovery.client = mock_client
+        # 提前设置_client，避免None，并保存引用
+        discovery._client = mock_client
 
         # 保存原始client引用，用于验证
-        discovery.test_client = mock_client
+        discovery._test_client = mock_client
 
         yield discovery
 
@@ -43,18 +43,18 @@ async def test_etcd_discovery_discover(etcd_discovery):
             "nodes": [
                 {
                     "key": "/test/workers/worker1",
-                    "value": ('{"worker_id": "worker-1", "model": "test-model", "url": "http://localhost:8001/v1"}'),
+                    "value": '{"worker_id": "worker-1", "model": "test-model", "url": "http://localhost:8001/v1"}',
                 },
                 {
                     "key": "/test/workers/worker2",
-                    "value": ('{"worker_id": "worker-2", "model": "test-model", "url": "http://localhost:8002/v1"}'),
+                    "value": '{"worker_id": "worker-2", "model": "test-model", "url": "http://localhost:8002/v1"}',
                 },
             ]
         }
     }
     mock_response.raise_for_status = Mock()
 
-    etcd_discovery.client.get = AsyncMock(return_value=mock_response)
+    etcd_discovery._client.get = AsyncMock(return_value=mock_response)
 
     workers = await etcd_discovery.discover()
 
@@ -71,7 +71,7 @@ async def test_etcd_discovery_discover_empty(etcd_discovery):
     mock_response.json.return_value = {}
     mock_response.raise_for_status = Mock()
 
-    etcd_discovery.client.get = AsyncMock(return_value=mock_response)
+    etcd_discovery._client.get = AsyncMock(return_value=mock_response)
 
     workers = await etcd_discovery.discover()
 
@@ -84,7 +84,7 @@ async def test_etcd_discovery_discover_error(etcd_discovery):
     import httpx
 
     # 模拟HTTP错误
-    etcd_discovery.client.get = AsyncMock(side_effect=httpx.HTTPError("etcd error"))
+    etcd_discovery._client.get = AsyncMock(side_effect=httpx.HTTPError("etcd error"))
 
     workers = await etcd_discovery.discover()
 
@@ -98,8 +98,8 @@ async def test_etcd_discovery_start_stop(etcd_discovery):
     await etcd_discovery.stop()
 
     # 验证aclose被调用（检查Mock是否记录了调用）
-    assert etcd_discovery.test_client.aclose.called
-    assert etcd_discovery.test_client.aclose.call_count == 1
+    assert etcd_discovery._test_client.aclose.called
+    assert etcd_discovery._test_client.aclose.call_count == 1
 
 
 @pytest.mark.asyncio
@@ -107,10 +107,12 @@ async def test_etcd_discovery_invalid_json(etcd_discovery):
     """测试etcd发现无效JSON"""
     # 模拟无效JSON
     mock_response = Mock()
-    mock_response.json.return_value = {"node": {"nodes": [{"key": "/test/workers/worker1", "value": "invalid json"}]}}
+    mock_response.json.return_value = {
+        "node": {"nodes": [{"key": "/test/workers/worker1", "value": "invalid json"}]}
+    }
     mock_response.raise_for_status = Mock()
 
-    etcd_discovery.client.get = AsyncMock(return_value=mock_response)
+    etcd_discovery._client.get = AsyncMock(return_value=mock_response)
 
     workers = await etcd_discovery.discover()
 

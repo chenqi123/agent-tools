@@ -1,19 +1,12 @@
 """测试 CTS 路由算法在不同分发场景下的行为"""
 
-import logging
 from unittest.mock import Mock
 
 import pytest
 
 from openjiuwentools.infer_router.kv_cache.kv_cache import KVCacheManager
 from openjiuwentools.infer_router.routing.router import WorkloadWeightedAlgorithm
-from openjiuwentools.infer_router.schemas.agent_hints import (
-    RouteHint,
-    WorkerInfo,
-    WorkerType,
-)
-
-logger = logging.getLogger(__name__)
+from openjiuwentools.infer_router.schemas.agent_hints import RouteHint, WorkerInfo, WorkerType
 
 
 @pytest.fixture
@@ -158,8 +151,9 @@ def create_requests_with_overlap():
 class TestCTSWorkerPairSelection:
     """测试 CTS 算法在 worker pair 选择场景下的行为"""
 
-    @staticmethod
-    def test_sequential_dispatch_q1_to_q10_twice(cts_algorithm, two_groups_workers, kv_cache_manager):
+    def test_sequential_dispatch_q1_to_q10_twice(
+        self, cts_algorithm, two_groups_workers, kv_cache_manager
+    ):
         """测试用例1：所有请求按顺序分发 q1-q10，q1-q10 两遍
 
         验证：
@@ -171,25 +165,22 @@ class TestCTSWorkerPairSelection:
         workers, groups = two_groups_workers
         requests = create_requests_with_overlap()
 
-        # 记录测试信息
-        logger.info("\n" + "=" * 80)
-        logger.info("测试用例1：顺序分发 q1-q10 两遍")
-        logger.info("=" * 80)
-        logger.info(
-            f"{'请求ID':<8} {'Token数':<8} {'重叠度':<10} "
-            f"{'选中的Prefill':<20} {'选中的Decode':<20} "
-            f"{'Prefill分数':<15} {'Decode分数':<15} "
-            f"{'Prefill负载':<12} {'Decode负载':<12}"
+        # 打印测试信息
+        print("\n" + "=" * 80)
+        print("测试用例1：顺序分发 q1-q10 两遍")
+        print("=" * 80)
+        print(
+            f"{'请求ID':<8} {'Token数':<8} {'重叠度':<10} {'选中的Prefill':<20} {'选中的Decode':<20} {'Prefill分数':<15} {'Decode分数':<15} {'Prefill负载':<12} {'Decode负载':<12}"
         )
-        logger.info("-" * 100)
+        print("-" * 100)
 
         # 记录初始负载
         initial_loads = {wid: w.current_load for wid, w in workers.items()}
-        logger.info(f"初始负载: {initial_loads}")
+        print(f"初始负载: {initial_loads}")
 
         # 分发两遍
         for round_num in range(2):
-            logger.info(f"\n--- 第 {round_num + 1} 轮分发 ---")
+            print(f"\n--- 第 {round_num + 1} 轮分发 ---")
             for req_id, request, overlap, token_count in requests:
                 # 设置 KV cache manager 的 mock 返回值
                 # 让 group1 和 group2 的 worker 有不同的重叠度，以便观察选择行为
@@ -209,58 +200,81 @@ class TestCTSWorkerPairSelection:
                 kv_cache_manager.find_matches = Mock(side_effect=mock_find_matches)
 
                 try:
-                    prefill_worker, decode_worker = cts_algorithm.select_worker_pair(workers, groups, request)
+                    prefill_worker, decode_worker = cts_algorithm.select_worker_pair(
+                        workers, groups, request
+                    )
 
                     # 计算分数以供验证
-                    prefill_workers = [
-                        w for w in workers.values() if w.worker_type in (WorkerType.PREFILL, WorkerType.COMBINED)
-                    ]
-                    prefill_score = cts_algorithm.calculate_score(prefill_worker, prefill_workers, request)
-                    decode_workers = [
-                        w for w in workers.values() if w.worker_type in (WorkerType.DECODE, WorkerType.COMBINED)
-                    ]
-                    decode_score = cts_algorithm.calculate_score(decode_worker, decode_workers, request)
+                    prefill_score = cts_algorithm.calculate_score(
+                        prefill_worker,
+                        [
+                            w
+                            for w in workers.values()
+                            if w.worker_type in (WorkerType.PREFILL, WorkerType.COMBINED)
+                        ],
+                        request,
+                    )
+                    decode_score = cts_algorithm.calculate_score(
+                        decode_worker,
+                        [
+                            w
+                            for w in workers.values()
+                            if w.worker_type in (WorkerType.DECODE, WorkerType.COMBINED)
+                        ],
+                        request,
+                    )
 
-                    logger.info(
-                        f"{req_id:<8} {token_count:<8} {overlap:.0%}     "
-                        f"{prefill_worker.worker_id:<20} {decode_worker.worker_id:<20} "
-                        f"{prefill_score:< 15.3f} {decode_score:< 15.3f} "
-                        f"{prefill_worker.current_load:< 12} {decode_worker.current_load:< 12}"
+                    print(
+                        f"{req_id:<8} {token_count:<8} {overlap:.0%}     {prefill_worker.worker_id:<20} {decode_worker.worker_id:<20} {prefill_score:< 15.3f} {decode_score:< 15.3f} {prefill_worker.current_load:< 12} {decode_worker.current_load:< 12}"
                     )
 
                     # 验证：分数应该是正数
-                    assert prefill_score >= 0, f"{prefill_worker.worker_id} 的分数 {prefill_score} 不应为负"
-                    assert decode_score >= 0, f"{decode_worker.worker_id} 的分数 {decode_score} 不应为负"
+                    assert prefill_score >= 0, (
+                        f"{prefill_worker.worker_id} 的分数 {prefill_score} 不应为负"
+                    )
+                    assert decode_score >= 0, (
+                        f"{decode_worker.worker_id} 的分数 {decode_score} 不应为负"
+                    )
 
                     # 验证：选中的 worker 应该在同一个 group
                     selected_group = None
                     for group_name, worker_ids in groups.items():
-                        if prefill_worker.worker_id in worker_ids and decode_worker.worker_id in worker_ids:
+                        if (
+                            prefill_worker.worker_id in worker_ids
+                            and decode_worker.worker_id in worker_ids
+                        ):
                             selected_group = group_name
                             break
-                    assert selected_group is not None, "选中的 prefill 和 decode worker 应该在同一个 group"
+                    assert selected_group is not None, (
+                        "选中的 prefill 和 decode worker 应该在同一个 group"
+                    )
 
                     # 更新 worker 的负载状态
                     # 模拟请求分发后，worker 的负载增加
                     # 增加的负载与 token 数量成正比
                     load_increase = token_count / 10  # 假设每个 token 增加 0.1 的负载
-                    prefill_worker.current_load = min(100, prefill_worker.current_load + load_increase)
-                    decode_worker.current_load = min(100, decode_worker.current_load + load_increase)
+                    prefill_worker.current_load = min(
+                        100, prefill_worker.current_load + load_increase
+                    )
+                    decode_worker.current_load = min(
+                        100, decode_worker.current_load + load_increase
+                    )
 
                 except Exception as e:
-                    logger.error(f"{req_id} 分发失败: {e}")
+                    print(f"{req_id} 分发失败: {e}")
                     raise
 
-        # 记录最终负载
+        # 打印最终负载
         final_loads = {wid: w.current_load for wid, w in workers.items()}
-        logger.info(f"\n最终负载: {final_loads}")
+        print(f"\n最终负载: {final_loads}")
 
-        logger.info("\n" + "=" * 80)
-        logger.info("测试用例1 完成")
-        logger.info("=" * 80)
+        print("\n" + "=" * 80)
+        print("测试用例1 完成")
+        print("=" * 80)
 
-    @staticmethod
-    def test_reverse_dispatch_q10_to_q1_twice(cts_algorithm, two_groups_workers, kv_cache_manager):
+    def test_reverse_dispatch_q10_to_q1_twice(
+        self, cts_algorithm, two_groups_workers, kv_cache_manager
+    ):
         """测试用例2：所有请求按逆序分发 q10-q1，q10-q1 两遍
 
         验证：
@@ -272,25 +286,22 @@ class TestCTSWorkerPairSelection:
         workers, groups = two_groups_workers
         requests = create_requests_with_overlap()
 
-        # 记录测试信息
-        logger.info("\n" + "=" * 100)
-        logger.info("测试用例2：逆序分发 q10-q1 两遍")
-        logger.info("=" * 100)
-        logger.info(
-            f"{'请求ID':<8} {'Token数':<8} {'重叠度':<10} "
-            f"{'选中的Prefill':<20} {'选中的Decode':<20} "
-            f"{'Prefill分数':<15} {'Decode分数':<15} "
-            f"{'Prefill负载':<12} {'Decode负载':<12}"
+        # 打印测试信息
+        print("\n" + "=" * 100)
+        print("测试用例2：逆序分发 q10-q1 两遍")
+        print("=" * 100)
+        print(
+            f"{'请求ID':<8} {'Token数':<8} {'重叠度':<10} {'选中的Prefill':<20} {'选中的Decode':<20} {'Prefill分数':<15} {'Decode分数':<15} {'Prefill负载':<12} {'Decode负载':<12}"
         )
-        logger.info("-" * 100)
+        print("-" * 100)
 
         # 记录初始负载
         initial_loads = {wid: w.current_load for wid, w in workers.items()}
-        logger.info(f"初始负载: {initial_loads}")
+        print(f"初始负载: {initial_loads}")
 
         # 分发两遍（逆序）
         for round_num in range(2):
-            logger.info(f"\n--- 第 {round_num + 1} 轮分发 ---")
+            print(f"\n--- 第 {round_num + 1} 轮分发 ---")
             for req_id, request, overlap, token_count in reversed(requests):
                 # 设置 KV cache manager 的 mock 返回值
                 def mock_find_matches(token_ids, model, token_count_val=token_count):
@@ -309,56 +320,79 @@ class TestCTSWorkerPairSelection:
                 kv_cache_manager.find_matches = Mock(side_effect=mock_find_matches)
 
                 try:
-                    prefill_worker, decode_worker = cts_algorithm.select_worker_pair(workers, groups, request)
+                    prefill_worker, decode_worker = cts_algorithm.select_worker_pair(
+                        workers, groups, request
+                    )
 
                     # 计算分数以供验证
-                    prefill_workers = [
-                        w for w in workers.values() if w.worker_type in (WorkerType.PREFILL, WorkerType.COMBINED)
-                    ]
-                    prefill_score = cts_algorithm.calculate_score(prefill_worker, prefill_workers, request)
-                    decode_workers = [
-                        w for w in workers.values() if w.worker_type in (WorkerType.DECODE, WorkerType.COMBINED)
-                    ]
-                    decode_score = cts_algorithm.calculate_score(decode_worker, decode_workers, request)
+                    prefill_score = cts_algorithm.calculate_score(
+                        prefill_worker,
+                        [
+                            w
+                            for w in workers.values()
+                            if w.worker_type in (WorkerType.PREFILL, WorkerType.COMBINED)
+                        ],
+                        request,
+                    )
+                    decode_score = cts_algorithm.calculate_score(
+                        decode_worker,
+                        [
+                            w
+                            for w in workers.values()
+                            if w.worker_type in (WorkerType.DECODE, WorkerType.COMBINED)
+                        ],
+                        request,
+                    )
 
-                    logger.info(
-                        f"{req_id:<8} {token_count:<8} {overlap:.0%}     "
-                        f"{prefill_worker.worker_id:<20} {decode_worker.worker_id:<20} "
-                        f"{prefill_score:< 15.3f} {decode_score:< 15.3f} "
-                        f"{prefill_worker.current_load:< 12} {decode_worker.current_load:< 12}"
+                    print(
+                        f"{req_id:<8} {token_count:<8} {overlap:.0%}     {prefill_worker.worker_id:<20} {decode_worker.worker_id:<20} {prefill_score:< 15.3f} {decode_score:< 15.3f} {prefill_worker.current_load:< 12} {decode_worker.current_load:< 12}"
                     )
 
                     # 验证：分数应该是正数
-                    assert prefill_score >= 0, f"{prefill_worker.worker_id} 的分数 {prefill_score} 不应为负"
-                    assert decode_score >= 0, f"{decode_worker.worker_id} 的分数 {decode_score} 不应为负"
+                    assert prefill_score >= 0, (
+                        f"{prefill_worker.worker_id} 的分数 {prefill_score} 不应为负"
+                    )
+                    assert decode_score >= 0, (
+                        f"{decode_worker.worker_id} 的分数 {decode_score} 不应为负"
+                    )
 
                     # 验证：选中的 worker 应该在同一个 group
                     selected_group = None
                     for group_name, worker_ids in groups.items():
-                        if prefill_worker.worker_id in worker_ids and decode_worker.worker_id in worker_ids:
+                        if (
+                            prefill_worker.worker_id in worker_ids
+                            and decode_worker.worker_id in worker_ids
+                        ):
                             selected_group = group_name
                             break
-                    assert selected_group is not None, "选中的 prefill 和 decode worker 应该在同一个 group"
+                    assert selected_group is not None, (
+                        "选中的 prefill 和 decode worker 应该在同一个 group"
+                    )
 
                     # 更新 worker 的负载状态
                     load_increase = token_count / 10
-                    prefill_worker.current_load = min(100, prefill_worker.current_load + load_increase)
-                    decode_worker.current_load = min(100, decode_worker.current_load + load_increase)
+                    prefill_worker.current_load = min(
+                        100, prefill_worker.current_load + load_increase
+                    )
+                    decode_worker.current_load = min(
+                        100, decode_worker.current_load + load_increase
+                    )
 
                 except Exception as e:
-                    logger.error(f"{req_id} 分发失败: {e}")
+                    print(f"{req_id} 分发失败: {e}")
                     raise
 
-        # 记录最终负载
+        # 打印最终负载
         final_loads = {wid: w.current_load for wid, w in workers.items()}
-        logger.info(f"\n最终负载: {final_loads}")
+        print(f"\n最终负载: {final_loads}")
 
-        logger.info("\n" + "=" * 80)
-        logger.info("测试用例2 完成")
-        logger.info("=" * 80)
+        print("\n" + "=" * 80)
+        print("测试用例2 完成")
+        print("=" * 80)
 
-    @staticmethod
-    def test_shuffled_dispatch_with_duplicates(cts_algorithm, two_groups_workers, kv_cache_manager):
+    def test_shuffled_dispatch_with_duplicates(
+        self, cts_algorithm, two_groups_workers, kv_cache_manager
+    ):
         """测试用例3：请求复制两份然后打乱顺序分发
 
         验证：
@@ -394,20 +428,18 @@ class TestCTSWorkerPairSelection:
         random.seed(42)  # 固定随机种子以便复现
         random.shuffle(all_requests)
 
-        # 记录测试信息
-        logger.info("\n" + "=" * 110)
-        logger.info("测试用例3：打乱顺序分发（每请求两份）")
-        logger.info("=" * 110)
-        logger.info(
-            f"{'分发ID':<12} {'原始请求':<8} {'Token数':<8} {'重叠度':<10} {'选中的Prefill':<20} "
-            f"{'选中的Decode':<20} {'Prefill分数':<15} {'Decode分数':<15} {'Prefill负载':<12} {'Decode负载':<12}"
+        # 打印测试信息
+        print("\n" + "=" * 110)
+        print("测试用例3：打乱顺序分发（每请求两份）")
+        print("=" * 110)
+        print(
+            f"{'分发ID':<12} {'原始请求':<8} {'Token数':<8} {'重叠度':<10} {'选中的Prefill':<20} {'选中的Decode':<20} {'Prefill分数':<15} {'Decode分数':<15} {'Prefill负载':<12} {'Decode负载':<12}"
         )
-        logger.info("-" * 140)
+        print("-" * 140)
 
         # 记录初始负载
         initial_loads = {wid: w.current_load for wid, w in workers.items()}
-        logger.info(f"初始负载: {initial_loads}")
-        logger.info("")
+        print(f"初始负载: {initial_loads}\n")
 
         # 记录每个原始请求的选择结果
         request_selection_history = {req_id: [] for req_id, _, _, _ in requests}
@@ -430,25 +462,32 @@ class TestCTSWorkerPairSelection:
             kv_cache_manager.find_matches = Mock(side_effect=mock_find_matches)
 
             try:
-                prefill_worker, decode_worker = cts_algorithm.select_worker_pair(workers, groups, request)
+                prefill_worker, decode_worker = cts_algorithm.select_worker_pair(
+                    workers, groups, request
+                )
 
                 # 计算分数以供验证
                 prefill_score = cts_algorithm.calculate_score(
                     prefill_worker,
-                    [w for w in workers.values() if w.worker_type in (WorkerType.PREFILL, WorkerType.COMBINED)],
+                    [
+                        w
+                        for w in workers.values()
+                        if w.worker_type in (WorkerType.PREFILL, WorkerType.COMBINED)
+                    ],
                     request,
                 )
                 decode_score = cts_algorithm.calculate_score(
                     decode_worker,
-                    [w for w in workers.values() if w.worker_type in (WorkerType.DECODE, WorkerType.COMBINED)],
+                    [
+                        w
+                        for w in workers.values()
+                        if w.worker_type in (WorkerType.DECODE, WorkerType.COMBINED)
+                    ],
                     request,
                 )
 
-                logger.info(
-                    f"{dispatch_id:<12} {req_id:<8} {token_count:<8} {overlap:.0%}     "
-                    f"{prefill_worker.worker_id:<20} {decode_worker.worker_id:<20} "
-                    f"{prefill_score:< 15.3f} {decode_score:< 15.3f} "
-                    f"{prefill_worker.current_load:< 12} {decode_worker.current_load:< 12}"
+                print(
+                    f"{dispatch_id:<12} {req_id:<8} {token_count:<8} {overlap:.0%}     {prefill_worker.worker_id:<20} {decode_worker.worker_id:<20} {prefill_score:< 15.3f} {decode_score:< 15.3f} {prefill_worker.current_load:< 12} {decode_worker.current_load:< 12}"
                 )
 
                 # 记录选择历史
@@ -463,16 +502,25 @@ class TestCTSWorkerPairSelection:
                 )
 
                 # 验证：分数应该是正数
-                assert prefill_score >= 0, f"{prefill_worker.worker_id} 的分数 {prefill_score} 不应为负"
-                assert decode_score >= 0, f"{decode_worker.worker_id} 的分数 {decode_score} 不应为负"
+                assert prefill_score >= 0, (
+                    f"{prefill_worker.worker_id} 的分数 {prefill_score} 不应为负"
+                )
+                assert decode_score >= 0, (
+                    f"{decode_worker.worker_id} 的分数 {decode_score} 不应为负"
+                )
 
                 # 验证：选中的 worker 应该在同一个 group
                 selected_group = None
                 for group_name, worker_ids in groups.items():
-                    if prefill_worker.worker_id in worker_ids and decode_worker.worker_id in worker_ids:
+                    if (
+                        prefill_worker.worker_id in worker_ids
+                        and decode_worker.worker_id in worker_ids
+                    ):
                         selected_group = group_name
                         break
-                assert selected_group is not None, "选中的 prefill 和 decode worker 应该在同一个 group"
+                assert selected_group is not None, (
+                    "选中的 prefill 和 decode worker 应该在同一个 group"
+                )
 
                 # 更新 worker 的负载状态
                 load_increase = token_count / 10
@@ -480,31 +528,32 @@ class TestCTSWorkerPairSelection:
                 decode_worker.current_load = min(100, decode_worker.current_load + load_increase)
 
             except Exception as e:
-                logger.error(f"{req_id} (round {dispatch_id}) 分发失败: {e}")
+                print(f"{req_id} (round {dispatch_id}) 分发失败: {e}")
                 raise
 
-        # 记录最终负载
+        # 打印最终负载
         final_loads = {wid: w.current_load for wid, w in workers.items()}
-        logger.info(f"\n最终负载: {final_loads}")
+        print(f"\n最终负载: {final_loads}")
 
         # 验证相同 prefix_id 的请求是否选择了相同的节点
-        logger.info("\n--- 相同 prefix_id 的选择一致性分析 ---")
+        print("\n--- 相同 prefix_id 的选择一致性分析 ---")
         for req_id, history in request_selection_history.items():
             if len(history) >= 2:
                 prefill_choices = {h["prefill"] for h in history}
                 decode_choices = {h["decode"] for h in history}
-                logger.info(f"{req_id}: Prefill 选择 {len(prefill_choices)} 种, Decode 选择 {len(decode_choices)} 种")
+                print(
+                    f"{req_id}: Prefill 选择 {len(prefill_choices)} 种, Decode 选择 {len(decode_choices)} 种"
+                )
 
-        logger.info("\n" + "=" * 80)
-        logger.info("测试用例3 完成")
-        logger.info("=" * 80)
+        print("\n" + "=" * 80)
+        print("测试用例3 完成")
+        print("=" * 80)
 
 
 class TestCTSLoadBalancing:
     """测试 CTS 算法的负载均衡能力"""
 
-    @staticmethod
-    def test_load_balance_with_different_worker_loads(cts_algorithm, kv_cache_manager):
+    def test_load_balance_with_different_worker_loads(self, cts_algorithm, kv_cache_manager):
         """测试算法在高负载情况下的负载均衡"""
         from openjiuwentools.infer_router.worker.workload_manager import WorkerWorkload
 
@@ -571,29 +620,24 @@ class TestCTSLoadBalancing:
             selected = cts_algorithm.select_worker(list(workers.values()), route_hint)
             selection_count[selected.worker_id] += 1
 
-        logger.info(f"\n负载均衡测试结果（共 {num_iterations} 次）：")
-        logger.info(
-            f"  high-load 被选中: {selection_count['high-load']} 次 "
-            f"({selection_count['high-load'] / num_iterations * 100:.1f}%)"
+        print(f"\n负载均衡测试结果（共 {num_iterations} 次）：")
+        print(
+            f"  high-load 被选中: {selection_count['high-load']} 次 ({selection_count['high-load'] / num_iterations * 100:.1f}%)"
         )
-        logger.info(
-            f"  low-load 被选中: {selection_count['low-load']} 次 "
-            f"({selection_count['low-load'] / num_iterations * 100:.1f}%)"
+        print(
+            f"  low-load 被选中: {selection_count['low-load']} 次 ({selection_count['low-load'] / num_iterations * 100:.1f}%)"
         )
 
         # 低负载 worker 应该被选择更多次
         assert selection_count["low-load"] > selection_count["high-load"], (
-            f"低负载 worker 应该被选择更多，但 "
-            f"low-load={selection_count['low-load']}, "
-            f"high-load={selection_count['high-load']}"
+            f"低负载 worker 应该被选择更多，但 low-load={selection_count['low-load']}, high-load={selection_count['high-load']}"
         )
 
 
 class TestCTSScoreValidation:
     """测试 CTS 算法分数计算的正确性"""
 
-    @staticmethod
-    def test_all_scores_are_non_negative(cts_algorithm, kv_cache_manager):
+    def test_all_scores_are_non_negative(self, cts_algorithm, kv_cache_manager):
         """验证所有计算出的分数都是非负的"""
         workers = {
             f"worker-{i}": WorkerInfo(
@@ -624,16 +668,18 @@ class TestCTSScoreValidation:
                 all_scores.append((req_id, worker.worker_id, score))
 
                 # 验证分数非负
-                assert score >= 0, f"分数不应为负: req={req_id}, worker={worker.worker_id}, score={score}"
+                assert score >= 0, (
+                    f"分数不应为负: req={req_id}, worker={worker.worker_id}, score={score}"
+                )
 
-        # 记录分数统计
-        logger.info(f"\n分数统计（共 {len(all_scores)} 个分数）：")
+        # 打印分数统计
+        print(f"\n分数统计（共 {len(all_scores)} 个分数）：")
         min_score = min(s[2] for s in all_scores)
         max_score = max(s[2] for s in all_scores)
         avg_score = sum(s[2] for s in all_scores) / len(all_scores)
-        logger.info(f"  最小值: {min_score:.3f}")
-        logger.info(f"  最大值: {max_score:.3f}")
-        logger.info(f"  平均值: {avg_score:.3f}")
+        print(f"  最小值: {min_score:.3f}")
+        print(f"  最大值: {max_score:.3f}")
+        print(f"  平均值: {avg_score:.3f}")
 
         # 所有分数都应该是非负的
         negative_scores = [s for s in all_scores if s[2] < 0]

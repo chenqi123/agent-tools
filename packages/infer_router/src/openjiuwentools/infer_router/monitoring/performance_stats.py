@@ -24,23 +24,6 @@ class RequestStats:
     osl: int = 0
 
 
-@dataclass
-class RecordRequestParams:
-    """记录请求参数"""
-
-    request_id: str
-    start_time: float
-    end_time: float
-    router_dispatch_duration: float
-    prefill_duration: float
-    decode_duration: float
-    response_return_duration: float
-    prompt_tokens: int = 0
-    completion_tokens: int = 0
-    total_tokens: int = 0
-    osl: int = 0
-
-
 class PerformanceStats:
     """性能统计类"""
 
@@ -90,29 +73,42 @@ class PerformanceStats:
         while self.requests and self.requests[0].end_time < cutoff:
             self.requests.popleft()
 
-    def record_request(self, params: RecordRequestParams):
+    def record_request(
+        self,
+        request_id: str,
+        start_time: float,
+        end_time: float,
+        router_dispatch_duration: float,
+        prefill_duration: float,
+        decode_duration: float,
+        response_return_duration: float,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int = 0,
+        osl: int = 0,
+    ):
         """记录请求统计数据"""
-        e2e_duration = params.end_time - params.start_time
+        e2e_duration = end_time - start_time
 
         stats = RequestStats(
-            request_id=params.request_id,
-            start_time=params.start_time,
-            end_time=params.end_time,
+            request_id=request_id,
+            start_time=start_time,
+            end_time=end_time,
             e2e_duration=e2e_duration,
-            router_dispatch_duration=params.router_dispatch_duration,
-            prefill_duration=params.prefill_duration,
-            decode_duration=params.decode_duration,
-            response_return_duration=params.response_return_duration,
-            prompt_tokens=params.prompt_tokens,
-            completion_tokens=params.completion_tokens,
-            total_tokens=params.total_tokens,
-            osl=params.osl,
+            router_dispatch_duration=router_dispatch_duration,
+            prefill_duration=prefill_duration,
+            decode_duration=decode_duration,
+            response_return_duration=response_return_duration,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            osl=osl,
         )
+
         self.requests.append(stats)
         self._cleanup_old_requests()
 
-    @staticmethod
-    def _calculate_percentiles(values: list[float]) -> dict:
+    def _calculate_percentiles(self, values: list[float]) -> dict:
         """计算分位数"""
         if not values:
             return {}
@@ -204,7 +200,9 @@ class PerformanceStats:
         )
 
         prompt_tokens_list = [req.prompt_tokens for req in self.requests if req.prompt_tokens > 0]
-        completion_tokens_list = [req.completion_tokens for req in self.requests if req.completion_tokens > 0]
+        completion_tokens_list = [
+            req.completion_tokens for req in self.requests if req.completion_tokens > 0
+        ]
         total_tokens_list = [req.total_tokens for req in self.requests if req.total_tokens > 0]
 
         if prompt_tokens_list:
@@ -225,7 +223,9 @@ class PerformanceStats:
             completion_sum = sum(completion_tokens_list)
             completion_min = min(completion_tokens_list)
             completion_max = max(completion_tokens_list)
-            completion_percentiles = self._calculate_percentiles([float(x) for x in completion_tokens_list])
+            completion_percentiles = self._calculate_percentiles(
+                [float(x) for x in completion_tokens_list]
+            )
             logger.info(
                 f"[TOKEN STATS] Completion Tokens: count={len(completion_tokens_list)}, "
                 f"sum={completion_sum}, avg={completion_avg:.1f}, min={completion_min}, max={completion_max}, "

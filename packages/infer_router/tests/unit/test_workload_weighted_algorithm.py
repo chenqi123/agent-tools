@@ -75,8 +75,7 @@ def route_hint():
 class TestContextualThompsonSamplingAlgorithm:
     """Contextual Thompson Sampling 算法测试类"""
 
-    @staticmethod
-    def test_initialization(kv_cache_manager):
+    def test_initialization(self, kv_cache_manager):
         """测试算法初始化"""
         algorithm = WorkloadWeightedAlgorithm(kv_cache_manager)
         assert algorithm.kv_cache_manager == kv_cache_manager
@@ -85,123 +84,113 @@ class TestContextualThompsonSamplingAlgorithm:
         assert algorithm.lints_models == {}
         assert algorithm.beta_params == {}
 
-    @staticmethod
-    def test_norm_level(cts_algorithm):
+    def test_norm_level(self, cts_algorithm):
         """测试级别规范化"""
-        assert WorkloadWeightedAlgorithm.norm_level("LOW") == "LOW"
-        assert WorkloadWeightedAlgorithm.norm_level("MEDIUM") == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.norm_level("HIGH") == "HIGH"
-        assert WorkloadWeightedAlgorithm.norm_level("invalid") == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.norm_level(None) == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.norm_level("") == "MEDIUM"
+        assert cts_algorithm._norm_level("LOW") == "LOW"
+        assert cts_algorithm._norm_level("MEDIUM") == "MEDIUM"
+        assert cts_algorithm._norm_level("HIGH") == "HIGH"
+        assert cts_algorithm._norm_level("invalid") == "MEDIUM"
+        assert cts_algorithm._norm_level(None) == "MEDIUM"
+        assert cts_algorithm._norm_level("") == "MEDIUM"
 
-    @staticmethod
-    def test_decode_cost(cts_algorithm):
+    def test_decode_cost(self, cts_algorithm):
         """测试解码成本计算"""
-        assert WorkloadWeightedAlgorithm.decode_cost("LOW") == 1.0
-        assert WorkloadWeightedAlgorithm.decode_cost("MEDIUM") == 2.0
-        assert WorkloadWeightedAlgorithm.decode_cost("HIGH") == 3.0
-        assert WorkloadWeightedAlgorithm.decode_cost("invalid") == 2.0
+        assert cts_algorithm._decode_cost("LOW") == 1.0
+        assert cts_algorithm._decode_cost("MEDIUM") == 2.0
+        assert cts_algorithm._decode_cost("HIGH") == 3.0
+        assert cts_algorithm._decode_cost("invalid") == 2.0
 
-    @staticmethod
-    def test_iat_factor(cts_algorithm):
+    def test_iat_factor(self, cts_algorithm):
         """测试 IAT 因子计算"""
-        assert WorkloadWeightedAlgorithm.iat_factor("LOW") == 1.5
-        assert WorkloadWeightedAlgorithm.iat_factor("MEDIUM") == 1.0
-        assert WorkloadWeightedAlgorithm.iat_factor("HIGH") == 0.6
-        assert WorkloadWeightedAlgorithm.iat_factor("invalid") == 1.0
+        assert cts_algorithm._iat_factor("LOW") == 1.5
+        assert cts_algorithm._iat_factor("MEDIUM") == 1.0
+        assert cts_algorithm._iat_factor("HIGH") == 0.6
+        assert cts_algorithm._iat_factor("invalid") == 1.0
 
-    @staticmethod
-    def test_estimate_osl(cts_algorithm):
+    def test_estimate_osl(self, cts_algorithm):
         """测试输出序列长度估算"""
-        assert WorkloadWeightedAlgorithm.estimate_osl(None) == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.estimate_osl(0) == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.estimate_osl(64) == "LOW"
-        assert WorkloadWeightedAlgorithm.estimate_osl(128) == "LOW"
-        assert WorkloadWeightedAlgorithm.estimate_osl(256) == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.estimate_osl(512) == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.estimate_osl(2048) == "HIGH"
+        assert cts_algorithm._estimate_osl(None) == "MEDIUM"
+        assert cts_algorithm._estimate_osl(0) == "MEDIUM"
+        assert cts_algorithm._estimate_osl(64) == "LOW"
+        assert cts_algorithm._estimate_osl(128) == "LOW"
+        assert cts_algorithm._estimate_osl(256) == "MEDIUM"
+        assert cts_algorithm._estimate_osl(512) == "MEDIUM"
+        assert cts_algorithm._estimate_osl(1024) == "HIGH"
+        assert cts_algorithm._estimate_osl(2048) == "HIGH"
 
-    @staticmethod
-    def test_estimate_iat(cts_algorithm):
+    def test_estimate_iat(self, cts_algorithm):
         """测试到达时间间隔估算"""
-        assert WorkloadWeightedAlgorithm.estimate_iat(None) == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.estimate_iat(0) == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.estimate_iat(50) == "LOW"
-        assert WorkloadWeightedAlgorithm.estimate_iat(100) == "LOW"
-        assert WorkloadWeightedAlgorithm.estimate_iat(500) == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.estimate_iat(1000) == "MEDIUM"
-        assert WorkloadWeightedAlgorithm.estimate_iat(2000) == "HIGH"
-        assert WorkloadWeightedAlgorithm.estimate_iat(5000) == "HIGH"
+        assert cts_algorithm._estimate_iat(None) == "MEDIUM"
+        assert cts_algorithm._estimate_iat(0) == "MEDIUM"
+        assert cts_algorithm._estimate_iat(50) == "LOW"
+        assert cts_algorithm._estimate_iat(100) == "LOW"
+        assert cts_algorithm._estimate_iat(500) == "MEDIUM"
+        assert cts_algorithm._estimate_iat(1000) == "MEDIUM"
+        assert cts_algorithm._estimate_iat(2000) == "HIGH"
+        assert cts_algorithm._estimate_iat(5000) == "HIGH"
 
-    @staticmethod
-    def test_get_prefix_new(cts_algorithm):
+    def test_get_prefix_new(self, cts_algorithm):
         """测试新前缀获取"""
-        last_w, reuse_budget = cts_algorithm.get_prefix("new-prefix")
+        last_w, last_group, reuse_budget = cts_algorithm._get_prefix("new-prefix")
         assert last_w is None
+        assert last_group is None
         assert reuse_budget == 0
 
-    @staticmethod
-    def test_get_prefix_existing(cts_algorithm):
+    def test_get_prefix_existing(self, cts_algorithm):
         """测试已存在前缀获取"""
-        cts_algorithm.prefix_tracking["test-prefix"] = ("worker-1", 5)
-        last_w, reuse_budget = cts_algorithm.get_prefix("test-prefix")
+        cts_algorithm.prefix_tracking["test-prefix"] = ("worker-1", "group1", 5)
+        last_w, last_group, reuse_budget = cts_algorithm._get_prefix("test-prefix")
         assert last_w == "worker-1"
+        assert last_group == "group1"
         assert reuse_budget == 5
 
-    @staticmethod
-    def test_update_prefix(cts_algorithm):
+    def test_update_prefix(self, cts_algorithm):
         """测试前缀更新"""
         # 先设置初始前缀跟踪
-        cts_algorithm.prefix_tracking["test-prefix"] = ("worker-1", 5)
-        cts_algorithm.update_prefix("test-prefix", "worker-2")
-        assert cts_algorithm.prefix_tracking["test-prefix"] == ("worker-2", 4)
+        cts_algorithm.prefix_tracking["test-prefix"] = ("worker-1", "group1", 5)
+        cts_algorithm._update_prefix("test-prefix", "worker-2", group_id="group2")
+        assert cts_algorithm.prefix_tracking["test-prefix"] == ("worker-2", "group2", 4)
 
         # 测试重用预算为0的情况
-        cts_algorithm.prefix_tracking["test-prefix"] = ("worker-1", 0)
-        cts_algorithm.update_prefix("test-prefix", "worker-3")
-        assert cts_algorithm.prefix_tracking["test-prefix"] == ("worker-3", 0)
+        cts_algorithm.prefix_tracking["test-prefix"] = ("worker-1", "group1", 0)
+        cts_algorithm._update_prefix("test-prefix", "worker-3", group_id="group1")
+        assert cts_algorithm.prefix_tracking["test-prefix"] == ("worker-3", "group1", 0)
 
-    @staticmethod
-    def test_prefill_cost_for_worker(cts_algorithm):
+    def test_prefill_cost_for_worker(self, cts_algorithm):
         """测试预填充成本计算"""
         # 无token_ids
-        cost = cts_algorithm.prefill_cost_for_worker(None, 0.5)
+        cost = cts_algorithm._prefill_cost_for_worker(None, 0.5)
         assert cost == 0.0
 
         # 零重叠
-        cost = cts_algorithm.prefill_cost_for_worker([1, 2, 3, 4], 0.0)
+        cost = cts_algorithm._prefill_cost_for_worker([1, 2, 3, 4], 0.0)
         assert cost == (4 / 1024.0) * 1.0
 
         # 50%重叠
-        cost = cts_algorithm.prefill_cost_for_worker([1, 2, 3, 4], 0.5)
+        cost = cts_algorithm._prefill_cost_for_worker([1, 2, 3, 4], 0.5)
         assert cost == (2 / 1024.0) * 1.0
 
         # 100%重叠
-        cost = cts_algorithm.prefill_cost_for_worker([1, 2, 3, 4], 1.0)
+        cost = cts_algorithm._prefill_cost_for_worker([1, 2, 3, 4], 1.0)
         assert cost == 0.0
 
-    @staticmethod
-    def test_feature_vector(cts_algorithm, sample_workers):
+    def test_feature_vector(self, cts_algorithm, sample_workers):
         """测试特征向量构建"""
-        from openjiuwentools.infer_router.routing.load_balance import FeatureVectorParams
-
         worker = sample_workers[0]  # worker-1, load=10
         overlap = 0.5
-        params = FeatureVectorParams(
-            worker=worker,
-            overlap=overlap,
-            last_w="worker-1",
-            reuse_after=3,
-            decode_cost=2.0,
-            prefill_cost=1.5,
-            iat_factor=1.0,
+        last_w = "worker-1"
+        reuse_after = 3
+        decode_cost = 2.0
+        prefill_cost = 1.5
+        iat_factor = 1.0
+
+        features = cts_algorithm._feature_vector(
+            worker, overlap, last_w, reuse_after, decode_cost, prefill_cost, iat_factor,
+            last_group="default",
         )
 
-        features = cts_algorithm.feature_vector(params)
-
         # 检查特征向量维度
-        assert len(features) == 9
+        assert len(features) == 11
 
         # 检查特征值范围
         assert features[0] == 1.0  # 偏置项
@@ -214,14 +203,13 @@ class TestContextualThompsonSamplingAlgorithm:
         assert features[7] >= 0  # IAT因子
         assert features[8] >= 0  # 重用预算
 
-    @staticmethod
-    def test_lints_sample_initialization(cts_algorithm):
+    def test_lints_sample_initialization(self, cts_algorithm):
         """测试 LinTS 采样初始化"""
         worker_id = "test-worker"
         x = [1.0, 0.5, 0.3, 0.0, 0.2, 0.1, 0.05, 0.5, 0.2]
 
         # 第一次调用应该初始化模型
-        score = cts_algorithm.lints_sample(worker_id, x)
+        score = cts_algorithm._lints_sample(worker_id, x)
         assert worker_id in cts_algorithm.lints_models
 
         # 模型参数应该正确初始化
@@ -232,13 +220,12 @@ class TestContextualThompsonSamplingAlgorithm:
         # 分数应该是数值
         assert isinstance(score, (int, float))
 
-    @staticmethod
-    def test_ts_sample_initialization(cts_algorithm):
+    def test_ts_sample_initialization(self, cts_algorithm):
         """测试 TS 采样初始化"""
         worker_id = "test-worker"
 
         # 第一次调用应该初始化参数
-        sample = cts_algorithm.ts_sample(worker_id)
+        sample = cts_algorithm._ts_sample(worker_id)
         assert worker_id in cts_algorithm.beta_params
 
         # 参数应该是数值对
@@ -249,13 +236,12 @@ class TestContextualThompsonSamplingAlgorithm:
         # 采样值应该在0-1之间
         assert 0 <= sample <= 1
 
-    @staticmethod
-    def test_load_score(cts_algorithm, sample_workers):
+    def test_load_score(self, cts_algorithm, sample_workers):
         """测试负载得分计算"""
         worker = sample_workers[0]  # worker-1, load=10
         job_cost_total = 3.0
 
-        load_score = cts_algorithm.load_score(worker, job_cost_total)
+        load_score = cts_algorithm._load_score(worker, job_cost_total)
 
         # 负载得分应该在0-1之间
         assert 0 < load_score <= 1
@@ -296,11 +282,10 @@ class TestContextualThompsonSamplingAlgorithm:
 
         assert selected_worker.worker_id in [f"worker-{i}" for i in range(1, num_workers + 1)]
 
-    @staticmethod
-    def test_select_worker_with_prefix_tracking(cts_algorithm, sample_workers, route_hint):
+    def test_select_worker_with_prefix_tracking(self, cts_algorithm, sample_workers, route_hint):
         """测试带前缀跟踪的选择"""
         # 设置初始前缀跟踪
-        cts_algorithm.prefix_tracking[route_hint.prefix_id] = ("worker-1", 5)
+        cts_algorithm.prefix_tracking[route_hint.prefix_id] = ("worker-1", "default", 5)
 
         # Mock KV cache manager
         cts_algorithm.kv_cache_manager.find_matches = Mock(
@@ -311,18 +296,16 @@ class TestContextualThompsonSamplingAlgorithm:
 
         # 检查前缀跟踪是否更新
         assert route_hint.prefix_id in cts_algorithm.prefix_tracking
-        last_worker, reuse_budget = cts_algorithm.prefix_tracking[route_hint.prefix_id]
+        last_worker, last_group, reuse_budget = cts_algorithm.prefix_tracking[route_hint.prefix_id]
         assert last_worker == selected_worker.worker_id
         assert reuse_budget == 4  # 重用预算减少1
 
-    @staticmethod
-    def test_select_worker_no_workers(cts_algorithm, route_hint):
+    def test_select_worker_no_workers(self, cts_algorithm, route_hint):
         """测试无工作器的情况"""
         with pytest.raises(ValueError, match="No workers available"):
             cts_algorithm.select_worker([], route_hint)
 
-    @staticmethod
-    def test_update_feedback(cts_algorithm):
+    def test_update_feedback(self, cts_algorithm):
         """测试反馈更新"""
         worker_id = "test-worker"
 
@@ -349,15 +332,16 @@ class TestContextualThompsonSamplingAlgorithm:
             # b向量应该被更新
             assert any(val != 0.0 for val in b)
 
-    @staticmethod
-    def test_select_worker_exploration_exploitation(cts_algorithm, sample_workers, route_hint):
+    def test_select_worker_exploration_exploitation(
+        self, cts_algorithm, sample_workers, route_hint
+    ):
         """测试探索/利用平衡"""
         # 设置不同的温度
         original_temp = cts_algorithm.temp_base
 
         # 低温（更多利用）
         cts_algorithm.temp_base = 0.1
-        cts_algorithm.prefix_tracking[route_hint.prefix_id] = ("worker-1", 10)
+        cts_algorithm.prefix_tracking[route_hint.prefix_id] = ("worker-1", "default", 10)
         cts_algorithm.kv_cache_manager.find_matches = Mock(
             return_value={"worker-1": 0.9, "worker-2": 0.1, "worker-3": 0.1}
         )
@@ -371,7 +355,7 @@ class TestContextualThompsonSamplingAlgorithm:
 
         # 高温（更多探索）
         cts_algorithm.temp_base = 2.0
-        cts_algorithm.prefix_tracking[route_hint.prefix_id] = ("worker-1", 10)
+        cts_algorithm.prefix_tracking[route_hint.prefix_id] = ("worker-1", "default", 10)
 
         results_high_temp = []
         for _ in range(50):
@@ -388,13 +372,14 @@ class TestContextualThompsonSamplingAlgorithm:
         # 高温应该有更高的探索率
         # 使用更宽松的断言，允许一定的随机波动
         # 高温选择的worker种类应该至少是低温的70%
-        assert unique_high >= unique_low * 0.7, f"unique_high={unique_high}, unique_low={unique_low}"
+        assert unique_high >= unique_low * 0.7, (
+            f"unique_high={unique_high}, unique_low={unique_low}"
+        )
 
-    @staticmethod
-    def test_select_worker_stickiness(cts_algorithm, sample_workers, route_hint):
+    def test_select_worker_stickiness(self, cts_algorithm, sample_workers, route_hint):
         """测试粘性（stickiness）"""
         # 设置 worker-1 为上次选择的工作器
-        cts_algorithm.prefix_tracking[route_hint.prefix_id] = ("worker-1", 5)
+        cts_algorithm.prefix_tracking[route_hint.prefix_id] = ("worker-1", "default", 5)
 
         # Mock KV cache manager - worker-1 有高重叠
         cts_algorithm.kv_cache_manager.find_matches = Mock(
@@ -414,8 +399,7 @@ class TestContextualThompsonSamplingAlgorithm:
         worker_1_count = results.count("worker-1")
         assert worker_1_count >= 25, f"worker_1_count={worker_1_count}, total={len(results)}"
 
-    @staticmethod
-    def test_select_worker_load_balancing(cts_algorithm):
+    def test_select_worker_load_balancing(self, cts_algorithm):
         """测试负载平衡"""
         # 创建不同负载的工作器
         workers = [

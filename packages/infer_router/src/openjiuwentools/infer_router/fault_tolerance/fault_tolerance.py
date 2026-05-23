@@ -2,7 +2,6 @@ import asyncio
 import random
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from functools import wraps
 from typing import Any, Generic, Optional, TypeVar
 
@@ -11,18 +10,6 @@ from loguru import logger
 from openjiuwentools.infer_router.config.config import settings
 
 T = TypeVar("T")
-
-
-@dataclass
-class RetryConfig:
-    """重试配置"""
-
-    max_attempts: int = settings.retry_attempts
-    delay: float = settings.retry_delay
-    retry_exceptions: tuple = field(default_factory=lambda: (Exception,))
-    jitter: bool = True
-    jitter_factor: float = 0.1
-    circuit_breaker: Optional["CircuitBreaker"] = None
 
 
 class RetryResult(Generic[T]):
@@ -76,7 +63,7 @@ async def retry_async(
             # 检查断路器状态
             if circuit_breaker:
                 try:
-                    circuit_breaker.check_state()
+                    circuit_breaker._check_state()
                 except Exception as cb_e:
                     logger.warning(f"Circuit breaker check failed: {cb_e}")
                     attempts += 1
@@ -88,7 +75,7 @@ async def retry_async(
 
             # 通知断路器成功
             if circuit_breaker:
-                circuit_breaker.handle_success()
+                circuit_breaker._handle_success()
 
             if attempts > 0:
                 logger.info(f"Operation succeeded after {attempts + 1} attempts")
@@ -99,7 +86,7 @@ async def retry_async(
 
             # 通知断路器失败
             if circuit_breaker:
-                circuit_breaker.handle_failure()
+                circuit_breaker._handle_failure()
 
             if attempts < max_attempts:
                 # 指数退避
@@ -152,7 +139,7 @@ def retry_sync(
             # 检查断路器状态
             if circuit_breaker:
                 try:
-                    circuit_breaker.check_state()
+                    circuit_breaker._check_state()
                 except Exception as cb_e:
                     logger.warning(f"Circuit breaker check failed: {cb_e}")
                     attempts += 1
@@ -164,7 +151,7 @@ def retry_sync(
 
             # 通知断路器成功
             if circuit_breaker:
-                circuit_breaker.handle_success()
+                circuit_breaker._handle_success()
 
             if attempts > 0:
                 logger.info(f"Operation succeeded after {attempts + 1} attempts")
@@ -175,7 +162,7 @@ def retry_sync(
 
             # 通知断路器失败
             if circuit_breaker:
-                circuit_breaker.handle_failure()
+                circuit_breaker._handle_failure()
 
             if attempts < max_attempts:
                 # 指数退避
@@ -193,26 +180,25 @@ def retry_sync(
                 raise
 
 
-def retry(config: RetryConfig = None, **kwargs):
+def retry(
+    max_attempts: int = settings.retry_attempts,
+    delay: float = settings.retry_delay,
+    retry_exceptions: tuple = (Exception,),
+    jitter: bool = True,
+    jitter_factor: float = 0.1,
+    circuit_breaker: Optional["CircuitBreaker"] = None,
+):
     """通用重试装饰器
 
     Args:
-        config: 重试配置（优先使用）
-        **kwargs: 旧的关键字参数格式（向后兼容）
+        max_attempts: 最大重试次数
+        delay: 基础延迟时间
+        retry_exceptions: 需要重试的异常类型
+        jitter: 是否添加随机抖动
+        jitter_factor: 抖动因子（0-1之间）
+        circuit_breaker: 断路器实例，用于避免对不健康的服务重试
 
     """
-    # 如果提供了 config，使用它；否则从 kwargs 创建配置
-    if config is not None:
-        effective_config = config
-    else:
-        effective_config = RetryConfig(
-            max_attempts=kwargs.get("max_attempts", RetryConfig().max_attempts),
-            delay=kwargs.get("delay", RetryConfig().delay),
-            retry_exceptions=kwargs.get("retry_exceptions", RetryConfig().retry_exceptions),
-            jitter=kwargs.get("jitter", RetryConfig().jitter),
-            jitter_factor=kwargs.get("jitter_factor", RetryConfig().jitter_factor),
-            circuit_breaker=kwargs.get("circuit_breaker", RetryConfig().circuit_breaker),
-        )
 
     def decorator(func):
         @wraps(func)
@@ -220,12 +206,12 @@ def retry(config: RetryConfig = None, **kwargs):
             return await retry_async(
                 func,
                 *args,
-                max_attempts=effective_config.max_attempts,
-                delay=effective_config.delay,
-                retry_exceptions=effective_config.retry_exceptions,
-                jitter=effective_config.jitter,
-                jitter_factor=effective_config.jitter_factor,
-                circuit_breaker=effective_config.circuit_breaker,
+                max_attempts=max_attempts,
+                delay=delay,
+                retry_exceptions=retry_exceptions,
+                jitter=jitter,
+                jitter_factor=jitter_factor,
+                circuit_breaker=circuit_breaker,
                 **kwargs,
             )
 
@@ -234,12 +220,12 @@ def retry(config: RetryConfig = None, **kwargs):
             return retry_sync(
                 func,
                 *args,
-                max_attempts=effective_config.max_attempts,
-                delay=effective_config.delay,
-                retry_exceptions=effective_config.retry_exceptions,
-                jitter=effective_config.jitter,
-                jitter_factor=effective_config.jitter_factor,
-                circuit_breaker=effective_config.circuit_breaker,
+                max_attempts=max_attempts,
+                delay=delay,
+                retry_exceptions=retry_exceptions,
+                jitter=jitter,
+                jitter_factor=jitter_factor,
+                circuit_breaker=circuit_breaker,
                 **kwargs,
             )
 
@@ -287,7 +273,7 @@ class CircuitBreaker:
         self.total_successes = 0
         self.state_transitions = 0
 
-    def check_state(self) -> bool:
+    def _check_state(self) -> bool:
         """检查断路器状态
 
         Returns:
@@ -313,7 +299,7 @@ class CircuitBreaker:
 
         return True
 
-    def handle_success(self):
+    def _handle_success(self):
         """处理成功调用"""
         if self.state == "HALF_OPEN":
             self.success_count += 1
@@ -327,13 +313,15 @@ class CircuitBreaker:
 
         self.total_successes += 1
 
-    def handle_failure(self):
+    def _handle_failure(self):
         """处理失败调用"""
         self.total_failures += 1
 
         if self.state == "CLOSED":
             self.failure_count += 1
-            logger.warning(f"Circuit breaker failure count: {self.failure_count}/{self.failure_threshold}")
+            logger.warning(
+                f"Circuit breaker failure count: {self.failure_count}/{self.failure_threshold}"
+            )
 
             if self.failure_count >= self.failure_threshold:
                 logger.info("Circuit breaker transitioning from CLOSED to OPEN")
@@ -364,18 +352,18 @@ class CircuitBreaker:
 
         """
         self.total_calls += 1
-        self.check_state()
+        self._check_state()
 
         try:
             if self.state == "HALF_OPEN":
                 self.half_open_calls += 1
 
             result = await func(*args, **kwargs)
-            self.handle_success()
+            self._handle_success()
             return result
 
         except self.expected_exceptions:
-            self.handle_failure()
+            self._handle_failure()
             raise
 
     def get_stats(self) -> dict:
