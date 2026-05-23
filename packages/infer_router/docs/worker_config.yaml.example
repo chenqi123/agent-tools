@@ -14,7 +14,7 @@ gpu_memory_utilization: 0.3
 trust_remote_code: true
 enable_prefix_caching: true
 
-# KV cache 事件上报 (dict 格式，自动转为 JSON)
+# KV cache 事件上报
 kv_events_config:
   enable_kv_cache_events: true
   publisher: zmq
