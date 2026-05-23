@@ -68,8 +68,9 @@ class WorkloadManager:
         if event.event_type == "prefill_start":
             pending_tokens = event.effective_token_count
             workload.pending_tokens += pending_tokens
-            logger.debug(
-                f"[WORKLOAD] prefill_start event: {event.worker_id}, pending_tokens={workload.pending_tokens}"
+            logger.info(
+                f"[WORKLOAD] prefill_start: {event.worker_id}, "
+                f"+{pending_tokens} tokens, pending={workload.pending_tokens}"
             )
         elif event.event_type == "prefill_end":
             pending_tokens = event.effective_token_count
@@ -77,36 +78,37 @@ class WorkloadManager:
             self._update_throughput_from_event(
                 workload, prompt_tokens=pending_tokens, completion_tokens=1
             )
-            logger.debug(
-                f"[WORKLOAD] prefill_end event: {event.worker_id}, pending_tokens={workload.pending_tokens}"
+            logger.info(
+                f"[WORKLOAD] prefill_end: {event.worker_id}, "
+                f"-{pending_tokens} tokens, pending={workload.pending_tokens}"
             )
         elif event.event_type == "decode_start":
             pending_tokens = event.effective_token_count
             pending_osl = event.engine_specific.get("osl", 0)
             workload.pending_tokens += pending_tokens
             workload.pending_osl += pending_osl
-            logger.debug(
-                f"[WORKLOAD] decode_start event: {event.worker_id}, pending_tokens={workload.pending_tokens}, pending_osl={workload.pending_osl}"
+            logger.info(
+                f"[WORKLOAD] decode_start: {event.worker_id}, "
+                f"+{pending_tokens} tokens, +{pending_osl} osl, "
+                f"pending={workload.pending_tokens}, osl={workload.pending_osl}"
             )
         elif event.event_type == "decode_end":
-            # 移除 decode_start 时添加的 token 和 osl
             workload.pending_tokens = max(0, workload.pending_tokens - event.effective_token_count)
             workload.pending_osl = max(
                 0, workload.pending_osl - event.engine_specific.get("osl", 0)
             )
-            # 从事件中获取 completion_tokens，默认为1
             completion_tokens = event.engine_specific.get("completion_tokens", 1)
             self._update_throughput_from_event(
                 workload,
                 prompt_tokens=event.effective_token_count,
                 completion_tokens=completion_tokens,
             )
-
-            logger.debug(
-                f"[WORKLOAD] decode_end event: {event.worker_id}, pending_tokens={workload.pending_tokens}, pending_osl={workload.pending_osl}"
+            logger.info(
+                f"[WORKLOAD] decode_end: {event.worker_id}, "
+                f"pending={workload.pending_tokens}, osl={workload.pending_osl}"
             )
         else:
-            logger.debug(f"[WORKLOAD] unknown event type: {event.event_type}")
+            logger.warning(f"[WORKLOAD] unknown event type: {event.event_type}")
 
     def process_cache_events(self, events: list[CacheEvent]) -> None:
         """批量处理缓存事件"""
@@ -146,7 +148,10 @@ class WorkloadManager:
         load = max(0, min(100, load))
 
         logger.info(
-            f"[WORKLOAD] calculated load for {worker.worker_id}: {load:.2f}% (type={worker_type}, pending_tokens={workload.pending_tokens}, pending_osl={workload.pending_osl}, total_tokens={total_tokens})"
+            "[WORKLOAD] calculated load for %s: %.2f%% "
+            "(type=%s, pending_tokens=%d, pending_osl=%d, total_tokens=%d)",
+            worker.worker_id, load, worker_type,
+            workload.pending_tokens, workload.pending_osl, total_tokens,
         )
 
         return load

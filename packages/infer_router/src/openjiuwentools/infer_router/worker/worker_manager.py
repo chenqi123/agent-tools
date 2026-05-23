@@ -44,6 +44,11 @@ class WorkerManager:
         self.kv_cache_manager = kv_cache_manager
         self._workload_manager = None
         self._load_store = AtomicLoadStore()  # 线程安全的负载存储
+        self._on_worker_discovered_callbacks: list = []
+
+    def on_worker_discovered(self, callback) -> None:
+        """注册 worker 发现回调，callback(worker: WorkerInfo)"""
+        self._on_worker_discovered_callbacks.append(callback)
 
     def set_workload_manager(self, workload_manager):
         """设置 workload_manager 引用"""
@@ -242,7 +247,8 @@ class WorkerManager:
         group_model = workers_in_group[0].model
         if worker.model != group_model:
             logger.warning(
-                f"Worker {worker.worker_id} model {worker.model} does not match group {worker.group} model {group_model}"
+                "Worker %s model %s does not match group %s model %s",
+                worker.worker_id, worker.model, worker.group, group_model,
             )
             return False
 
@@ -250,13 +256,17 @@ class WorkerManager:
 
         if has_combined and worker.worker_type != WorkerType.COMBINED:
             logger.warning(
-                f"Worker {worker.worker_id} type {worker.worker_type} cannot join group {worker.group} which contains combined workers"
+                "Worker %s type %s cannot join group %s"
+                " which contains combined workers",
+                worker.worker_id, worker.worker_type, worker.group,
             )
             return False
 
         if not has_combined and worker.worker_type == WorkerType.COMBINED:
             logger.warning(
-                f"Worker {worker.worker_id} type COMBINED cannot join group {worker.group} which contains non-combined workers"
+                "Worker %s type COMBINED cannot join group %s"
+                " which contains non-combined workers",
+                worker.worker_id, worker.group,
             )
             return False
 
@@ -489,6 +499,13 @@ class WorkerManager:
 
                 # 添加到group
                 self._add_to_group(worker)
+
+                # 通知回调
+                for cb in self._on_worker_discovered_callbacks:
+                    try:
+                        cb(worker)
+                    except Exception as e:
+                        logger.error(f"Worker discovered callback error: {e}")
             else:
                 # 更新现有工作器信息
                 old_worker = self.workers[worker.worker_id]
@@ -572,7 +589,7 @@ class WorkerManager:
                 new_consecutive_failures = old_consecutive_failures + 1
                 is_healthy = new_consecutive_failures < settings.worker_health_check_max_failures
             except httpx.RequestError as e:
-                logger.error(f"Worker {worker_id} health check failed: {e}")
+                logger.warning(f"Worker {worker_id} health check failed: {e}")
                 new_consecutive_failures = old_consecutive_failures + 1
                 is_healthy = new_consecutive_failures < settings.worker_health_check_max_failures
 
@@ -665,9 +682,7 @@ class WorkerManager:
             工作器响应
 
         """
-        logger.info(f"[WORKER: FORWARD] Forwarding request to worker {worker_id}")
-        logger.debug(f"[WORKER: FORWARD] Endpoint: {endpoint}, Method: {method}")
-        logger.debug(f"[WORKER: FORWARD] Data keys: {list(data.keys()) if data else None}")
+        logger.debug(f"[WORKER: FORWARD] Forwarding request to worker {worker_id}, endpoint={endpoint}")
 
         worker = self.workers.get(worker_id)
         if not worker:
@@ -675,28 +690,21 @@ class WorkerManager:
             raise ValueError(f"Worker {worker_id} not found")
 
         url = f"{worker.url}{endpoint}"
-        logger.info(f"[WORKER: URL] Forwarding to {url}")
 
         request_headers = {"Content-Type": "application/json"}
         if worker.api_key:
             request_headers["Authorization"] = f"Bearer {worker.api_key}"
-            logger.debug(f"[WORKER: AUTH] Using API key for worker {worker_id}")
         if headers:
             request_headers.update(headers)
 
-        logger.info(f"[WORKER: FINAL_HEADERS] {request_headers}")
-        logger.info(
-            f"[WORKER: REQUEST_DATA] model={data.get('model')}, max_tokens={data.get('max_tokens')}, messages_count={len(data.get('messages', []))}"
+        logger.debug(
+            f"[WORKER: REQUEST] {worker_id} url={url}, model={data.get('model')}, max_tokens={data.get('max_tokens')}"
         )
 
         timeout = httpx.Timeout(settings.request_forward_timeout, connect=30.0)
-        logger.debug(f"[WORKER: TIMEOUT] Request timeout: {settings.request_forward_timeout}s")
-        logger.info(f"[WORKER: REQUEST] URL: {url}")
-        logger.info(f"[WORKER: REQUEST] Headers: {request_headers}")
 
         try:
             if method.upper() == "POST":
-                logger.info(f"[WORKER: POST] Sending POST request to worker {worker_id}")
                 response = await self.http_client.post(
                     url, json=data, headers=request_headers, timeout=timeout
                 )
@@ -745,9 +753,7 @@ class WorkerManager:
             流式响应生成器
 
         """
-        logger.info(f"[WORKER: FORWARD_STREAM] Forwarding stream request to worker {worker_id}")
-        logger.debug(f"[WORKER: FORWARD_STREAM] Endpoint: {endpoint}, Method: {method}")
-        logger.debug(f"[WORKER: FORWARD_STREAM] Data keys: {list(data.keys()) if data else None}")
+        logger.debug(f"[WORKER: FORWARD_STREAM] Forwarding stream request to worker {worker_id}, endpoint={endpoint}")
 
         worker = self.workers.get(worker_id)
         if not worker:
@@ -755,28 +761,22 @@ class WorkerManager:
             raise ValueError(f"Worker {worker_id} not found")
 
         url = f"{worker.url}{endpoint}"
-        logger.info(f"[WORKER: URL] Forwarding to {url}")
 
         request_headers = {"Content-Type": "application/json"}
         if worker.api_key:
             request_headers["Authorization"] = f"Bearer {worker.api_key}"
-            logger.debug(f"[WORKER: AUTH] Using API key for worker {worker_id}")
         if headers:
             request_headers.update(headers)
 
-        logger.info(f"[WORKER: FINAL_HEADERS] {request_headers}")
-        logger.info(
-            f"[WORKER: REQUEST_DATA] model={data.get('model')}, max_tokens={data.get('max_tokens')}, messages_count={len(data.get('messages', []))}"
+        logger.debug(
+            "[WORKER: REQUEST_STREAM] %s url=%s, model=%s, max_tokens=%s",
+            worker_id, url, data.get("model"), data.get("max_tokens"),
         )
 
         timeout = httpx.Timeout(settings.request_forward_timeout, connect=30.0)
-        logger.debug(f"[WORKER: TIMEOUT] Request timeout: {settings.request_forward_timeout}s")
 
         try:
             if method.upper() == "POST":
-                logger.info(
-                    f"[WORKER: POST_STREAM] Sending POST stream request to worker {worker_id}"
-                )
                 async with self.http_client.stream(
                     "POST", url, json=data, headers=request_headers, timeout=timeout
                 ) as response:

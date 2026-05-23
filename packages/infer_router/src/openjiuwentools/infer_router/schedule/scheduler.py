@@ -137,7 +137,8 @@ class Scheduler:
         self.task_stats["total_tasks"] += 1
 
         logger.info(
-            f"[SCHEDULER: QUEUE] Request {route_hint.request_id} added to global queue. Queue size: {len(self.global_queue)}"
+            "[SCHEDULER: QUEUE] Request %s added to global queue. Queue size: %d",
+            route_hint.request_id, len(self.global_queue),
         )
 
     def get_next_request(self) -> ScheduledRequest | None:
@@ -160,10 +161,14 @@ class Scheduler:
         metrics.update_queue_size("global", len(self.global_queue))
 
         logger.info(
-            f"[SCHEDULER: DISPATCH] Dispatching request {next_request.route_hint.request_id} from global queue. Remaining queue size: {len(self.global_queue)}"
+            "[SCHEDULER: DISPATCH] Dispatching request %s from global queue."
+            " Remaining queue size: %d",
+            next_request.route_hint.request_id, len(self.global_queue),
         )
         logger.debug(
-            f"[SCHEDULER: DISPATCH] Selected request: priority={next_request.priority}, estimated_tokens={next_request.estimated_output_tokens}"
+            "[SCHEDULER: DISPATCH] Selected request: priority=%s,"
+            " estimated_tokens=%s",
+            next_request.priority, next_request.estimated_output_tokens,
         )
         return next_request
 

@@ -35,6 +35,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+zmq = [
+    "pyzmq>=25.0",
+    "msgspec>=0.18.0",
+]
 dev = [
     "pytest>=7.0",
     "pytest-asyncio>=0.21",
@@ -50,6 +54,7 @@ openjiuwentools_infer_router = "openjiuwentools.infer_router.api.server:app"
 
 [project.scripts]
 jiuwen-infer-router = "openjiuwentools.infer_router.api.server:main"
+jiuwen-infer-worker = "openjiuwentools.infer_router.vllm.cli:main"
 
 [project.urls]
 Homepage = "https://gitcode.com/openJiuwen/agent-tools"

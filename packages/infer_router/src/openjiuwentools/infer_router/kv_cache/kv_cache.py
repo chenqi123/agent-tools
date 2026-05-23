@@ -66,6 +66,7 @@ class PodCacheState:
     model_id: str
     cached_blocks: dict[str, BlockInfo] = field(default_factory=dict)
     radix_tree_root: RadixNode | None = None
+    block_node_map: dict[str, RadixNode] = field(default_factory=dict)
     gpu_usage_percent: float = 0.0
     cpu_usage_percent: float = 0.0
     queue_depth: int = 0
@@ -115,11 +116,12 @@ class RadixTree:
         self.total_tokens = 0
         self._rw_lock = _ReadWriteLock()  # 使用读写锁
 
-    def insert(self, token_ids: list[int]) -> tuple[RadixNode, int]:
-        """插入 token 序列，返回最终节点和匹配长度（写操作）
+    def insert(self, token_ids: list[int], start_node: RadixNode | None = None) -> tuple[RadixNode, int]:
+        """插入 token 序列，返回最终节点和新插入 token 数量（写操作）
 
         Args:
             token_ids: token ID 列表
+            start_node: 起始节点（默认从 root 开始）
 
         Returns:
             (最终节点, 新插入的 token 数量)
@@ -127,7 +129,7 @@ class RadixTree:
         """
         self._rw_lock.acquire_write()
         try:
-            current = self.root
+            current = start_node if start_node is not None else self.root
             matched_len = 0
 
             for token_id in token_ids:
@@ -144,7 +146,7 @@ class RadixTree:
                     token_id = token_ids[i]
                     new_node = RadixNode(
                         node_id=f"node_{self.node_count}",
-                        token_id=token_id,  # 只存储单个 token
+                        token_id=token_id,
                         parent=current,
                     )
                     current.children[token_id] = new_node
@@ -557,24 +559,49 @@ class KVCacheManager:
         logger.debug("Registered event handlers")
 
     def _handle_store_event(self, event):
-        """处理 store 事件
-
-        Args:
-            event: 缓存事件
-
-        """
-        # 如果 Radix Tree 功能未启用，跳过更新
+        """处理 store 事件，利用 parent_block_hash 还原 block 链关系插入 RadixTree"""
         if not self.enable_radix_tree:
             return
 
         worker_id = event.engine_specific.get("worker_id")
-        if worker_id:
-            pod_state = self.index.pod_states.get(worker_id)
-            if pod_state and pod_state.radix_tree_root and event.token_ids:
-                radix_tree = RadixTree()
-                radix_tree.root = pod_state.radix_tree_root
-                radix_tree.insert(event.token_ids)
-                pod_state.radix_tree_root = radix_tree.root
+        if not worker_id:
+            return
+        pod_state = self.index.pod_states.get(worker_id)
+        if not pod_state or not pod_state.radix_tree_root or not event.token_ids:
+            return
+
+        radix_tree = RadixTree()
+        radix_tree.root = pod_state.radix_tree_root
+
+        parent_hash = event.engine_specific.get("parent_block_hash")
+        start_node = pod_state.block_node_map.get(parent_hash) if parent_hash else None
+        if start_node is None:
+            start_node = radix_tree.root
+
+        _, new_count = radix_tree.insert(event.token_ids, start_node=start_node)
+        pod_state.radix_tree_root = radix_tree.root
+
+        block_hashes = event.block_hashes
+        block_size = event.engine_specific.get("block_size", 16)
+        if block_hashes and event.token_ids:
+            current = start_node
+            for i, tid in enumerate(event.token_ids):
+                current = current.children.get(tid, current)
+                block_idx = i // block_size
+                if (i + 1) % block_size == 0 and block_idx < len(block_hashes):
+                    pod_state.block_node_map[block_hashes[block_idx]] = current
+            remaining = len(event.token_ids) % block_size
+            if remaining != 0:
+                last_block_idx = len(event.token_ids) // block_size
+                if last_block_idx < len(block_hashes):
+                    pod_state.block_node_map[block_hashes[last_block_idx]] = current
+
+        if new_count > 0:
+            logger.debug(
+                f"[KV_CACHE] RadixTree updated for {worker_id}: "
+                f"+{new_count} tokens, {len(block_hashes)} blocks, "
+                f"parent={parent_hash is not None}"
+            )
 
     def _handle_removed_event(self, event):
         """处理 removed 事件
@@ -596,7 +623,7 @@ class KVCacheManager:
         if worker_id:
             # 清空工作器的缓存
             self._clear_worker_cache(worker_id)
-            logger.debug(f"Cleared cache for worker {worker_id}")
+            logger.info(f"[KV_CACHE] Cleared cache for worker {worker_id}")
 
     def _handle_evict_event(self, event):
         """处理 evict 事件
@@ -946,7 +973,7 @@ class KVCacheManager:
                 self.index.prefix_index[block_hash].discard(worker_id)
 
         if expired_blocks:
-            logger.debug(f"Cleaned {len(expired_blocks)} expired blocks from worker {worker_id}")
+            logger.info(f"[KV_CACHE] Cleaned {len(expired_blocks)} expired blocks from worker {worker_id}")
 
         return len(expired_blocks)
 
@@ -991,8 +1018,9 @@ class KVCacheManager:
                 trimmed += 1
 
         if trimmed > 0:
-            logger.debug(
-                f"Trimmed {trimmed} blocks from worker {worker_id}, new size: {len(pod_state.cached_blocks)}"
+            logger.info(
+                f"[KV_CACHE] Trimmed {trimmed} blocks from worker {worker_id}, "
+                f"new size: {len(pod_state.cached_blocks)}"
             )
 
         return trimmed
