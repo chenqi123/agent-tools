@@ -79,6 +79,7 @@ class KVEventManager:
                 logger.info(
                     f"[KV_EVENT] {event.event_type}: block_hashes={event.block_hashes}, "
                     f"worker={event.engine_specific.get('worker_id', '?')}, "
+                    f"token_count={event.effective_token_count}, "
                     f"handlers={success_count}/{len(self.event_handlers[event.event_type])}"
                 )
                 return success_count > 0

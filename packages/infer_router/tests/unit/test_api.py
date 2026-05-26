@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
+from starlette.testclient import TestClient
 
 from openjiuwentools.infer_router.api.server import get_app
 from openjiuwentools.infer_router.schemas.agent_hints import RouteHint

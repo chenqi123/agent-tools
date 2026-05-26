@@ -148,10 +148,9 @@ class WorkloadManager:
         load = max(0, min(100, load))
 
         logger.info(
-            "[WORKLOAD] calculated load for %s: %.2f%% "
-            "(type=%s, pending_tokens=%d, pending_osl=%d, total_tokens=%d)",
-            worker.worker_id, load, worker_type,
-            workload.pending_tokens, workload.pending_osl, total_tokens,
+            f"[WORKLOAD] calculated load for {worker.worker_id}: {load:.2f}% "
+            f"(type={worker_type}, pending_tokens={workload.pending_tokens}, "
+            f"pending_osl={workload.pending_osl}, total_tokens={total_tokens})"
         )
 
         return load

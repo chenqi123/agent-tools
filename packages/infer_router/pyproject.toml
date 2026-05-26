@@ -65,9 +65,9 @@ Issues = "https://gitcode.com/openJiuwen/agent-tools/issues"
 [tool.setuptools]
 package-dir = {"" = "src"}
 packages.find = {where = ["src"]}
+package-data = {"openjiuwentools.infer_router.plugins.scorers" = ["libinfer_router.so", "libinfer_router.dll"]}
 
 [tool.setuptools.dynamic]
-
 
 [tool.setuptools_scm]
 root = "../.."
@@ -83,3 +83,4 @@ ignore = ["E501"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+pythonpath = ["src"]

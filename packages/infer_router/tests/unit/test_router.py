@@ -146,6 +146,7 @@ async def test_router_route_to_workers_returns_pair(
 
     router.worker_manager.get_prefill_workers_in_group.return_value = prefill_workers
     router.worker_manager.get_decode_workers_in_group.return_value = decode_workers
+    router.worker_manager.get_workers_in_group.return_value = prefill_workers + decode_workers
 
     prefill_id, decode_id = router.route_to_workers(route_hint)
 
@@ -198,11 +199,10 @@ async def test_router_route_to_workers_records_metrics(
 
     router.worker_manager.get_prefill_workers_in_group.return_value = prefill_workers
     router.worker_manager.get_decode_workers_in_group.return_value = decode_workers
+    router.worker_manager.get_workers_in_group.return_value = prefill_workers + decode_workers
 
     def _find_worker(worker_id):
-        return next(
-            (w for w in workers_with_groups_for_router if w.worker_id == worker_id), None
-        )
+        return next((w for w in workers_with_groups_for_router if w.worker_id == worker_id), None)
 
     router.worker_manager.get_worker.side_effect = _find_worker
 
@@ -289,8 +289,9 @@ async def test_router_find_best_worker_pair(router, route_hint):
     router.worker_manager.is_combined_group.return_value = False
     router.worker_manager.get_prefill_workers_in_group.return_value = prefill_workers
     router.worker_manager.get_decode_workers_in_group.return_value = decode_workers
+    router.worker_manager.get_workers_in_group.return_value = prefill_workers + decode_workers
 
-    prefill_id, decode_id = router.find_best_worker_pair("test-model", route_hint)
+    prefill_id, decode_id = router._find_best_worker_pair("test-model", route_hint)
 
     assert prefill_id is not None
     assert decode_id is not None
@@ -331,6 +332,6 @@ async def test_router_find_best_combined_worker(router, route_hint):
     router.worker_manager.is_combined_group.return_value = True
     router.worker_manager.get_workers_in_group.return_value = combined_workers
 
-    worker_id = router.find_best_combined_worker("test-model", route_hint)
+    worker_id = router._find_best_combined_worker("test-model", route_hint)
 
     assert worker_id is not None

@@ -1,0 +1,21 @@
+"""延迟预测模块常量定义"""
+
+# 插件类型名称
+LATENCY_DATA_PROVIDER_PLUGIN_TYPE = "predicted-latency-producer"
+
+# SLO 头部键名
+TTFT_SLO_HEADER_KEY = "x-slo-ttft-ms"  # Time To First Token SLO
+TPOT_SLO_HEADER_KEY = "x-slo-tpot-ms"  # Time Per Output Token SLO
+
+# 默认配置值
+DEFAULT_SAMPLING_MEAN = 1000
+DEFAULT_MAX_DECODE_TOKEN_SAMPLES_FOR_PREDICTION = 0
+DEFAULT_SLO_BUFFER_FACTOR = 1.0
+DEFAULT_CONTEXT_TTL = 5 * 60  # 5分钟（秒）
+DEFAULT_PREDICT_IN_PRODUCE = True
+
+# Sidecar 默认配置
+DEFAULT_SIDECAR_HOST = "localhost"
+DEFAULT_SIDECAR_PORT = 8080
+DEFAULT_PREDICT_ENDPOINT = "/predict"
+DEFAULT_TRAIN_ENDPOINT = "/train"
