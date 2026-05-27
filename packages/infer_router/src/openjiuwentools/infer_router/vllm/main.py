@@ -46,8 +46,13 @@ async def kv_event_listener(endpoint: str, topic: str = "") -> None:
             seq = int.from_bytes(seq_bytes, "big")
             batch: KVEventBatch = decoder.decode(payload)
             for event in batch.events:
-                logger.info("KV event seq=%d ts=%s type=%s event=%s",
-                            seq, batch.ts, type(event).__name__, event)
+                logger.info(
+                    "KV event seq=%d ts=%s type=%s event=%s",
+                    seq,
+                    batch.ts,
+                    type(event).__name__,
+                    event,
+                )
     finally:
         sub.close()
         ctx.term()
@@ -86,7 +91,10 @@ def _build_engine(args):
         **extra_kwargs,
     )
 
-    from openjiuwentools.infer_router.vllm.prometheus_logger import WorkerBackendMetrics, StatLoggerFactory
+    from openjiuwentools.infer_router.vllm.prometheus_logger import (
+        StatLoggerFactory,
+        WorkerBackendMetrics,
+    )
 
     model_name = args.served_model_name or args.model
     component_gauges = WorkerBackendMetrics(model_name=model_name, component_name="vllm-worker")
@@ -99,7 +107,7 @@ def _build_engine(args):
 def _normalize_zmq_endpoint(endpoint: str) -> str:
     for wildcard in ("tcp://*:", "tcp://:", "tcp://0.0.0.0:"):
         if endpoint.startswith(wildcard):
-            return "tcp://127.0.0.1:" + endpoint[len(wildcard):]
+            return "tcp://127.0.0.1:" + endpoint[len(wildcard) :]
     return endpoint
 
 
@@ -116,7 +124,11 @@ async def _start_worker_publisher(
     - decode 节点不上报 KV 事件，但仍上报负载指标
     - prefill/aggregated 节点同时上报 KV 事件和负载指标
     """
-    from openjiuwentools.infer_router.vllm.worker_publisher import KvEventPublisher, MetricsPublisher, WorkerPublisher
+    from openjiuwentools.infer_router.vllm.worker_publisher import (
+        KvEventPublisher,
+        MetricsPublisher,
+        WorkerPublisher,
+    )
 
     if not relay_endpoint:
         # 无 relay_endpoint 时仅本地监听 KV 事件日志
@@ -197,7 +209,9 @@ async def _graceful_shutdown(ctx: ShutdownContext, grace_period_s: float | None 
     if ctx.worker_publisher:
         await ctx.worker_publisher.stop()
 
-    logger.info("Shutdown signal received, grace period %.2fs for in-flight requests", grace_period_s)
+    logger.info(
+        "Shutdown signal received, grace period %.2fs for in-flight requests", grace_period_s
+    )
     if grace_period_s > 0:
         await asyncio.sleep(grace_period_s)
 
@@ -230,14 +244,14 @@ def _install_signal_handlers(loop, ctx: ShutdownContext):
         if shutdown_task is not None and not shutdown_task.done():
             logger.debug("Shutdown already in progress, ignoring duplicate signal")
             return
-        shutdown_task = asyncio.create_task(
-            _graceful_shutdown(ctx)
-        )
+        shutdown_task = asyncio.create_task(_graceful_shutdown(ctx))
         shutdown_task.add_done_callback(_on_done)
 
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, _handler)
-    logger.info("Signal handlers installed for graceful shutdown (grace=%.1fs)", _DEFAULT_GRACE_PERIOD_SECS)
+    logger.info(
+        "Signal handlers installed for graceful shutdown (grace=%.1fs)", _DEFAULT_GRACE_PERIOD_SECS
+    )
 
 
 async def worker(args=None) -> None:

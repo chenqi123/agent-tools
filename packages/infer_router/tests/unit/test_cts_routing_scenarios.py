@@ -283,9 +283,7 @@ class TestCTSWorkerPairSelection:
         logging.info("=" * 80)
 
     @staticmethod
-    def test_reverse_dispatch_q10_to_q1_twice(
-        cts_algorithm, two_groups_workers, kv_cache_manager
-    ):
+    def test_reverse_dispatch_q10_to_q1_twice(cts_algorithm, two_groups_workers, kv_cache_manager):
         """测试用例2：所有请求按逆序分发 q10-q1，q10-q1 两遍
 
         验证：
@@ -410,9 +408,7 @@ class TestCTSWorkerPairSelection:
         logging.info("=" * 80)
 
     @staticmethod
-    def test_shuffled_dispatch_with_duplicates(
-        cts_algorithm, two_groups_workers, kv_cache_manager
-    ):
+    def test_shuffled_dispatch_with_duplicates(cts_algorithm, two_groups_workers, kv_cache_manager):
         """测试用例3：请求复制两份然后打乱顺序分发
 
         验证：
@@ -654,14 +650,8 @@ class TestCTSLoadBalancing:
         logging.info(f"\n负载均衡测试结果（共 {num_iterations} 次）：")
         high_pct = selection_count["high-load"] / num_iterations * 100
         low_pct = selection_count["low-load"] / num_iterations * 100
-        logging.info(
-            f"  high-load 被选中: {selection_count['high-load']} 次 "
-            f"({high_pct:.1f}%)"
-        )
-        logging.info(
-            f"  low-load 被选中: {selection_count['low-load']} 次 "
-            f"({low_pct:.1f}%)"
-        )
+        logging.info(f"  high-load 被选中: {selection_count['high-load']} 次 ({high_pct:.1f}%)")
+        logging.info(f"  low-load 被选中: {selection_count['low-load']} 次 ({low_pct:.1f}%)")
 
         # 低负载 worker 应该被选择更多次
         assert selection_count["low-load"] > selection_count["high-load"], (

@@ -87,7 +87,8 @@ class KvEventPublisher:
         self._task = asyncio.create_task(self._run())
         logger.info(
             "KvEventPublisher started: sub=%s worker=%s",
-            self.sub_endpoint, self.worker_id,
+            self.sub_endpoint,
+            self.worker_id,
         )
 
     async def stop(self) -> None:
@@ -113,7 +114,8 @@ class KvEventPublisher:
         decoder = msgspec.msgpack.Decoder(KVEventBatch)
         logger.info(
             "KV event relay running: SUB %s → PUB (topic=%s)",
-            self.sub_endpoint, TOPIC_KV_EVENTS,
+            self.sub_endpoint,
+            TOPIC_KV_EVENTS,
         )
 
         try:
@@ -125,7 +127,10 @@ class KvEventPublisher:
                 for event in batch.events:
                     logger.info(
                         "KV event seq=%d ts=%s type=%s event=%s",
-                        seq, batch.ts, type(event).__name__, event,
+                        seq,
+                        batch.ts,
+                        type(event).__name__,
+                        event,
                     )
 
                 relay_msg = {
@@ -174,7 +179,8 @@ class MetricsPublisher:
         self._task = asyncio.create_task(self._run())
         logger.info(
             "MetricsPublisher started: worker=%s interval=%.1fs",
-            self.worker_id, self.interval,
+            self.worker_id,
+            self.interval,
         )
 
     async def stop(self) -> None:

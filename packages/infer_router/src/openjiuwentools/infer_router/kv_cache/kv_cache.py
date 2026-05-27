@@ -117,7 +117,9 @@ class RadixTree:
         self.total_tokens = 0
         self._rw_lock = _ReadWriteLock()  # 使用读写锁
 
-    def insert(self, token_ids: list[int], start_node: RadixNode | None = None) -> tuple[RadixNode, int]:
+    def insert(
+        self, token_ids: list[int], start_node: RadixNode | None = None
+    ) -> tuple[RadixNode, int]:
         """插入 token 序列，返回最终节点和新插入 token 数量（写操作）
 
         Args:
@@ -368,6 +370,15 @@ class KVCacheIndex:
         """
         self.session_affinity[session_id] = pod_id
 
+    def get_all_session_affinities(self) -> dict[str, str]:
+        """获取所有会话亲和性映射
+
+        Returns:
+            会话亲和性映射字典 {session_id: pod_id}
+
+        """
+        return dict(self.session_affinity)
+
     def get_pods_for_model(self, model_id: str) -> list[str]:
         """获取指定模型的 Pod 列表
 
@@ -517,9 +528,7 @@ class KVCacheManager:
         # 初始化事件生成器（仅实现二使用）
         self.event_generator = event_generator
         if not self.event_generator and settings.kv_event_mode == "inner_event":
-            from openjiuwentools.infer_router.kv_cache.kv_event_generator import (
-                KVEventGenerator,
-            )
+            from openjiuwentools.infer_router.kv_cache.kv_event_generator import KVEventGenerator
 
             self.event_generator = KVEventGenerator(enable_radix_tree=self.enable_radix_tree)
             logger.info(
@@ -879,9 +888,7 @@ class KVCacheManager:
         return len(pod_state.cached_blocks)
 
     @staticmethod
-    def compute_decay_factor(
-        current_output_tokens: int, expected_output_tokens: int
-    ) -> float:
+    def compute_decay_factor(current_output_tokens: int, expected_output_tokens: int) -> float:
         """计算输出块衰减因子
 
         Args:
@@ -973,7 +980,9 @@ class KVCacheManager:
                 self.index.prefix_index[block_hash].discard(worker_id)
 
         if expired_blocks:
-            logger.info(f"[KV_CACHE] Cleaned {len(expired_blocks)} expired blocks from worker {worker_id}")
+            logger.info(
+                f"[KV_CACHE] Cleaned {len(expired_blocks)} expired blocks from worker {worker_id}"
+            )
 
         return len(expired_blocks)
 

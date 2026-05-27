@@ -74,11 +74,12 @@ class KVEventManager:
                     try:
                         handler(event)
                         success_count += 1
-                    except Exception as e:
+                    except (RuntimeError, ValueError) as e:
                         logger.error(f"Error in event handler for {event.event_type}: {e}")
                 logger.info(
                     f"[KV_EVENT] {event.event_type}: block_hashes={event.block_hashes}, "
                     f"worker={event.engine_specific.get('worker_id', '?')}, "
+                    f"token_count={event.effective_token_count}, "
                     f"handlers={success_count}/{len(self.event_handlers[event.event_type])}"
                 )
                 return success_count > 0
@@ -86,7 +87,7 @@ class KVEventManager:
                 logger.warning(f"No handler for event type: {event.event_type}")
                 return False
 
-        except Exception as e:
+        except (KeyError, ValueError) as e:
             logger.error(f"Error processing event: {e}")
             return False
 

@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
-from fastapi.testclient import TestClient
+from starlette.testclient import TestClient
 
 from openjiuwentools.infer_router.api.server import get_app
 from openjiuwentools.infer_router.schemas.agent_hints import WorkerInfo

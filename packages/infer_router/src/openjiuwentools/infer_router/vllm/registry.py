@@ -90,7 +90,11 @@ class EtcdRegistry:
         self._keepalive_task = asyncio.create_task(self._keepalive())
         logger.info(
             "Service registered: name=%s key=%s addr=%s:%d ttl=%ds",
-            self.service_name, self.key, self.host, self.port, self.ttl,
+            self.service_name,
+            self.key,
+            self.host,
+            self.port,
+            self.ttl,
         )
 
     async def deregister(self) -> None:
@@ -116,7 +120,9 @@ class EtcdRegistry:
             except Exception:
                 logger.debug("Failed to close etcd client", exc_info=True)
 
-        logger.info("Service deregistered: name=%s instance=%s", self.service_name, self.instance_id)
+        logger.info(
+            "Service deregistered: name=%s instance=%s", self.service_name, self.instance_id
+        )
 
     async def _keepalive(self) -> None:
         interval = max(self.ttl // 3, 1)

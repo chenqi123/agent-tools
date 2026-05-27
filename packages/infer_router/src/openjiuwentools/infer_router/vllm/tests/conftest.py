@@ -11,10 +11,17 @@ if _VLLM_DIR not in sys.path:
 
 _mock_vllm_sub = MagicMock()
 for mod_name in [
-    "vllm.config", "vllm.v1", "vllm.v1.metrics",
-    "vllm.v1.metrics.loggers", "vllm.v1.metrics.stats",
-    "vllm.sampling_params", "vllm.distributed", "vllm.distributed.kv_events",
-    "vllm.engine", "vllm.engine.arg_utils", "vllm.v1.engine",
+    "vllm.config",
+    "vllm.v1",
+    "vllm.v1.metrics",
+    "vllm.v1.metrics.loggers",
+    "vllm.v1.metrics.stats",
+    "vllm.sampling_params",
+    "vllm.distributed",
+    "vllm.distributed.kv_events",
+    "vllm.engine",
+    "vllm.engine.arg_utils",
+    "vllm.v1.engine",
     "vllm.v1.engine.async_llm",
 ]:
     sys.modules[mod_name] = _mock_vllm_sub
@@ -25,11 +32,13 @@ MOCK_RESPONSE = {
     "id": "chatcmpl-test",
     "object": "chat.completion",
     "model": "test-model",
-    "choices": [{
-        "index": 0,
-        "message": {"role": "assistant", "content": "mock reply"},
-        "finish_reason": "stop",
-    }],
+    "choices": [
+        {
+            "index": 0,
+            "message": {"role": "assistant", "content": "mock reply"},
+            "finish_reason": "stop",
+        }
+    ],
     "usage": {"prompt_tokens": 4, "completion_tokens": 3, "total_tokens": 7},
 }
 

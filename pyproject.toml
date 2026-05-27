@@ -54,7 +54,7 @@ fallback_version = "0.0.1"
 
 # 声明工作区成员
 [tool.uv.workspace]
-members = ["packages/*"]
+members = ["packages/infer_router"]
 
 # 声明依赖来源为工作区
 [tool.uv.sources]
@@ -80,7 +80,7 @@ quote-style = "double"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "A", "B", "C", "D", "N", "Q", "S"]
-ignore = ["E501", "D100", "D101", "D102", "D103", "D104", "D106", "D107", "D400", "D415", "S104", "S324"]
+ignore = ["E501", "D100", "D101", "D102", "D103", "D104", "D106", "D107", "D400", "D415", "S104", "S324", "F403", "F405"]
 fixable = ["A", "B", "C", "D", "E", "F", "I", "N", "Q", "S", "W"]
 
 [tool.ruff.lint.isort]
@@ -89,3 +89,15 @@ known-first-party = ["openjiuwentools", "jiuwen_vllm_affinity"]
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**/*.py" = ["S101"]
 "**/test_*.py" = ["S101"]
+
+[tool.black]
+line-length = 120
+target-version = ["py310", "py311", "py312"]
+
+[tool.isort]
+profile = "black"
+line_length = 120
+known_first_party = ["openjiuwentools", "jiuwen_vllm_affinity"]
+
+[tool.codespell]
+skip = "packages/infer_router/go/*/go.sum,*.sum"

@@ -54,9 +54,7 @@ class KVEventHandler:
                 )
 
     @staticmethod
-    def _convert(
-        worker_id: str, event_type_name: str, data: dict
-    ) -> CacheEvent | None:
+    def _convert(worker_id: str, event_type_name: str, data: dict) -> CacheEvent | None:
         event_type = _TYPE_MAPPING.get(event_type_name)
         if not event_type:
             logger.debug(f"Ignoring unknown KV event type: {event_type_name}")
@@ -74,7 +72,9 @@ class KVEventHandler:
             token_count=len(token_ids) if token_ids else block_size,
             engine_specific={
                 "worker_id": worker_id,
-                "parent_block_hash": str(data.get("parent_block_hash", "")) if data.get("parent_block_hash") else None,
+                "parent_block_hash": str(data.get("parent_block_hash", ""))
+                if data.get("parent_block_hash")
+                else None,
                 "block_size": block_size,
                 "medium": data.get("medium", "GPU"),
             },

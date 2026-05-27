@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 
 logger = logging.getLogger("jiuwen.worker")
 
@@ -18,7 +17,9 @@ logger = logging.getLogger("jiuwen.worker")
 def _build_parser(*, model_required: bool = True) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Jiuwen vLLM Worker")
     parser.add_argument(
-        "--config", type=str, default=None,
+        "--config",
+        type=str,
+        default=None,
         help="Path to YAML configuration file",
     )
 
@@ -59,8 +60,12 @@ def main() -> None:
 
     args = _merge_config_and_cli()
 
-    logger.info("Starting Jiuwen vLLM Worker (model=%s, port=%d, mode=%s)",
-                args.model, args.port, args.worker_mode)
+    logger.info(
+        "Starting Jiuwen vLLM Worker (model=%s, port=%d, mode=%s)",
+        args.model,
+        args.port,
+        args.worker_mode,
+    )
 
     import uvloop
 

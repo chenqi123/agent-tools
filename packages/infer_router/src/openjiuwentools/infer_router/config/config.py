@@ -43,7 +43,10 @@ def flatten_config(config: dict[str, Any], parent_key: str = "") -> dict[str, An
     items: list[tuple[str, Any]] = []
     for key, value in config.items():
         new_key = f"{parent_key}_{key}" if parent_key else key
-        if isinstance(value, dict):
+        # 对于 latency_config，保持其嵌套结构不扁平化
+        if key in ("latency_config", "scorer_config") and isinstance(value, dict):
+            items.append((new_key, value))
+        elif isinstance(value, dict):
             items.extend(flatten_config(value, new_key).items())
         else:
             items.append((new_key, value))
@@ -104,6 +107,7 @@ class Settings(BaseSettings):
 
     # 负载均衡配置
     load_balancing_algorithm: str = "weighted"
+    scorer_config: dict[str, Any] | None = None  # 评分器配置（用于 weighted_plugin 算法）
 
     # 容错配置
     retry_attempts: int = 3
@@ -123,6 +127,13 @@ class Settings(BaseSettings):
     # Tokenizer配置
     tokenizer_load_from_file: bool = False
     tokenizer_local_dir: str | None = None  # 本地tokenizer目录
+
+    # 插件配置
+    enable_plugin_router: bool = False  # 是否启用插件化路由
+    plugin_config_path: str | None = None  # 插件配置文件路径
+
+    # 延迟预测配置
+    latency_config: dict[str, Any] | None = None  # 延迟预测器配置
 
     class Config:
         env_file = ".env"

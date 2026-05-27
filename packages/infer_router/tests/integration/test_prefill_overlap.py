@@ -34,7 +34,6 @@ def test_prefill_overlap():
         kvcache_manager.register_worker(worker_id, "vllm", "Qwen3-8B")
         logging.info(f"注册工作器: {worker_id} ({worker_type})")
 
-
     # 创建测试请求
     chat_request = ChatCompletionRequest(
         model="Qwen3-8B",

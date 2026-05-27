@@ -8,7 +8,6 @@ from pathlib import Path
 
 import yaml
 
-
 _DEFAULTS = {
     "model": None,
     "tensor_parallel_size": 1,

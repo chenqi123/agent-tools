@@ -1,0 +1,845 @@
+"""Workload Weighted Algorithm - Contextual Thompson Sampling 路由算法
+
+基于 router_algor.md 文档实现的智能路由算法，包含：
+- KV 缓存感知
+- 上下文汤普森采样（LinTS）
+- 工作负载平衡
+- 亲和性和粘性
+- 自适应探索/利用平衡
+"""
+
+import math
+import random
+import threading
+import time
+
+from loguru import logger
+
+from openjiuwentools.infer_router.kv_cache.kv_cache import KVCacheManager
+from openjiuwentools.infer_router.routing.algorithms.base import LoadBalancingAlgorithm
+from openjiuwentools.infer_router.schemas.agent_hints import RouteHint, WorkerInfo
+
+
+class WorkloadWeightedAlgorithm(LoadBalancingAlgorithm):
+    """Contextual Thompson Sampling 路由算法"""
+
+    # 算法参数配置（来自 router_algor.md）
+    AFFINITY_BASE = 0.30
+    AFFINITY_REUSE_WEIGHT = 0.15
+    AFFINITY_IAT_WEIGHT = 0.20
+    BASE_TS_WEIGHT = 0.10
+    STICKY_LOAD_FLOOR = 0.70
+
+    TEMP_BASE = 1.0
+    TEMP_MIN = 0.15
+    TEMP_MAX = 2.0
+
+    SWITCH_COST_BASE = 0.20
+    SWITCH_COST_REUSE = 0.08
+    SWITCH_COST_IAT = 0.05
+
+    QUEUE_PENALTY_WEIGHT = 0.50
+    NPU_PENALTY_WEIGHT = 1.00
+    OUTSTANDING_WORK_WEIGHT = 0.45
+    JOB_NPU_COUPLING_WEIGHT = 0.40
+    JOB_QUEUE_COUPLING_WEIGHT = 0.20
+
+    PREFILL_TOKEN_SCALE = 1024.0
+    PREFILL_WEIGHT = 1.0
+
+    def __init__(self, kv_cache_manager: KVCacheManager, worker_manager=None):
+        self.kv_cache_manager = kv_cache_manager
+        self.worker_manager = worker_manager
+
+        # 轮询选择索引，用于 overlap 差别不大时的负载均衡
+        self._round_robin_index = 0
+        self._round_robin_lock = threading.Lock()
+
+        # 温度参数（用于控制探索/利用平衡）
+        self.temp_base = self.TEMP_BASE
+
+        self.lints_lambda = 1.0
+        self.lints_v = 0.25
+        self.lints_forget = 0.995
+
+        # LinTS 模型参数（每个工作器一个）
+        self.lints_models: dict[str, tuple[list[list[float]], list[float]]] = {}
+
+        # Beta bandit 参数（用于探索）
+        self.beta_params: dict[str, tuple[float, float]] = {}
+
+        # 前缀跟踪
+        self.prefix_tracking: dict[str, tuple[str | None, str | None, int]] = {}
+        self.prefix_meta: dict[str, dict[str, float]] = {}
+
+    def _get_worker_workload(self, worker_id: str):
+        """获取 worker 的工作负载信息"""
+        if (
+            self.worker_manager
+            and hasattr(self.worker_manager, "workload_manager")
+            and self.worker_manager.workload_manager
+        ):
+            return self.worker_manager.workload_manager.get_workload(worker_id)
+        return None
+
+    def _prepare_shared_context(
+        self, route_hint: RouteHint
+    ) -> tuple[dict, str, str, str | None, str | None, int, float, float, float]:
+        """计算所有 worker 共享的上下文参数
+
+        Returns:
+            (overlap_scores, osl, iat, last_w, last_group, reuse_after, decode_cost, iat_factor, temp)
+        """
+        # 步骤1：提取请求参数（所有 worker 共享）
+        prefix_id = route_hint.prefix_id
+        token_ids = route_hint.token_ids or []
+
+        estimated_osl = self._estimate_osl(route_hint.estimated_output_tokens)
+        estimated_iat = self._estimate_iat(route_hint.iat)
+
+        osl = self._norm_level(estimated_osl, "MEDIUM")
+        iat = self._norm_level(estimated_iat, "MEDIUM")
+
+        last_w, last_group, reuse_budget = self._get_prefix(prefix_id)
+        reuse_after = max(int(reuse_budget), 0)
+        decode_cost = self._decode_cost(osl)
+        iat_factor = self._iat_factor(iat)
+
+        # 计算温度（用于参考，但不直接影响分数）
+        temp = self.TEMP_BASE / (1.0 + float(reuse_after) * iat_factor)
+        temp = min(max(temp, self.TEMP_MIN), self.TEMP_MAX)
+
+        # 计算 KV 缓存重叠（所有 worker 共享，一次性计算）
+        overlap_scores = self.kv_cache_manager.find_matches(
+            token_ids=token_ids,
+            model=route_hint.model,
+        )
+        logger.info(
+            f"overlap_scores: {overlap_scores}, tokens={len(token_ids)}, osl={osl}, iat={iat}, "
+            f"last_w={last_w}, last_group={last_group}, reuse_after={reuse_after}, "
+            f"decode_cost={decode_cost:.2f}, iat_factor={iat_factor:.2f}, temp={temp:.2f}"
+        )
+
+        return (
+            overlap_scores,
+            osl,
+            iat,
+            last_w,
+            last_group,
+            reuse_after,
+            decode_cost,
+            iat_factor,
+            temp,
+        )
+
+    def select_worker_pair(
+        self,
+        workers: dict[str, WorkerInfo],
+        groups: dict[str, list[str]],
+        route_hint: RouteHint,
+        latency_predictions: dict[str, dict[str, float]] | None = None,
+    ) -> tuple[WorkerInfo, WorkerInfo]:
+        from openjiuwentools.infer_router.schemas.agent_hints import WorkerType
+
+        logger.info(
+            f"[ALGO: CTS] Starting worker pair selection for {len(groups)} groups, "
+            f"prefix_id={route_hint.prefix_id}"
+        )
+
+        if not groups:
+            raise ValueError("No groups available")
+
+        # 阶段1：预计算共享上下文（find_matches + 参数计算）
+        t0 = time.perf_counter()
+        (
+            overlap_scores,
+            osl,
+            _,
+            last_w,
+            last_group,
+            reuse_after,
+            decode_cost,
+            iat_factor,
+            _,
+        ) = self._prepare_shared_context(route_hint)
+        t_context = time.perf_counter()
+
+        # 阶段2：per-group 打分
+        best_pair = None
+        best_score = float("-inf")
+
+        for group_name, worker_ids in groups.items():
+            workers_in_group = [workers[wid] for wid in worker_ids if wid in workers]
+
+            prefill_workers = [
+                w
+                for w in workers_in_group
+                if w.worker_type in (WorkerType.PREFILL, WorkerType.COMBINED)
+            ]
+            decode_workers = [
+                w
+                for w in workers_in_group
+                if w.worker_type in (WorkerType.DECODE, WorkerType.COMBINED)
+            ]
+
+            if not prefill_workers or not decode_workers:
+                continue
+
+            prefill_scores = {
+                w.worker_id: self.calculate_score(
+                    w,
+                    prefill_workers,
+                    route_hint,
+                    overlap_scores,
+                    last_w,
+                    reuse_after,
+                    decode_cost,
+                    iat_factor,
+                    last_group=last_group,
+                )
+                for w in prefill_workers
+            }
+            decode_scores = {
+                w.worker_id: self.calculate_score(
+                    w,
+                    decode_workers,
+                    route_hint,
+                    overlap_scores,
+                    last_w,
+                    reuse_after,
+                    decode_cost,
+                    iat_factor,
+                    last_group=last_group,
+                )
+                for w in decode_workers
+            }
+
+            prefill_best_id = max(prefill_scores, key=prefill_scores.get)
+            decode_best_id = max(decode_scores, key=decode_scores.get)
+
+            prefill_best_score = prefill_scores[prefill_best_id]
+            decode_best_score = decode_scores[decode_best_id]
+
+            average_score = (2 * prefill_best_score * decode_best_score) / (
+                prefill_best_score + decode_best_score
+            )
+
+            logger.info(
+                f"[ALGO: CTS] Group {group_name}: prefill={prefill_best_id}({prefill_best_score:.3f}), "
+                f"decode={decode_best_id}({decode_best_score:.3f}), avg_score={average_score:.3f}"
+            )
+
+            if average_score > best_score:
+                best_score = average_score
+                best_pair = (workers[prefill_best_id], workers[decode_best_id])
+
+        t_scoring = time.perf_counter()
+
+        if not best_pair:
+            raise ValueError("No valid worker pair found")
+
+        # 阶段3：前缀跟踪更新
+        prefix_id = route_hint.prefix_id
+        if prefix_id:
+            token_ids = route_hint.token_ids or []
+            prefill_overlap = (
+                float(overlap_scores.get(best_pair[0].worker_id, 0.0)) / len(token_ids)
+                if token_ids
+                else 0.0
+            )
+            chosen_prefill_cost = self._prefill_cost_for_worker(token_ids, prefill_overlap)
+            chosen_decode_cost = self._decode_cost(osl)
+
+            chosen_group = best_pair[0].group
+            self._update_prefix(
+                prefix_id,
+                best_pair[0].worker_id,
+                route_hint.total_requests,
+                chosen_decode_cost,
+                chosen_prefill_cost,
+                iat_factor,
+                group_id=chosen_group,
+            )
+
+        t_end = time.perf_counter()
+
+        context_ms = (t_context - t0) * 1000
+        scoring_ms = (t_scoring - t_context) * 1000
+        prefix_ms = (t_end - t_scoring) * 1000
+        total_ms = (t_end - t0) * 1000
+
+        logger.info(
+            f"[ALGO: CTS] Selected {best_pair[0].worker_id} + {best_pair[1].worker_id}, "
+            f"score={best_score:.3f} | "
+            f"context(find_matches)={context_ms:.2f}ms, scoring={scoring_ms:.2f}ms, "
+            f"prefix_update={prefix_ms:.2f}ms, total={total_ms:.2f}ms"
+        )
+
+        return best_pair
+
+    def _norm_level(self, level: str, default: str = "MEDIUM") -> str:
+        """规范化级别参数"""
+        if not level:
+            return default
+        level = level.upper()
+        if level in ["LOW", "MEDIUM", "HIGH"]:
+            return level
+        return default
+
+    def _decode_cost(self, osl: str) -> float:
+        """计算解码成本"""
+        osl = self._norm_level(osl, "MEDIUM")
+        cost_map = {"LOW": 1.0, "MEDIUM": 2.0, "HIGH": 3.0}
+        return cost_map.get(osl, 2.0)
+
+    def _iat_factor(self, iat: str) -> float:
+        """计算 IAT 因子"""
+        iat = self._norm_level(iat, "MEDIUM")
+        factor_map = {"LOW": 1.5, "MEDIUM": 1.0, "HIGH": 0.6}
+        return factor_map.get(iat, 1.0)
+
+    def _get_prefix(self, prefix_id: str | None) -> tuple[str | None, str | None, int]:
+        """获取前缀跟踪信息"""
+        if not prefix_id or prefix_id not in self.prefix_tracking:
+            return None, None, 0
+
+        entry = self.prefix_tracking[prefix_id]
+        if len(entry) == 3:
+            last_worker, last_group, reuse_budget = entry
+        else:
+            last_worker, reuse_budget = entry
+            last_group = None
+        return last_worker, last_group, reuse_budget
+
+    def _update_prefix(
+        self,
+        prefix_id: str,
+        worker_id: str,
+        initial_reuse_budget: int | None = None,
+        decode_cost: float = 2.0,
+        prefill_cost: float = 0.0,
+        iat_factor: float = 1.0,
+        group_id: str | None = None,
+    ):
+        """更新前缀跟踪信息"""
+        if not prefix_id:
+            return
+
+        if initial_reuse_budget is not None and prefix_id not in self.prefix_tracking:
+            reuse_budget = initial_reuse_budget
+        else:
+            _, _, reuse_budget = self._get_prefix(prefix_id)
+        self.prefix_tracking[prefix_id] = (worker_id, group_id, max(0, reuse_budget - 1))
+        self.prefix_meta[prefix_id] = {
+            "decode_cost": float(decode_cost),
+            "prefill_cost": float(prefill_cost),
+            "iat_factor": float(iat_factor),
+        }
+
+    def _prefill_cost_for_worker(self, token_ids: list[int] | None, overlap: float) -> float:
+        """计算预填充成本"""
+        if not token_ids:
+            return 0.0
+
+        input_len = len(token_ids)
+        uncached_tokens = max(0, input_len * (1.0 - overlap))
+        return (uncached_tokens / self.PREFILL_TOKEN_SCALE) * self.PREFILL_WEIGHT
+
+    def _worker_outstanding(self, worker_id: str) -> tuple[int, float]:
+        """计算 worker 的待处理工作量"""
+
+        reuse_total = 0
+        work_total = 0.0
+        for pid, info in self.prefix_tracking.items():
+            if not isinstance(info, tuple) or len(info) < 2:
+                continue
+            if len(info) == 3:
+                last_worker, _, reuse_budget = info
+            else:
+                last_worker, reuse_budget = info
+            if last_worker != worker_id:
+                continue
+            r = int(reuse_budget) if reuse_budget else 0
+            reuse_total += r
+            meta = self.prefix_meta.get(pid)
+            if meta:
+                work_total += (
+                    float(r)
+                    * (float(meta.get("decode_cost", 2.0)) + float(meta.get("prefill_cost", 0.0)))
+                    * float(meta.get("iat_factor", 1.0))
+                )
+        return reuse_total, work_total
+
+    def _feature_vector(
+        self,
+        worker: WorkerInfo,
+        overlap: float,
+        last_w: str | None,
+        reuse_after: int,
+        decode_cost: float,
+        prefill_cost: float,
+        iat_factor: float,
+        last_group: str | None = None,
+    ) -> list[float]:
+        """构建特征向量（11维）"""
+        npu_usage = worker.current_load / 100.0
+        queue_depth = float(worker.queue_depth)
+        running_requests = float(worker.running_requests)
+        _, work_out = self._worker_outstanding(worker.worker_id)
+
+        penalties = self._calculate_penalty(
+            npu_usage=npu_usage,
+            queue_depth=queue_depth,
+            outstanding_work=max(0.0, work_out),
+        )
+
+        inverse_load = 1.0 / (1.0 + penalties)
+        affinity = 1.0 if (last_group and last_group == worker.group) else 0.0
+
+        normalized_decode_cost = min(decode_cost / 3.0, 1.0)
+        normalized_prefill_cost = math.tanh(prefill_cost)
+        outstanding_norm = math.tanh(0.1 * work_out)
+        reuse_norm = math.tanh(0.25 * float(max(reuse_after, 0)))
+        queue_norm = math.tanh(0.1 * queue_depth)
+        running_norm = math.tanh(0.05 * running_requests)
+
+        return [
+            1.0,
+            inverse_load,
+            overlap,
+            affinity,
+            outstanding_norm,
+            normalized_decode_cost,
+            normalized_prefill_cost,
+            min(iat_factor / 1.5, 1.0),
+            reuse_norm,
+            queue_norm,
+            running_norm,
+        ]
+
+    def _lints_sample(self, worker_id: str, x: list[float]) -> float:
+        """Linear Thompson Sampling 采样"""
+        if worker_id not in self.lints_models:
+            d = len(x)
+            # 初始化 b_vec 为正值，确保基础分数为正
+            b_vec = [0.5 if i == 0 else 0.0 for i in range(d)]
+            self.lints_models[worker_id] = (
+                [[self.lints_lambda if i == j else 0.0 for j in range(d)] for i in range(d)],
+                b_vec,
+            )
+
+        a, b_vec = self.lints_models[worker_id]
+
+        # 计算后验分布参数
+        try:
+            # 简化的 Thompson Sampling：使用线性模型
+            # score = x^T * w，其中 w ~ N(mean, cov)
+            # 简化计算，直接使用b作为均值
+            mean = b_vec
+
+            # 添加高斯噪声进行探索
+            score = 0.0
+            for i, xi in enumerate(x):
+                noise = random.gauss(0, self.lints_v * 0.5)
+                score += xi * (mean[i] + noise)
+
+            # 确保分数非负
+            return max(0.0, score)
+
+        except (ValueError, RuntimeError) as e:
+            logger.warning(f"[ALGO: CTS] LinTS sampling failed for {worker_id}: {e}")
+            return random.uniform(0, 1)
+
+    def _ts_sample(self, worker_id: str) -> float:
+        """Beta bandit 采样（探索奖励）"""
+        if worker_id not in self.beta_params:
+            self.beta_params[worker_id] = (1.0, 1.0)  # 均匀先验
+
+        alpha, beta = self.beta_params[worker_id]
+        return random.betavariate(alpha, beta)
+
+    def _load_score(self, worker: WorkerInfo, job_cost_total: float) -> float:
+        """计算负载得分"""
+        npu_usage = worker.current_load / 100.0
+        queue_depth = float(worker.queue_depth)
+        outstanding_work = worker.current_load / 100.0
+
+        penalty = self._calculate_penalty(
+            npu_usage=npu_usage,
+            queue_depth=queue_depth,
+            outstanding_work=outstanding_work,
+            job_cost_total=job_cost_total,
+        )
+
+        return 1.0 / (1.0 + max(0.0, penalty))
+
+    def _calculate_penalty(
+        self,
+        npu_usage: float,
+        queue_depth: float,
+        outstanding_work: float,
+        job_cost_total: float = 0.0,
+    ) -> float:
+        """计算工作器的惩罚分数
+
+        Args:
+            npu_usage: NPU 使用率 (0.0-1.0)
+            queue_depth: 队列深度
+            outstanding_work: 待处理工作量
+            job_cost_total: 作业成本总计（可选）
+
+        Returns:
+            惩罚分数
+        """
+        penalty = (
+            self.NPU_PENALTY_WEIGHT * npu_usage
+            + self.QUEUE_PENALTY_WEIGHT * queue_depth
+            + self.OUTSTANDING_WORK_WEIGHT * outstanding_work
+        )
+
+        if job_cost_total > 0:
+            penalty += (
+                self.JOB_NPU_COUPLING_WEIGHT * job_cost_total * npu_usage
+                + self.JOB_QUEUE_COUPLING_WEIGHT * job_cost_total * queue_depth
+            )
+
+        return penalty
+
+    def calculate_score(
+        self,
+        worker: WorkerInfo,
+        workers: list[WorkerInfo],
+        route_hint: RouteHint,
+        overlap_scores: dict | None = None,
+        last_w: str | None = None,
+        reuse_after: int | None = None,
+        decode_cost: float | None = None,
+        iat_factor: float | None = None,
+        last_group: str | None = None,
+    ) -> float:
+        """计算单个工作器的分数
+
+        Args:
+            worker: 要计算分数的工作器
+            workers: 所有可用工作器列表
+            route_hint: 路由提示信息
+            overlap_scores: 预计算的 KV 缓存匹配结果（可选）
+            last_w: 预计算的上一个 worker（可选）
+            reuse_after: 预计算的重用预算（可选）
+            decode_cost: 预计算的解码成本（可选）
+            iat_factor: 预计算的 IAT 因子（可选）
+            last_group: 预计算的上一个 group（可选）
+
+        Returns:
+            工作器的分数（越高越好）
+        """
+        logger.debug(f"[ALGO: CTS] Calculating score for worker {worker.worker_id}")
+
+        token_ids = route_hint.token_ids or []
+
+        # 如果没有预计算的共享参数，则自己计算
+        shared_params = [overlap_scores, last_w, reuse_after, decode_cost, iat_factor]
+        if any(param is None for param in shared_params):
+            (
+                overlap_scores,
+                _,
+                _,
+                last_w,
+                last_group,
+                reuse_after,
+                decode_cost,
+                iat_factor,
+                _,
+            ) = self._prepare_shared_context(route_hint)
+
+        # 步骤3：计算各项分数组成（worker 特有）
+        # 3.1 KV缓存重叠
+        overlap = (
+            float(overlap_scores.get(worker.worker_id, 0.0)) / len(token_ids) if token_ids else 0.0
+        )
+        logger.debug(f"[ALGO: CTS] {worker.worker_id}: overlap={overlap:.3f}")
+
+        # 3.2 预填充成本
+        prefill_cost = self._prefill_cost_for_worker(token_ids, overlap)
+        logger.debug(f"[ALGO: CTS] {worker.worker_id}: prefill_cost={prefill_cost:.3f}")
+
+        # 3.3 总作业成本
+        job_cost_total = decode_cost + prefill_cost
+        logger.debug(f"[ALGO: CTS] {worker.worker_id}: job_cost_total={job_cost_total:.3f}")
+
+        # 3.4 特征向量
+        x = self._feature_vector(
+            worker,
+            overlap,
+            last_w,
+            reuse_after,
+            decode_cost,
+            prefill_cost,
+            iat_factor,
+            last_group=last_group,
+        )
+        logger.debug(f"[ALGO: CTS] {worker.worker_id}: features={[f'{v:.3f}' for v in x]}")
+
+        # 3.5 LinTS 评分
+        lints_score = self._lints_sample(worker.worker_id, x)
+        logger.debug(f"[ALGO: CTS] {worker.worker_id}: lints_score={lints_score:.3f}")
+
+        # 3.6 探索奖励
+        explore_w = self.BASE_TS_WEIGHT / (1.0 + float(reuse_after) * iat_factor)
+        explore_bonus = explore_w * self._ts_sample(worker.worker_id)
+        logger.debug(f"[ALGO: CTS] {worker.worker_id}: explore_bonus={explore_bonus:.3f}")
+
+        val = lints_score + explore_bonus
+        logger.debug(
+            f"[ALGO: CTS] {worker.worker_id}: val_before_modifiers={val:.3f}, "
+            f"last_group={last_group}, reuse_after={reuse_after}"
+        )
+
+        is_same_group = last_group is not None and worker.group == last_group
+
+        # 3.7 亲和性奖励（group 级别）
+        if is_same_group and reuse_after > 0:
+            affinity_bonus = (
+                self.AFFINITY_BASE
+                + self.AFFINITY_REUSE_WEIGHT * float(reuse_after)
+                + self.AFFINITY_IAT_WEIGHT * iat_factor
+            ) * (0.5 + 0.5 * overlap)
+            val += affinity_bonus
+            logger.debug(
+                f"[ALGO: CTS] {worker.worker_id}: affinity_bonus={affinity_bonus:.3f} (group={worker.group})"
+            )
+
+        # 3.8 切换惩罚（group 级别）
+        if last_group is not None and not is_same_group and reuse_after > 0:
+            raw_switch_penalty = (
+                self.SWITCH_COST_BASE
+                + self.SWITCH_COST_REUSE * float(reuse_after)
+                + self.SWITCH_COST_IAT * iat_factor
+            )
+
+            val -= raw_switch_penalty
+            logger.debug(
+                f"[ALGO: CTS] {worker.worker_id}: switch_penalty={raw_switch_penalty:.3f}, "
+                f"worker_group={worker.group}, last_group={last_group}, "
+                f"val_after_penalty={val:.3f}"
+            )
+
+        # 3.9 负载平衡
+        load_mod = self._load_score(worker, job_cost_total)
+        if is_same_group and reuse_after > 0:
+            load_mod = max(load_mod, self.STICKY_LOAD_FLOOR)
+        val *= load_mod
+        logger.debug(
+            f"[ALGO: CTS] {worker.worker_id}: load_mod={load_mod:.3f}, final_score={val:.3f}"
+        )
+
+        # 3.10 合理性检查
+        if val != val or val == float("inf") or val == float("-inf"):
+            val = -1e9
+            logger.warning(f"[ALGO: CTS] {worker.worker_id}: Invalid score, set to -1e9")
+
+        logger.debug(f"[ALGO: CTS] Worker {worker.worker_id} score: {val:.3f}")
+
+        return float(val)
+
+    def select_worker(
+        self,
+        workers: list[WorkerInfo],
+        route_hint: RouteHint,
+        latency_predictions: dict[str, dict[str, float]] | None = None,
+    ) -> WorkerInfo:
+        """Combined 模式路由：优先 overlap+affinity，overlap 差别 <10% 时回退到负载选择"""
+        logger.info(f"[ALGO: CTS] Starting combined-mode selection for {len(workers)} workers")
+
+        if not workers:
+            raise ValueError("No workers available")
+
+        t0 = time.perf_counter()
+
+        (
+            overlap_scores,
+            osl,
+            _,
+            last_w,
+            last_group,
+            reuse_after,
+            decode_cost,
+            iat_factor,
+            temp,
+        ) = self._prepare_shared_context(route_hint)
+        t_context = time.perf_counter()
+
+        token_ids = route_hint.token_ids or []
+        token_len = len(token_ids) if token_ids else 1
+
+        worker_scores = {}
+        for w in workers:
+            score = self.calculate_score(
+                w,
+                workers,
+                route_hint,
+                overlap_scores=overlap_scores,
+                last_w=last_w,
+                reuse_after=reuse_after,
+                decode_cost=decode_cost,
+                iat_factor=iat_factor,
+                last_group=last_group,
+            )
+            raw_overlap = float(overlap_scores.get(w.worker_id, 0.0))
+            overlap_ratio = raw_overlap / token_len
+            worker_scores[w.worker_id] = {
+                "score": score,
+                "overlap": raw_overlap,
+                "overlap_ratio": overlap_ratio,
+            }
+
+        max_overlap = max(s["overlap"] for s in worker_scores.values())
+
+        # 找到 overlap 最大的 worker
+        top_overlap_worker = max(workers, key=lambda w: worker_scores[w.worker_id]["overlap"])
+
+        # 找到 overlap 第二大的 worker
+        workers_sorted_by_overlap = sorted(
+            workers, key=lambda w: worker_scores[w.worker_id]["overlap"], reverse=True
+        )
+        second_overlap_worker = (
+            workers_sorted_by_overlap[1] if len(workers_sorted_by_overlap) > 1 else None
+        )
+
+        def get_worker_load(w):
+            """获取 worker 的负载值，使用 WorkerInfo.current_load"""
+            return w.current_load
+
+        if second_overlap_worker:
+            top_overlap = worker_scores[top_overlap_worker.worker_id]["overlap"]
+            second_overlap = worker_scores[second_overlap_worker.worker_id]["overlap"]
+            top_load = get_worker_load(top_overlap_worker)
+            second_load = get_worker_load(second_overlap_worker)
+
+            # 检查两个 worker 的 load 相差是否在 20% 以内
+            max_load = max(top_load, second_load)
+            load_diff_ratio = abs(top_load - second_load) / max(max_load, 1)
+            if load_diff_ratio <= 0.2:
+                # load 差别不超过 20%
+                if top_overlap == second_overlap:
+                    # overlap 相同，采用轮询方式选择
+                    with self._round_robin_lock:
+                        if self._round_robin_index % 2 == 0:
+                            chosen_worker = top_overlap_worker
+                        else:
+                            chosen_worker = second_overlap_worker
+                        self._round_robin_index += 1
+                    selection_reason = "load_tie_overlap_round_robin"
+                else:
+                    # overlap 不同，选择 overlap 较高的
+                    chosen_worker = top_overlap_worker
+                    selection_reason = "load_tie_overlap"
+            else:
+                # load 差别超过 20%，选择 load 较低的
+                if top_load <= second_load:
+                    chosen_worker = top_overlap_worker
+                else:
+                    chosen_worker = second_overlap_worker
+                selection_reason = "load_balance"
+
+            logger.info(
+                f"[ALGO: CTS] Selected worker: {chosen_worker.worker_id} (reason: {selection_reason}), "
+                f"top={top_overlap_worker.worker_id} (overlap={top_overlap:.0f}, load={top_load:.2f}), "
+                f"second={second_overlap_worker.worker_id} (overlap={second_overlap:.0f}, load={second_load:.2f}), "
+                f"load_diff_ratio={load_diff_ratio:.2%}"
+            )
+        else:
+            chosen_worker = top_overlap_worker
+            selection_reason = "overlap_affinity"
+
+        t_scoring = time.perf_counter()
+
+        chosen_worker_id = chosen_worker.worker_id
+        chosen_info = worker_scores[chosen_worker_id]
+
+        logger.debug("[ALGO: CTS] Worker scores (combined mode):")
+        for w in workers:
+            s = worker_scores[w.worker_id]
+            logger.debug(
+                f"[ALGO: CTS]   {w.worker_id}: score={s['score']:.3f}, "
+                f"overlap={s['overlap']:.0f}/{token_len} ({s['overlap_ratio']:.2%})"
+                f"{' <- SELECTED' if w.worker_id == chosen_worker_id else ''}"
+            )
+        logger.debug(
+            f"[ALGO: CTS] Selection reason: {selection_reason}, max_overlap={max_overlap:.0f}"
+        )
+
+        overlap_ratio = chosen_info["overlap_ratio"]
+        chosen_prefill_cost = self._prefill_cost_for_worker(token_ids, overlap_ratio)
+        chosen_decode_cost = self._decode_cost(osl)
+
+        prefix_id = route_hint.prefix_id
+        if prefix_id:
+            self._update_prefix(
+                prefix_id,
+                chosen_worker_id,
+                route_hint.total_requests,
+                chosen_decode_cost,
+                chosen_prefill_cost,
+                iat_factor,
+                group_id=chosen_worker.group,
+            )
+
+        t_end = time.perf_counter()
+
+        context_ms = (t_context - t0) * 1000
+        scoring_ms = (t_scoring - t_context) * 1000
+        total_ms = (t_end - t0) * 1000
+
+        logger.info(
+            f"[ALGO: CTS] Selected {chosen_worker_id} ({selection_reason}) | "
+            f"score={chosen_info['score']:.3f}, overlap={chosen_info['overlap']:.0f}, "
+            f"context={context_ms:.2f}ms, scoring={scoring_ms:.2f}ms, total={total_ms:.2f}ms"
+        )
+        return chosen_worker
+
+    def _estimate_osl(self, estimated_output_tokens: int | None) -> str:
+        """估算输出序列长度级别"""
+        if not estimated_output_tokens:
+            return "MEDIUM"
+
+        if estimated_output_tokens <= 128:
+            return "LOW"
+        elif estimated_output_tokens <= 512:
+            return "MEDIUM"
+        else:
+            return "HIGH"
+
+    def _estimate_iat(self, iat: int | None) -> str:
+        """估算到达时间间隔级别"""
+        if not iat:
+            return "MEDIUM"
+
+        if iat <= 100:
+            return "LOW"
+        elif iat <= 1000:
+            return "MEDIUM"
+        else:
+            return "HIGH"
+
+    def update_feedback(self, worker_id: str, reward: float):
+        """更新反馈（用于强化学习）"""
+        # 更新 Beta bandit 参数
+        if worker_id not in self.beta_params:
+            self.beta_params[worker_id] = (1.0, 1.0)
+
+        alpha, beta = self.beta_params[worker_id]
+        if reward > 0:
+            self.beta_params[worker_id] = (alpha + 1, beta)
+        else:
+            self.beta_params[worker_id] = (alpha, beta + 1)
+
+        # 更新 LinTS 模型（简化版本）
+        if worker_id in self.lints_models:
+            a, b = self.lints_models[worker_id]
+            # 简化的在线更新
+            for i, val in enumerate(b):
+                b[i] = val * self.lints_forget + (reward if i == 0 else 0)
+            self.lints_models[worker_id] = (a, b)
+
+        logger.info(f"[ALGO: CTS] Updated feedback for {worker_id}: reward={reward:.3f}")

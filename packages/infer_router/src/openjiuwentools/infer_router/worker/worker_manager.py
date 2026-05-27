@@ -8,11 +8,7 @@ from fastapi import HTTPException, status
 from loguru import logger
 
 from openjiuwentools.infer_router.config.config import settings
-from openjiuwentools.infer_router.discovery import (
-    ConfigDiscovery,
-    EtcdDiscovery,
-    WorkerDiscovery,
-)
+from openjiuwentools.infer_router.discovery import ConfigDiscovery, EtcdDiscovery, WorkerDiscovery
 from openjiuwentools.infer_router.kv_cache.event import CacheEvent
 from openjiuwentools.infer_router.kv_cache.kv_cache import KVCacheManager
 from openjiuwentools.infer_router.schemas.agent_hints import WorkerInfo, WorkerType
@@ -155,14 +151,16 @@ class WorkerManager:
     def _is_prefill_capable(worker: WorkerInfo, model: str) -> bool:
         """判断工作器是否为指定模型的prefill节点（包括combined类型）"""
         return worker.model == model and worker.worker_type in (
-            WorkerType.PREFILL, WorkerType.COMBINED,
+            WorkerType.PREFILL,
+            WorkerType.COMBINED,
         )
 
     @staticmethod
     def _is_decode_capable(worker: WorkerInfo, model: str) -> bool:
         """判断工作器是否为指定模型的decode节点（包括combined类型）"""
         return worker.model == model and worker.worker_type in (
-            WorkerType.DECODE, WorkerType.COMBINED,
+            WorkerType.DECODE,
+            WorkerType.COMBINED,
         )
 
     def get_prefill_workers_in_group(self, group: str, model: str) -> list[WorkerInfo]:
@@ -247,7 +245,10 @@ class WorkerManager:
         if worker.model != group_model:
             logger.warning(
                 "Worker %s model %s does not match group %s model %s",
-                worker.worker_id, worker.model, worker.group, group_model,
+                worker.worker_id,
+                worker.model,
+                worker.group,
+                group_model,
             )
             return False
 
@@ -255,17 +256,18 @@ class WorkerManager:
 
         if has_combined and worker.worker_type != WorkerType.COMBINED:
             logger.warning(
-                "Worker %s type %s cannot join group %s"
-                " which contains combined workers",
-                worker.worker_id, worker.worker_type, worker.group,
+                "Worker %s type %s cannot join group %s which contains combined workers",
+                worker.worker_id,
+                worker.worker_type,
+                worker.group,
             )
             return False
 
         if not has_combined and worker.worker_type == WorkerType.COMBINED:
             logger.warning(
-                "Worker %s type COMBINED cannot join group %s"
-                " which contains non-combined workers",
-                worker.worker_id, worker.group,
+                "Worker %s type COMBINED cannot join group %s which contains non-combined workers",
+                worker.worker_id,
+                worker.group,
             )
             return False
 
@@ -368,7 +370,7 @@ class WorkerManager:
                     if self.kv_cache_manager:
                         self.kv_cache_manager.unregister_worker(worker_id)
 
-        except Exception as e:
+        except (httpx.RequestError, ValueError, TypeError) as e:
             logger.error(f"Error handling worker change event: {e}")
 
     async def start(self):
@@ -431,7 +433,7 @@ class WorkerManager:
         while True:
             try:
                 await self.discover_workers()
-            except Exception as e:
+            except (httpx.RequestError, ValueError) as e:
                 logger.error(f"Worker discovery failed: {e}")
 
             await asyncio.sleep(settings.worker_discovery_interval)
@@ -442,7 +444,7 @@ class WorkerManager:
             try:
                 await self.check_all_workers_health()
                 self._check_worker_timeouts()
-            except Exception as e:
+            except (httpx.RequestError, ValueError) as e:
                 logger.error(f"Worker health check failed: {e}")
 
             await asyncio.sleep(settings.worker_health_check_interval)
@@ -611,7 +613,7 @@ class WorkerManager:
                 consecutive_failures=new_consecutive_failures,
             )
 
-        except Exception as e:
+        except (httpx.RequestError, ValueError) as e:
             logger.error(f"Health check failed for worker {worker_id}: {e}")
 
             old_status = self.worker_statuses.get(worker_id)
@@ -681,7 +683,9 @@ class WorkerManager:
             工作器响应
 
         """
-        logger.debug(f"[WORKER: FORWARD] Forwarding request to worker {worker_id}, endpoint={endpoint}")
+        logger.debug(
+            f"[WORKER: FORWARD] Forwarding request to worker {worker_id}, endpoint={endpoint}"
+        )
 
         worker = self.workers.get(worker_id)
         if not worker:
@@ -719,7 +723,7 @@ class WorkerManager:
             error_detail = ""
             try:
                 error_detail = e.response.text
-            except Exception:
+            except (AttributeError, ValueError):
                 logger.debug("Failed to read error response body for worker %s", worker_id)
             logger.error(
                 f"Forward request failed for worker {worker_id}: HTTP {e.response.status_code}, "
@@ -752,7 +756,9 @@ class WorkerManager:
             流式响应生成器
 
         """
-        logger.debug(f"[WORKER: FORWARD_STREAM] Forwarding stream request to worker {worker_id}, endpoint={endpoint}")
+        logger.debug(
+            f"[WORKER: FORWARD_STREAM] Forwarding stream request to worker {worker_id}, endpoint={endpoint}"
+        )
 
         worker = self.workers.get(worker_id)
         if not worker:
@@ -769,7 +775,10 @@ class WorkerManager:
 
         logger.debug(
             "[WORKER: REQUEST_STREAM] %s url=%s, model=%s, max_tokens=%s",
-            worker_id, url, data.get("model"), data.get("max_tokens"),
+            worker_id,
+            url,
+            data.get("model"),
+            data.get("max_tokens"),
         )
 
         timeout = httpx.Timeout(settings.request_forward_timeout, connect=30.0)
@@ -789,7 +798,7 @@ class WorkerManager:
             error_detail = ""
             try:
                 error_detail = e.response.text
-            except Exception:
+            except (AttributeError, ValueError):
                 logger.debug("Failed to read error response body for stream worker %s", worker_id)
             logger.error(
                 f"Forward stream request failed for worker {worker_id}: HTTP {e.response.status_code}, "

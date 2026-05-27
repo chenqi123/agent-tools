@@ -47,8 +47,7 @@ class WorkerEventSubscriber:
         task = asyncio.create_task(self._subscribe_loop(worker_id, endpoint, topics))
         self._tasks[worker_id] = task
         logger.info(
-            f"WorkerEventSubscriber: subscribed to {worker_id} at {endpoint}, "
-            f"topics={topics}"
+            f"WorkerEventSubscriber: subscribed to {worker_id} at {endpoint}, topics={topics}"
         )
 
     def unsubscribe(self, worker_id: str) -> None:
@@ -62,9 +61,7 @@ class WorkerEventSubscriber:
             self.unsubscribe(worker_id)
         logger.info("WorkerEventSubscriber stopped")
 
-    async def _subscribe_loop(
-        self, worker_id: str, endpoint: str, topics: list[str]
-    ) -> None:
+    async def _subscribe_loop(self, worker_id: str, endpoint: str, topics: list[str]) -> None:
         import msgspec
         import zmq
         import zmq.asyncio
@@ -87,7 +84,7 @@ class WorkerEventSubscriber:
                 topic_str = parts[0].decode("utf-8", errors="replace")
                 try:
                     msg = decoder.decode(parts[-1])
-                except Exception as e:
+                except (ValueError, TypeError) as e:
                     logger.error(f"Failed to decode message from {worker_id}: {e}")
                     continue
 
@@ -96,12 +93,10 @@ class WorkerEventSubscriber:
                     try:
                         handler(worker_id, msg)
                     except Exception as e:
-                        logger.error(
-                            f"Handler error for topic={topic_str} worker={worker_id}: {e}"
-                        )
+                        logger.error(f"Handler error for topic={topic_str} worker={worker_id}: {e}")
         except asyncio.CancelledError:
             pass
-        except Exception as e:
+        except (ValueError, TypeError, zmq.ZMQError) as e:
             logger.error(f"WorkerEventSubscriber: loop error for {worker_id}: {e}")
         finally:
             sub_sock.close()

@@ -13,9 +13,8 @@
 
 import logging
 import re
-from typing import Optional
 
-from prometheus_client import CollectorRegistry, Gauge, REGISTRY, generate_latest
+from prometheus_client import REGISTRY, CollectorRegistry, Gauge, generate_latest
 from vllm.config import VllmConfig
 from vllm.v1.metrics.loggers import StatLoggerBase
 from vllm.v1.metrics.stats import IterationStats, SchedulerStats
@@ -41,7 +40,7 @@ class WorkerBackendMetrics:
 
     def __init__(
         self,
-        registry: Optional[CollectorRegistry] = WORKER_COMPONENT_REGISTRY,
+        registry: CollectorRegistry | None = WORKER_COMPONENT_REGISTRY,
         model_name: str = "",
         component_name: str = "",
     ) -> None:
@@ -96,7 +95,7 @@ class WorkerStatLogger(StatLoggerBase):
         self,
         vllm_config: VllmConfig,
         dp_rank: int = 0,
-        component_gauges: Optional[WorkerBackendMetrics] = None,
+        component_gauges: WorkerBackendMetrics | None = None,
     ) -> None:
         self.vllm_config = vllm_config
         self.dp_rank = dp_rank
@@ -168,10 +167,10 @@ class StatLoggerFactory:
 
     def __init__(
         self,
-        component_gauges: Optional[WorkerBackendMetrics] = None,
+        component_gauges: WorkerBackendMetrics | None = None,
     ) -> None:
         self.component_gauges = component_gauges
-        self.created_logger: Optional[WorkerStatLogger] = None
+        self.created_logger: WorkerStatLogger | None = None
 
     def __call__(self, vllm_config: VllmConfig, dp_rank: int) -> StatLoggerBase:
         stat_logger = WorkerStatLogger(
@@ -204,8 +203,7 @@ def collect_all_metrics() -> bytes:
 
     vllm_raw = generate_latest(REGISTRY).decode("utf-8")
     vllm_lines = [
-        line for line in vllm_raw.split("\n")
-        if line.strip() and _VLLM_PREFIX_RE.match(line)
+        line for line in vllm_raw.split("\n") if line.strip() and _VLLM_PREFIX_RE.match(line)
     ]
     vllm_output = ("\n".join(vllm_lines) + "\n").encode("utf-8") if vllm_lines else b""
 

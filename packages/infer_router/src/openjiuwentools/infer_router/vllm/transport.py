@@ -3,7 +3,7 @@ import inspect
 import logging
 import struct
 import uuid
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 import orjson
 import uvicorn
@@ -23,6 +23,7 @@ _HEADER_SIZE = 4
 # Shared inference logic
 # ---------------------------------------------------------------------------
 
+
 async def do_chat_completion(engine, body: dict, model_name: str) -> dict:
     """执行 chat completion 推理，返回 OpenAI 兼容的响应 dict。"""
     from vllm.sampling_params import SamplingParams
@@ -33,7 +34,9 @@ async def do_chat_completion(engine, body: dict, model_name: str) -> dict:
     if inspect.isawaitable(tokenizer):
         tokenizer = await tokenizer
     prompt_text = tokenizer.apply_chat_template(
-        messages, tokenize=False, add_generation_prompt=True,
+        messages,
+        tokenize=False,
+        add_generation_prompt=True,
     )
 
     sampling_params = SamplingParams(
@@ -59,11 +62,13 @@ async def do_chat_completion(engine, body: dict, model_name: str) -> dict:
 
     choices = []
     for i, out in enumerate(final_output.outputs):
-        choices.append({
-            "index": i,
-            "message": {"role": "assistant", "content": out.text},
-            "finish_reason": out.finish_reason,
-        })
+        choices.append(
+            {
+                "index": i,
+                "message": {"role": "assistant", "content": out.text},
+                "finish_reason": out.finish_reason,
+            }
+        )
 
     prompt_token_count = len(final_output.prompt_token_ids)
     completion_token_count = sum(len(out.token_ids) for out in final_output.outputs)
@@ -122,12 +127,14 @@ async def do_completion(engine, body: dict, model_name: str) -> dict:
     choices = []
     for i, out in enumerate(final_output.outputs):
         text = (prompt_text + out.text) if echo else out.text
-        choices.append({
-            "index": i,
-            "text": text,
-            "finish_reason": out.finish_reason,
-            "logprobs": None,
-        })
+        choices.append(
+            {
+                "index": i,
+                "text": text,
+                "finish_reason": out.finish_reason,
+                "logprobs": None,
+            }
+        )
 
     prompt_token_count = len(final_output.prompt_token_ids)
     completion_token_count = sum(len(out.token_ids) for out in final_output.outputs)
@@ -149,6 +156,7 @@ async def do_completion(engine, body: dict, model_name: str) -> dict:
 # HTTP server (FastAPI + uvicorn)
 # ---------------------------------------------------------------------------
 
+
 def create_http_app(args, engine) -> FastAPI:
     app = FastAPI(title="Jiuwen vLLM Worker")
     model_name = args.served_model_name or args.model
@@ -158,8 +166,9 @@ def create_http_app(args, engine) -> FastAPI:
     async def health():
         healthy, detail = await checker.check()
         status = 200 if healthy else 503
-        return JSONResponse({"status": "healthy" if healthy else "unhealthy", "detail": detail},
-                            status_code=status)
+        return JSONResponse(
+            {"status": "healthy" if healthy else "unhealthy", "detail": detail}, status_code=status
+        )
 
     @app.get("/metrics")
     async def metrics():
@@ -167,10 +176,12 @@ def create_http_app(args, engine) -> FastAPI:
 
     @app.get("/v1/models")
     async def list_models():
-        return JSONResponse({
-            "object": "list",
-            "data": [{"id": model_name, "object": "model", "owned_by": "jiuwen"}],
-        })
+        return JSONResponse(
+            {
+                "object": "list",
+                "data": [{"id": model_name, "object": "model", "owned_by": "jiuwen"}],
+            }
+        )
 
     @app.post("/v1/chat/completions")
     async def chat_completions(raw_request: Request):
@@ -185,7 +196,9 @@ def create_http_app(args, engine) -> FastAPI:
             if inspect.isawaitable(tokenizer):
                 tokenizer = await tokenizer
             prompt_text = tokenizer.apply_chat_template(
-                messages, tokenize=False, add_generation_prompt=True,
+                messages,
+                tokenize=False,
+                add_generation_prompt=True,
             )
 
             sampling_params = SamplingParams(
@@ -232,7 +245,9 @@ def create_http_app(args, engine) -> FastAPI:
                 n=body.get("n", 1),
             )
             if body.get("stop"):
-                sampling_params.stop = body["stop"] if isinstance(body["stop"], list) else [body["stop"]]
+                sampling_params.stop = (
+                    body["stop"] if isinstance(body["stop"], list) else [body["stop"]]
+                )
             generator = engine.generate(
                 prompt=prompt_text,
                 sampling_params=sampling_params,
@@ -251,7 +266,9 @@ def create_http_app(args, engine) -> FastAPI:
 
 
 async def _stream_response(
-    generator: AsyncGenerator, model_name: str, request_id: str,
+    generator: AsyncGenerator,
+    model_name: str,
+    request_id: str,
 ):
     """流式输出 chat completion 的 SSE 响应。
 
@@ -265,7 +282,7 @@ async def _stream_response(
         for out in output.outputs:
             # 计算增量：out.text 是累积文本，减去已发送部分得到新增内容
             prev = previous_texts.get(out.index, "")
-            delta_text = out.text[len(prev):]
+            delta_text = out.text[len(prev) :]
             previous_texts[out.index] = out.text
 
             if not delta_text and out.finish_reason is None:
@@ -282,18 +299,22 @@ async def _stream_response(
                 "id": request_id,
                 "object": "chat.completion.chunk",
                 "model": model_name,
-                "choices": [{
-                    "index": out.index,
-                    "delta": delta,
-                    "finish_reason": out.finish_reason,
-                }],
+                "choices": [
+                    {
+                        "index": out.index,
+                        "delta": delta,
+                        "finish_reason": out.finish_reason,
+                    }
+                ],
             }
             yield f"data: {orjson.dumps(chunk).decode()}\n\n"
     yield "data: [DONE]\n\n"
 
 
 async def _stream_completion_response(
-    generator: AsyncGenerator, model_name: str, request_id: str,
+    generator: AsyncGenerator,
+    model_name: str,
+    request_id: str,
 ):
     """流式输出 text completion 的 SSE 响应。
 
@@ -304,7 +325,7 @@ async def _stream_completion_response(
         for out in output.outputs:
             # 计算增量：out.text 是累积文本，减去已发送部分得到新增内容
             prev = previous_texts.get(out.index, "")
-            delta_text = out.text[len(prev):]
+            delta_text = out.text[len(prev) :]
             previous_texts[out.index] = out.text
 
             if not delta_text and out.finish_reason is None:
@@ -314,12 +335,14 @@ async def _stream_completion_response(
                 "id": request_id,
                 "object": "text_completion",
                 "model": model_name,
-                "choices": [{
-                    "index": out.index,
-                    "text": delta_text,
-                    "finish_reason": out.finish_reason,
-                    "logprobs": None,
-                }],
+                "choices": [
+                    {
+                        "index": out.index,
+                        "text": delta_text,
+                        "finish_reason": out.finish_reason,
+                        "logprobs": None,
+                    }
+                ],
             }
             yield f"data: {orjson.dumps(chunk).decode()}\n\n"
     yield "data: [DONE]\n\n"

@@ -15,12 +15,9 @@
   6. 流结束后 _record_stream_metrics 被回调且 usage 正确
 """
 
-import asyncio
 import json
-import sys
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
-from pathlib import Path
-from typing import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -36,6 +33,7 @@ _SERVER_MODULE = "openjiuwentools.infer_router.api.server"
 # ---------------------------------------------------------------------------
 # 模拟 SSE 字节流（模仿 worker_manager.forward_request_stream 的返回）
 # ---------------------------------------------------------------------------
+
 
 def _make_chat_sse_chunks() -> list[bytes]:
     """构造 chat completion 的 SSE 字节流（模拟 vLLM worker 返回）。"""
@@ -90,6 +88,7 @@ async def _fake_stream(chunks: list[bytes]) -> AsyncGenerator[bytes, None]:
 # 模拟 WorkerInfo
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class FakeWorkerInfo:
     worker_id: str
@@ -104,6 +103,7 @@ class FakeWorkerInfo:
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def _patch_server_globals():
     """Patch server.py 中的所有全局组件，使路由逻辑可独立运行。"""
@@ -111,10 +111,14 @@ def _patch_server_globals():
 
     mock_preprocessor = MagicMock()
     mock_preprocessor.process.return_value = MagicMock(
-        token_ids=[1, 2, 3], model="test-model", request_id="chatcmpl-test",
+        token_ids=[1, 2, 3],
+        model="test-model",
+        request_id="chatcmpl-test",
     )
     mock_preprocessor.process_completion.return_value = MagicMock(
-        token_ids=[1, 2, 3], model="test-model", request_id="cmpl-test",
+        token_ids=[1, 2, 3],
+        model="test-model",
+        request_id="cmpl-test",
     )
 
     mock_kvcache = MagicMock()
@@ -165,8 +169,10 @@ def _patch_server_globals():
         originals[name] = getattr(srv, name)
         setattr(srv, name, mock_obj)
 
-    with patch(f"{_SERVER_MODULE}.metrics", mock_metrics), \
-         patch(f"{_SERVER_MODULE}.performance_stats", mock_perf):
+    with (
+        patch(f"{_SERVER_MODULE}.metrics", mock_metrics),
+        patch(f"{_SERVER_MODULE}.performance_stats", mock_perf),
+    ):
         yield {
             **patches,
             "metrics": mock_metrics,
@@ -181,10 +187,9 @@ def _patch_server_globals():
 async def _module_client(_patch_server_globals):
     """构造 httpx AsyncClient 直连 FastAPI ASGI app（不需要真实网络）。"""
     import httpx
+    from fastapi import FastAPI
 
     from openjiuwentools.infer_router.api.server import register_routes
-
-    from fastapi import FastAPI
 
     app = FastAPI()
     register_routes(app)
@@ -199,6 +204,7 @@ async def _module_client(_patch_server_globals):
 # ---------------------------------------------------------------------------
 # 辅助函数
 # ---------------------------------------------------------------------------
+
 
 def _parse_sse_lines(raw: bytes) -> list[dict]:
     """从 SSE 响应 body 中解析出所有 JSON chunk。"""
@@ -219,6 +225,7 @@ def _has_done_marker(raw: bytes) -> bool:
 # 测试用例：Combined + Chat/Completions（decode_id=None）
 # ---------------------------------------------------------------------------
 
+
 class TestCombinedChatStream:
     """combined worker + /v1/chat/completions 流式路径"""
 
@@ -230,11 +237,14 @@ class TestCombinedChatStream:
             _make_chat_sse_chunks()
         )
 
-        resp = await ac.post("/v1/chat/completions", json={
-            "model": "test-model",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        )
 
         assert resp.status_code == 200
         assert "text/event-stream" in resp.headers["content-type"]
@@ -248,11 +258,14 @@ class TestCombinedChatStream:
             _make_chat_sse_chunks()
         )
 
-        resp = await ac.post("/v1/chat/completions", json={
-            "model": "test-model",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        )
 
         chunks = _parse_sse_lines(resp.content)
         assert len(chunks) >= 2
@@ -267,11 +280,14 @@ class TestCombinedChatStream:
             _make_chat_sse_chunks()
         )
 
-        resp = await ac.post("/v1/chat/completions", json={
-            "model": "test-model",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        )
 
         chunks = _parse_sse_lines(resp.content)
         contents = [c["choices"][0]["delta"].get("content", "") for c in chunks]
@@ -288,11 +304,14 @@ class TestCombinedChatStream:
             _make_chat_sse_chunks()
         )
 
-        resp = await ac.post("/v1/chat/completions", json={
-            "model": "test-model",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        )
 
         chunks = _parse_sse_lines(resp.content)
         for c in chunks[:-1]:
@@ -308,11 +327,14 @@ class TestCombinedChatStream:
             _make_chat_sse_chunks()
         )
 
-        resp = await ac.post("/v1/chat/completions", json={
-            "model": "test-model",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        )
 
         assert resp.status_code == 200
         mocks["metrics"].record_request.assert_called()
@@ -331,11 +353,14 @@ class TestCombinedCompletionStream:
             _make_completion_sse_chunks()
         )
 
-        resp = await ac.post("/v1/completions", json={
-            "model": "test-model",
-            "prompt": "Once upon",
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/completions",
+            json={
+                "model": "test-model",
+                "prompt": "Once upon",
+                "stream": True,
+            },
+        )
 
         assert resp.status_code == 200
         assert "text/event-stream" in resp.headers["content-type"]
@@ -349,11 +374,14 @@ class TestCombinedCompletionStream:
             _make_completion_sse_chunks()
         )
 
-        resp = await ac.post("/v1/completions", json={
-            "model": "test-model",
-            "prompt": "Once upon",
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/completions",
+            json={
+                "model": "test-model",
+                "prompt": "Once upon",
+                "stream": True,
+            },
+        )
 
         chunks = _parse_sse_lines(resp.content)
         texts = [c["choices"][0]["text"] for c in chunks]
@@ -369,11 +397,14 @@ class TestCombinedCompletionStream:
             _make_completion_sse_chunks()
         )
 
-        resp = await ac.post("/v1/completions", json={
-            "model": "test-model",
-            "prompt": "Once upon",
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/completions",
+            json={
+                "model": "test-model",
+                "prompt": "Once upon",
+                "stream": True,
+            },
+        )
 
         chunks = _parse_sse_lines(resp.content)
         for c in chunks[:-1]:
@@ -388,11 +419,14 @@ class TestCombinedCompletionStream:
             _make_completion_sse_chunks()
         )
 
-        resp = await ac.post("/v1/completions", json={
-            "model": "test-model",
-            "prompt": "Once upon",
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/completions",
+            json={
+                "model": "test-model",
+                "prompt": "Once upon",
+                "stream": True,
+            },
+        )
 
         assert resp.status_code == 200
         mocks["metrics"].record_request.assert_called()
@@ -403,6 +437,7 @@ class TestCombinedCompletionStream:
 # 测试用例：Disagg + Chat/Completions（decode_id != None）
 # ---------------------------------------------------------------------------
 
+
 class TestDisaggChatStream:
     """disagg worker + /v1/chat/completions 流式路径"""
 
@@ -410,17 +445,21 @@ class TestDisaggChatStream:
     def _setup_disagg_mocks(mocks):
         def _fake_get_worker(wid):
             return FakeWorkerInfo(
-                worker_id=wid, url="http://fake:8000", kv_addr="kv://fake",
+                worker_id=wid,
+                url="http://fake:8000",
+                kv_addr="kv://fake",
             )
 
         mocks["router"].route_to_workers.return_value = ("prefill-w", "decode-w")
         mocks["worker_manager"].get_worker.side_effect = _fake_get_worker
         # prefill 请求（非流式）返回正常 dict
-        mocks["worker_manager"].forward_request = AsyncMock(return_value={
-            "id": "chatcmpl-prefill",
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": ""}}],
-            "usage": {"prompt_tokens": 10, "completion_tokens": 1, "total_tokens": 11},
-        })
+        mocks["worker_manager"].forward_request = AsyncMock(
+            return_value={
+                "id": "chatcmpl-prefill",
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": ""}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 1, "total_tokens": 11},
+            }
+        )
         # decode 请求（流式）返回 SSE 流
         mocks["worker_manager"].forward_request_stream.return_value = _fake_stream(
             _make_chat_sse_chunks()
@@ -431,11 +470,14 @@ class TestDisaggChatStream:
         ac, mocks = _module_client
         self._setup_disagg_mocks(mocks)
 
-        resp = await ac.post("/v1/chat/completions", json={
-            "model": "test-model",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        )
 
         assert resp.status_code == 200
         assert "text/event-stream" in resp.headers["content-type"]
@@ -446,11 +488,14 @@ class TestDisaggChatStream:
         ac, mocks = _module_client
         self._setup_disagg_mocks(mocks)
 
-        resp = await ac.post("/v1/chat/completions", json={
-            "model": "test-model",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        )
 
         chunks = _parse_sse_lines(resp.content)
         assert chunks[0]["choices"][0]["delta"].get("role") == "assistant"
@@ -461,11 +506,14 @@ class TestDisaggChatStream:
         ac, mocks = _module_client
         self._setup_disagg_mocks(mocks)
 
-        await ac.post("/v1/chat/completions", json={
-            "model": "test-model",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stream": True,
-        })
+        await ac.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        )
 
         # prefill 阶段调用了 forward_request（非流式）
         mocks["worker_manager"].forward_request.assert_called_once()
@@ -481,11 +529,14 @@ class TestDisaggChatStream:
         ac, mocks = _module_client
         self._setup_disagg_mocks(mocks)
 
-        await ac.post("/v1/chat/completions", json={
-            "model": "test-model",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stream": True,
-        })
+        await ac.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        )
 
         mocks["worker_manager"].forward_request_stream.assert_called_once()
 
@@ -495,18 +546,22 @@ class TestDisaggChatStream:
         ac, mocks = _module_client
         self._setup_disagg_mocks(mocks)
 
-        resp = await ac.post("/v1/chat/completions", json={
-            "model": "test-model",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": True,
+            },
+        )
 
         assert resp.status_code == 200
         mocks["metrics"].record_request.assert_called()
 
         # 检查 decode_end 事件指向 decode worker
         decode_end_calls = [
-            c for c in mocks["event_manager"].process_event.call_args_list
+            c
+            for c in mocks["event_manager"].process_event.call_args_list
             if hasattr(c.args[0], "event_type") and c.args[0].event_type == "decode_end"
         ]
         if decode_end_calls:
@@ -521,16 +576,20 @@ class TestDisaggCompletionStream:
     def _setup_disagg_mocks(mocks):
         def _fake_get_worker(wid):
             return FakeWorkerInfo(
-                worker_id=wid, url="http://fake:8000", kv_addr="kv://fake",
+                worker_id=wid,
+                url="http://fake:8000",
+                kv_addr="kv://fake",
             )
 
         mocks["router"].route_to_workers.return_value = ("prefill-w", "decode-w")
         mocks["worker_manager"].get_worker.side_effect = _fake_get_worker
-        mocks["worker_manager"].forward_request = AsyncMock(return_value={
-            "id": "cmpl-prefill",
-            "choices": [{"index": 0, "text": "", "finish_reason": "stop"}],
-            "usage": {"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
-        })
+        mocks["worker_manager"].forward_request = AsyncMock(
+            return_value={
+                "id": "cmpl-prefill",
+                "choices": [{"index": 0, "text": "", "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
+            }
+        )
         mocks["worker_manager"].forward_request_stream.return_value = _fake_stream(
             _make_completion_sse_chunks()
         )
@@ -540,11 +599,14 @@ class TestDisaggCompletionStream:
         ac, mocks = _module_client
         self._setup_disagg_mocks(mocks)
 
-        resp = await ac.post("/v1/completions", json={
-            "model": "test-model",
-            "prompt": "Once upon",
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/completions",
+            json={
+                "model": "test-model",
+                "prompt": "Once upon",
+                "stream": True,
+            },
+        )
 
         assert resp.status_code == 200
         assert "text/event-stream" in resp.headers["content-type"]
@@ -555,11 +617,14 @@ class TestDisaggCompletionStream:
         ac, mocks = _module_client
         self._setup_disagg_mocks(mocks)
 
-        resp = await ac.post("/v1/completions", json={
-            "model": "test-model",
-            "prompt": "Once upon",
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/completions",
+            json={
+                "model": "test-model",
+                "prompt": "Once upon",
+                "stream": True,
+            },
+        )
 
         chunks = _parse_sse_lines(resp.content)
         texts = [c["choices"][0]["text"] for c in chunks]
@@ -572,11 +637,14 @@ class TestDisaggCompletionStream:
         ac, mocks = _module_client
         self._setup_disagg_mocks(mocks)
 
-        await ac.post("/v1/completions", json={
-            "model": "test-model",
-            "prompt": "Once upon",
-            "stream": True,
-        })
+        await ac.post(
+            "/v1/completions",
+            json={
+                "model": "test-model",
+                "prompt": "Once upon",
+                "stream": True,
+            },
+        )
 
         mocks["worker_manager"].forward_request.assert_called_once()
         mocks["worker_manager"].forward_request_stream.assert_called_once()
@@ -586,11 +654,14 @@ class TestDisaggCompletionStream:
         ac, mocks = _module_client
         self._setup_disagg_mocks(mocks)
 
-        resp = await ac.post("/v1/completions", json={
-            "model": "test-model",
-            "prompt": "Once upon",
-            "stream": True,
-        })
+        resp = await ac.post(
+            "/v1/completions",
+            json={
+                "model": "test-model",
+                "prompt": "Once upon",
+                "stream": True,
+            },
+        )
 
         assert resp.status_code == 200
         mocks["metrics"].record_request.assert_called()
@@ -600,6 +671,7 @@ class TestDisaggCompletionStream:
 # ---------------------------------------------------------------------------
 # _wrap_stream_with_metrics 单元测试
 # ---------------------------------------------------------------------------
+
 
 class TestWrapStreamWithMetrics:
     """直接测试 _wrap_stream_with_metrics 的行为。"""
@@ -614,7 +686,8 @@ class TestWrapStreamWithMetrics:
 
         received = []
         async for chunk in _wrap_stream_with_metrics(
-            _fake_stream(original_chunks), on_stream_complete=callback,
+            _fake_stream(original_chunks),
+            on_stream_complete=callback,
         ):
             received.append(chunk)
 
@@ -629,7 +702,8 @@ class TestWrapStreamWithMetrics:
 
         chunks = _make_chat_sse_chunks()
         async for _ in _wrap_stream_with_metrics(
-            _fake_stream(chunks), on_stream_complete=callback,
+            _fake_stream(chunks),
+            on_stream_complete=callback,
         ):
             pass
 
@@ -651,7 +725,8 @@ class TestWrapStreamWithMetrics:
         ]
 
         async for _ in _wrap_stream_with_metrics(
-            _fake_stream(chunks_no_usage), on_stream_complete=callback,
+            _fake_stream(chunks_no_usage),
+            on_stream_complete=callback,
         ):
             pass
 
@@ -672,7 +747,8 @@ class TestWrapStreamWithMetrics:
 
         with pytest.raises(RuntimeError, match="connection lost"):
             async for _ in _wrap_stream_with_metrics(
-                _broken_stream(), on_stream_complete=callback,
+                _broken_stream(),
+                on_stream_complete=callback,
             ):
                 pass
 

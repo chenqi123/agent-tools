@@ -3,7 +3,6 @@ import json
 import struct
 
 import pytest
-
 from transport import _tcp_pack_message
 
 _HEADER_SIZE = 4
@@ -16,12 +15,13 @@ def pack_message(obj: dict) -> bytes:
 
 def unpack_message(data: bytes) -> dict:
     length = struct.unpack("!I", data[:_HEADER_SIZE])[0]
-    return json.loads(data[_HEADER_SIZE:_HEADER_SIZE + length])
+    return json.loads(data[_HEADER_SIZE : _HEADER_SIZE + length])
 
 
 # ---------------------------------------------------------------------------
 # Unit tests: message framing
 # ---------------------------------------------------------------------------
+
 
 class TestMessageFraming:
     @staticmethod
@@ -55,6 +55,7 @@ class TestMessageFraming:
 # ---------------------------------------------------------------------------
 # Integration tests
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_tcp_single_request(tcp_server_port):
